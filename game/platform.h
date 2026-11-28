@@ -179,6 +179,22 @@ typedef struct {
     /* Bytes the app's speech recognizer holds with its model open
      * (VoskVoice.kt), for the memory ceiling (memory.c); NULL: none. */
     size_t (*voice_memory)(void);
+    /* The words the app's recognizer heard in the say counted *tag, in
+     * [text] (UTF-8, [size] with its zero), and when each was said:
+     * [times] gets its start and end in ms from the recording's start, two
+     * numbers a word, for at most [most] words, *pairs saying how many (0
+     * when the recognizer does not say). Returns 1 once for each say (0:
+     * none waiting); NULL where nothing comes this way. For the tune of
+     * the say, to the other players (voice.c, voice_tones). */
+    int (*take_spoken)(int* tag, char* text, int size, int* times, int most, int* pairs);
+    /* Another player's say, for the app to say aloud in the residents'
+     * voice (PlayerVoice.kt): [size] bytes, its gain (0 to 100) and the say
+     * as it crossed (voice.c, VoiceSaid). NULL where nothing speaks. */
+    void (*player_said)(const uint8_t* bytes, int size);
+    /* 1 when the player asked to hear their own says as another player
+     * would (the app's settings, a test of the voice between players):
+     * playing alone, each say is heard back. NULL: never. */
+    int (*voice_echo)(void);
 } BlocksPlatform;
 
 /* Set before blocks_main() by the platform. */

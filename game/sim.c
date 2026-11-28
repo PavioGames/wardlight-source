@@ -94,6 +94,7 @@ static int replace_file(const char* from, const char* to) {
 #include "saw.c"
 #include "chisel.c"
 #include "plans.c"
+#include "works.c"
 #include "build.c"
 #include "drafts.c"
 #include "step.c"

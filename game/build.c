@@ -39,6 +39,11 @@ enum {
     BUILD_SAID_BUSY,       /* the last edit is still going up: undo waits */
     BUILD_SAID_NOTHING,    /* nothing there may be drawn (outside the zone, not theirs) */
     BUILD_SAID_NO_PASTE,   /* whoever hosts lets only their group paste (land_lets_paste) */
+    BUILD_SAID_BUILT,      /* the tool Build: all of the draft is built */
+    BUILD_SAID_LACKS,      /* the tool Build: the bag and the base have none of a block it needs */
+    BUILD_SAID_NO_SAW,     /* the tool Build: a shape needs the saw */
+    BUILD_SAID_NO_CHISEL,  /* the tool Build: a carving needs the chisel */
+    BUILD_SAID_IN_WAY,     /* the tool Build: another block stands where the draft has one */
     BUILD_SAIDS
 };
 
@@ -112,7 +117,7 @@ static void build_zone_keep(const BuildZone* zn, float* x, float* z) {
 
 /* ---- Going in and out -------------------------------------------------------- */
 
-static void draft_step(SharedIo* io, int pressed, int acts, int takes); /* drafts.c: drawing in the mode */
+static void draft_step(SharedIo* io, int pressed, int acts, int takes, float dt); /* drafts.c: drawing in the mode */
 static void draft_close(void);
 static void draft_tell(int said);
 
@@ -228,5 +233,5 @@ static void step_build(SharedIo* io, float dt, int paused) {
     BuildZone zn = build_zone_of(me);
     build_zone_keep(&zn, &me->cam[0], &me->cam[2]);
     me->cam[1] = me->cam[1] < 1 ? 1 : me->cam[1] > WY + BUILD_CAM_ABOVE ? WY + BUILD_CAM_ABOVE : me->cam[1];
-    draft_step(io, pressed, acts, takes); /* the tools, from where the camera is now (drafts.c) */
+    draft_step(io, pressed, acts, takes, dt); /* the tools, from where the camera is now (drafts.c) */
 }

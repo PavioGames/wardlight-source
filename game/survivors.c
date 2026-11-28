@@ -42,9 +42,13 @@ enum { TALK_ARRIVE, TALK_HELLO, TALK_DAY, TALK_NIGHT, TALK_RUMOR, TALK_LIT, TALK
        TALK_LEARN, TALK_KNOWN, TALK_FAR, TALK_GOSSIP, TALK_CHAT, TALK_REPLY, TALK_GOSSIP_HELP, TALK_GOSSIP_TOLD,
        TALK_GOSSIP_TOLD_HELP, TALK_HELLO_FRIEND, TALK_HELLO_COLD, TALK_HOW_GOOD, TALK_HOW_BAD, TALK_HOW_SICK, TALK_CHAT_SICK,
        TALK_CHAT_TAKEN, TALK_CHAT_HUNGRY, TALK_CHAT_COLD, TALK_CHAT_PLAYER, TALK_CHAT_GOSSIP, TALK_CHAT_SAD, TALK_CHAT_GLAD,
-       TALK_CHAT_COMFORT, TALK_CHAT_WOW, TALK_KINDS };
+       TALK_CHAT_COMFORT, TALK_CHAT_WOW, TALK_NEED_WORK, TALK_KINDS };
 #define TALK_NEED TALK_NEED_FOOD
 #define TALK_NEED_LAST TALK_NEED_SAFETY
+/* TALK_NEED_WORK, at the end: a builder, what a house going up waits for
+ * (society.c, NEED_WORK; works.c). talk_of_need gives any need's line. */
+static int talk_of_need(int need); /* society.c */
+static int talk_is_need(int kind) { return (kind >= TALK_NEED && kind <= TALK_NEED_LAST) || kind == TALK_NEED_WORK; }
 /* Who speaks, as the screens are told it (Heard.who): past the drawn, one
  * of the society's (society.c), whom one may ask to take up some work. */
 #define SURVIVOR_FOLK (SURVIVOR_DRAWN + 1)
@@ -495,6 +499,7 @@ static void fire_seat(const Survivor* s, int index, float* x, float* z) {
 static void update_reunion(float dt);
 static void folk_step(Survivor* s, float dt, int is_night, uint32_t tick); /* society.c */
 static void society_chatter(float dt, uint32_t tick);
+static void society_works_step(float dt); /* works.c */
 /* The survivors of the sanctuaries, a step on. Only those with a player
  * near enough to see them move; what they are heard doing is for the
  * player nearest to them. */
@@ -661,6 +666,7 @@ static void update_survivors(float dt, int is_night, uint32_t tick) {
         }
     }
     society_chatter(dt, tick);
+    society_works_step(dt);
     update_reunion(dt);
 }
 
@@ -966,7 +972,7 @@ static int talk_to(int i, float px, float pz, int is_night) {
     else if (read_note && !s->said_note) {
         kind = TALK_NOTE;
         s->said_note = 1;
-    } else if (request_open(s) && s->talks % 3 == 1) kind = s->person ? TALK_NEED + society_need(s->person - 1) - 1 : TALK_ASK;
+    } else if (request_open(s) && s->talks % 3 == 1) kind = s->person ? talk_of_need(society_need(s->person - 1)) : TALK_ASK;
     else if (trade_open(s) && s->talks % 3 == 2) kind = TALK_TRADE;
     else if ((was_helped(s) || (s->who == CAST_JOANA && (goal_flags & GOAL_CAIO_HOME))) && s->talks % 4 == 3)
         kind = TALK_REMEMBER;
@@ -1005,7 +1011,7 @@ static int make_deal(int i, int kind, float px, float pz) {
         s->talk_hold = 6;
         /* No: in a bargain, what they need first, if anything. */
         int need = yes ? 0 : society_need(s->person - 1);
-        say(i, yes ? TALK_ACCEPT : need ? TALK_NEED + need - 1 : TALK_REFUSE);
+        say(i, yes ? TALK_ACCEPT : need ? talk_of_need(need) : TALK_REFUSE);
         s->talks++;
         world_changed = 1;
         printf("blocks: asked survivor %d to work at %d: %s\n", i, job, yes ? "yes" : "no");
@@ -1019,7 +1025,7 @@ static int make_deal(int i, int kind, float px, float pz) {
                           : !creative && me->inventory[d.want] < d.want_n) {
             if (d.want == AIR) { /* not done yet: they say again what it is */
                 s->talk_hold = 6;
-                say(i, TALK_NEED + need - 1);
+                say(i, talk_of_need(need));
                 s->talks++;
             }
             return 0;

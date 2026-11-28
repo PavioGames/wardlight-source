@@ -106,4 +106,35 @@ class VoiceGrammarTest {
         assertEquals(95L shl 20, VoiceMemory.VOSK)
         assertEquals(100L shl 20, VoiceMemory.piperHolds(2f))
     }
+
+    @Test
+    fun voskSaysWhenEachWordWasSaid() {
+        // What Vosk gives with setWords(true): each word with its start and end in seconds; [unk] left out.
+        val json = """{
+          "result" : [{
+              "conf" : 1.000000,
+              "end" : 0.690000,
+              "start" : 0.210000,
+              "word" : "oi"
+            }, {
+              "conf" : 0.4,
+              "end" : 0.9,
+              "start" : 0.72,
+              "word" : "[unk]"
+            }, {
+              "conf" : 0.981,
+              "end" : 1.53,
+              "start" : 1.05,
+              "word" : "não"
+            }],
+          "text" : "oi [unk] não"
+        }"""
+        val words = VoiceGrammar.timed(json)
+        assertEquals(listOf("oi", "não"), words.map { it.word })
+        assertEquals(VoiceGrammar.text(json), words.joinToString(" ") { it.word })
+        assertEquals(listOf(210, 690, 1050, 1530), VoiceGrammar.times(words).toList())
+        // A partial result, or one with nothing heard, has no times.
+        assertEquals(emptyList<VoiceGrammar.TimedWord>(), VoiceGrammar.timed("""{"partial" : "oi"}"""))
+        assertEquals(emptyList<VoiceGrammar.TimedWord>(), VoiceGrammar.timed("""{"text" : ""}"""))
+    }
 }

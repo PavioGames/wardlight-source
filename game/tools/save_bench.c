@@ -75,6 +75,21 @@ static void fifty_blocks(int run) {
     }
 }
 
+/* The same far from everyone, as the society's works put them: each column
+ * waits, and the block goes in its journal (world.c, Journal). */
+static int ground_far(int x, int z) {
+    int y = WY - 1;
+    while (y > 0 && block_peek(x, y, z) == AIR) y--;
+    return y;
+}
+
+static void fifty_far(int run) {
+    for (int j = 0; j < 50; j++) {
+        int k = (run * 50 + j * 13) % made_n, x = made_ci[k] * CHUNK + 4 + j % 8, z = made_cj[k] * CHUNK + 4;
+        world_put_far(x, ground_far(x, z), z, (run + j) & 1 ? DIRT : STONE, 0); /* (not what the scene before left) */
+    }
+}
+
 int main(int argc, char** argv) {
     setvbuf(stdout, NULL, _IOLBF, 0);
     if (argc < 2) return 1;
@@ -137,6 +152,15 @@ int main(int argc, char** argv) {
     printf("save-bench: one block changed: %.1f ms (the least of five), the file %.2f MB\n", one, size_of(path) / 1048576.0);
     double fifty = save_least(path, 5, fifty_blocks);
     printf("save-bench: a block in 50 columns: %.1f ms, the file %.2f MB\n", fifty, size_of(path) / 1048576.0);
+    dim_pack(&dims[0]); /* every column waiting, as far from everyone */
+    double far = save_least(path, 5, fifty_far);
+    int awake = 0;
+    FOR_SLOTS(&dims[0], ci, cj, s) {
+        (void)ci, (void)cj;
+        awake += s->column != NULL;
+    }
+    printf("save-bench: a block in 50 columns far away, in their journals: %.1f ms, the file %.2f MB (%d entries, %d columns in memory)\n", far,
+           size_of(path) / 1048576.0, journal_total, awake);
     double none = save_least(path, 5, NULL);
     printf("save-bench: nothing but the time: %.1f ms, the file %.2f MB\n", none, size_of(path) / 1048576.0);
 

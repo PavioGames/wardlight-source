@@ -1784,6 +1784,47 @@ static void test_old_saves(void) {
         EXPECT(moulds[1].owner == 1031 && moulds[1].kind == MEANS_INTENT && moulds[1].meaning == VOICE_NAME && moulds[1].cep[2][2] == 16);
         reset_voice();
     }
+    /* Version 33: no journals; a world saved as 33 has them laid over its
+     * columns first, and 34 keeps them beside the columns. */
+    {
+        flat_world(2);
+        world_chunks = 4; /* (as becomes_new expects) */
+        world_seed = 77;
+        generate_world();
+        int jx = 3 * CHUNK + 2, jz = 3 * CHUNK + 5, jy = ground_top(jx, jz) + 1; /* (made) */
+        EXPECT(dim_pack(&dims[0]));
+        EXPECT(world_put_far(jx, jy, jz, BRICKS, 0) && slot_seen(&dims[0], 3, 3)->journal);
+        Player p = {9.5f, 7.0f, 9.5f, 0, 0, 0, 0}, q = {0};
+        unlink(path);
+        save_as_old = 33;
+        EXPECT(save_as(path, &p) && !slot_seen(&dims[0], 3, 3)->journal && journal_total == 0);
+        save_as_old = 0;
+        flat_world(2);
+        EXPECT(file_version(path) == 33 && load_into(path, &q) && journal_total == 0 && block_peek(jx, jy, jz) == BRICKS);
+        becomes_new(path, 33);
+        EXPECT(load_into(path, &q) && file_version(path) == SAVE_VERSION && block_at(jx, jy, jz) == BRICKS);
+        flat_world(2);
+    }
+    /* Version 33: the words, but no heat: it opens at the air's
+     * temperature, and version 36 keeps the heat. */
+    {
+        flat_world(5);
+        world_seed = 77;
+        laws_reset();
+        Player p = {9.5f, 7.0f, 9.5f, 0, 0, 0, 0}, q = {0};
+        EXPECT(laws_add(4, 5, 4, matter_at(4, 5, 4), 300, HOT_PLAIN) == 0);
+        unlink(path);
+        save_as_old = 33;
+        EXPECT(save_as(path, &p));
+        save_as_old = 0;
+        EXPECT(file_version(path) == 33 && load_into(path, &q) && heat_in[0].count == 0);
+        becomes_new(path, 33);
+        EXPECT(laws_add(4, 5, 4, matter_at(4, 5, 4), 300, HOT_PLAIN) == 0);
+        EXPECT(save_as(path, &p));
+        laws_reset();
+        EXPECT(load_into(path, &q) && file_version(path) == SAVE_VERSION && heat_in[0].count == 1 && laws_temp_at(4, 5, 4) == 300);
+        laws_reset();
+    }
     unlink(beside(path, ".old"));
     free(data);
 }
@@ -2328,6 +2369,104 @@ static void test_beacon_towers(void) {
     int g = WY - 2 - TOWER_LOWEST + 1;
     EXPECT(!tower_height(g) && beacon_y[0] == g + 4 && block_at(x, g + 1, z) == STONE_BRICKS);
     flat_world(3);
+}
+
+/* The journal of a column (world.c, Journal): what the rules put far from
+ * everyone in a column that waits goes in its journal, and the column
+ * stays out of memory; whoever looks sees it, the column wakes with it as
+ * if each block had been put then, and the save keeps it beside the
+ * columns (version 34), so a column that only gained a journal is not
+ * written again. */
+static void test_column_journal(void) {
+    current = "the journal of a column";
+    static Game gm;
+    game_init(&gm);
+    flat_world(2);
+    world_chunks = 8;
+    world_seed = 9;
+    generate_world();
+    int x = 5 * CHUNK + 3, z = 5 * CHUNK + 4, g = ground_top(x, z);
+    for (int k = 0; k < 4; k++) (void)block_at(5 * CHUNK + k, 5, 5 * CHUNK); /* made */
+    EXPECT(dim_pack(&dims[0]) && !slot_seen(&dims[0], 5, 5)->column && slot_seen(&dims[0], 5, 5)->packed);
+    int woken = dims[0].woken;
+    /* A simple block far away: in the journal, the column still waiting. */
+    EXPECT(world_put_far(x, g + 1, z, PLANKS, 0));
+    const Slot* s = slot_seen(&dims[0], 5, 5);
+    EXPECT(!s->column && s->journal && s->journal->count == 1 && journal_total == 1 && dims[0].woken == woken);
+    EXPECT(block_peek(x, g + 1, z) == PLANKS && column_get(column_peek(&dims[0], 5, 5), x % CHUNK, g + 1, z % CHUNK) == PLANKS);
+    EXPECT(world_put_far(x, g + 1, z, BRICKS, 0) && s->journal->count == 1 && block_peek(x, g + 1, z) == BRICKS); /* the cell's own entry */
+    int half = MAKE_FORM(SHAPE_HALF, DIR_PZ, 0);
+    EXPECT(world_put_far(x + 1, g + 1, z, PLANKS, half) && form_peek(x + 1, g + 1, z) == half && s->journal->count == 2);
+    EXPECT(world_put_far(x, g, z, AIR, 0) && block_peek(x, g, z) == AIR && !s->column); /* taken too */
+    EXPECT(s->news && s->dirty == 2 && dims[0].woken == woken);
+    uint32_t peeked = net_world_sum();
+    /* Not simple (it gives light): as set_block, the column waiting again after, its journal laid. */
+    EXPECT(world_put_far(x + 2, g + 1, z, LAMP, 0) && !s->column && s->packed && !s->journal && journal_total == 0);
+    EXPECT(block_peek(x + 2, g + 1, z) == LAMP && block_peek(x, g + 1, z) == BRICKS && form_peek(x + 1, g + 1, z) == half);
+    EXPECT(s->lamps >= 1);
+    world_put_far(x + 2, g + 1, z, AIR, 0);
+    EXPECT(net_world_sum() == peeked && !s->column);
+    /* A column nobody had been near: made once, the block put, waiting again, with no journal. */
+    int fx = 6 * CHUNK + 2, fz = 2 * CHUNK + 2;
+    EXPECT(slot_seen(&dims[0], 6, 2)->fresh);
+    EXPECT(world_put_far(fx, 20, fz, STONE_BRICKS, 0));
+    const Slot* f = slot_seen(&dims[0], 6, 2);
+    EXPECT(!f->fresh && !f->column && f->packed && !f->journal && block_peek(fx, 20, fz) == STONE_BRICKS);
+    /* The same block again: nothing at all. */
+    EXPECT(world_put_far(x, g + 1, z, BRICKS, 0) && !s->journal && !s->column);
+    /* Saved: the column that only gained a journal is not written again. */
+    const char* path = tmp_path("journal.hpbw");
+    Player p = {60.5f, 30, 60.5f, 0, 0, 0, 0}, q = {0};
+    unlink(path);
+    EXPECT(save_as(path, &p));
+    Piece was = slot_seen(&dims[0], 5, 5)->disk;
+    EXPECT(world_put_far(x, g + 2, z, GLASS, 0) && world_put_far(x + 3, g + 1, z, ROOF, 0));
+    long before = save_written;
+    EXPECT(save_as(path, &p) && save_written - before < 2048);
+    EXPECT(slot_seen(&dims[0], 5, 5)->disk.at == was.at && slot_seen(&dims[0], 5, 5)->disk.hash == was.hash);
+    uint32_t sum = net_world_sum();
+    flat_world(2);
+    EXPECT(load_into(path, &q) && journal_total == 2 && slot_seen(&dims[0], 5, 5)->journal && !slot_seen(&dims[0], 5, 5)->column);
+    EXPECT(net_world_sum() == sum && block_peek(x, g + 2, z) == GLASS);
+    /* It wakes as if each block had been put then. */
+    EXPECT(block_at(x, g + 2, z) == GLASS && block_at(x, g + 1, z) == BRICKS && block_at(x + 3, g + 1, z) == ROOF && block_at(x, g, z) == AIR);
+    EXPECT(form_at(x + 1, g + 1, z) == half && !slot_seen(&dims[0], 5, 5)->journal && journal_total == 0 && net_world_sum() == sum);
+    /* A column's journal full: the column wakes, takes the block and waits again. */
+    EXPECT(dim_pack(&dims[0]));
+    int put = 0;
+    for (int k = 0; k <= JOURNAL_COLUMN_MOST; k++)
+        put += world_put_far(5 * CHUNK + k % CHUNK, 30 + k / (CHUNK * CHUNK), 5 * CHUNK + k / CHUNK % CHUNK, STONE, 0);
+    s = slot_seen(&dims[0], 5, 5);
+    EXPECT(put == JOURNAL_COLUMN_MOST + 1 && !s->column && (!s->journal || s->journal->count < JOURNAL_COLUMN_MOST));
+    EXPECT(block_peek(5 * CHUNK, 30, 5 * CHUNK) == STONE && block_peek(5 * CHUNK + JOURNAL_COLUMN_MOST % CHUNK, 30 + JOURNAL_COLUMN_MOST / (CHUNK * CHUNK), 5 * CHUNK + JOURNAL_COLUMN_MOST / CHUNK % CHUNK) == STONE);
+    /* Sent to a player: the column comes into memory first, its journal in it. */
+    EXPECT(world_put_far(x, 40, z, PLASTER, 0) && slot_seen(&dims[0], 5, 5)->journal);
+    static uint8_t chunk[CHUNK_ENCODED_MAX];
+    static Column got;
+    size_t size = net_encode_chunk(5, 5, chunk);
+    EXPECT(slot_seen(&dims[0], 5, 5)->column && !slot_seen(&dims[0], 5, 5)->journal && decode_column(chunk, size, &got) &&
+           column_get(&got, x % CHUNK, 40, z % CHUNK) == PLASTER);
+    /* A save's journals hold only what can be one. */
+    EXPECT(dim_pack(&dims[0]));
+    static uint8_t bad[sizeof(JournalColumn) + 5 * sizeof(JournalEntry)];
+    JournalColumn jc = {5, 5, 5, 0};
+    JournalEntry entries[5] = {{(uint8_t)(3 * CHUNK + 4), PLANKS, 41, 0, 0},  /* kept */
+                               {(uint8_t)(3 * CHUNK + 4), LAMP, 42, 0, 0},    /* gives light */
+                               {(uint8_t)(3 * CHUNK + 4), PLANKS, (uint16_t)WY, 0, 0}, /* over the world */
+                               {(uint8_t)(3 * CHUNK + 4), PLANKS, 43, (uint8_t)(FORM_CARVED | 1), 0}, /* carved */
+                               {(uint8_t)(3 * CHUNK + 4), PLANKS, 44, 0, 7}};  /* not zero */
+    memcpy(bad, &jc, sizeof jc);
+    memcpy(bad + sizeof jc, entries, sizeof entries);
+    SaveRest* r = calloc(1, sizeof *r);
+    r->journals = bad;
+    r->journal_columns = 1;
+    int had = journal_total;
+    journals_loaded(r);
+    free(r);
+    EXPECT(journal_total == had + 1 && block_peek(5 * CHUNK + 3, 41, 5 * CHUNK + 4) == PLANKS && block_peek(5 * CHUNK + 3, 42, 5 * CHUNK + 4) == AIR);
+    unlink(path);
+    flat_world(3);
+    EXPECT(journal_total == 0);
 }
 
 static void test_save_pieces(void) {
@@ -4176,6 +4315,24 @@ static void test_coletores(void) {
     for (int k = 0; k < MAX_NIGHT; k++)
         if (night[k].alive) used += night[k].flee <= 0 && night[k].hp > 0 && night[k].hunting == HUNT_YES;
     EXPECT(!grabbed && used == members);
+    /* Each start is shorter than the one before, until the lamp in hand does nothing. */
+    float last = COLETOR_RECOIL;
+    for (int time = 1; time <= COLETOR_STARTLES; time++) {
+        for (int k = 0; k < MAX_NIGHT; k++)
+            if (night[k].alive) night[k].x = px + 2.5f + k * 0.3f, night[k].z = pz, night[k].flee = 0, night[k].hp = 0, night[k].warn = 3;
+        grabbed |= night_near(0.05f, (uint32_t)(880 + time), 1, px, py, pz, 0);
+        int shorter = 0, none = 0;
+        float longest = 0;
+        for (int k = 0; k < MAX_NIGHT; k++) {
+            if (!night[k].alive) continue;
+            longest = fmaxf(longest, night[k].flee);
+            shorter += night[k].flee > 0 && night[k].flee < last, none += night[k].flee <= 0;
+        }
+        if (time < COLETOR_STARTLES) EXPECT(shorter == members);
+        else EXPECT(none == members); /* used to it: no start at all */
+        if (longest > 0) last = longest;
+    }
+    EXPECT(!grabbed);
     io.selected = 0;
     me->inventory[LAMP] = 0;
 
@@ -4786,7 +4943,8 @@ static int survivors_of(int k, int* cast_first) {
 typedef struct { float f1, f2, f3; } Vowel;
 static const Vowel VOWEL_A = {700, 1220, 2600}, VOWEL_I = {270, 2290, 3010}, VOWEL_U = {300, 870, 2240},
                    VOWEL_E = {530, 1840, 2480}, VOWEL_O = {570, 840, 2410};
-static int made_voice(int16_t* out, int most, const Vowel* vowels, int count, float pitch, int ms, float loud, uint32_t seed) {
+static int made_glide(int16_t* out, int most, const Vowel* vowels, int count, float pitch, float pitch_to, int ms, float loud,
+                      uint32_t seed) {
     static float voiced[VOICE_HEARD_MOST];
     int n = 0, quiet = VOICE_RATE / 5, each = VOICE_RATE * ms / 1000;
     double y[3][2] = {{0}}, phase = 0, peak = 0;
@@ -4801,7 +4959,7 @@ static int made_voice(int16_t* out, int most, const Vowel* vowels, int count, fl
             const Vowel* b = &vowels[v + 1 < count ? v + 1 : v];
             float g = t > 0.66f ? (t - 0.66f) / 0.34f : 0;
             float f[3] = {a->f1 + (b->f1 - a->f1) * g, a->f2 + (b->f2 - a->f2) * g, a->f3 + (b->f3 - a->f3) * g};
-            phase += pitch / VOICE_RATE;
+            phase += (pitch + (pitch_to - pitch) * (float)(v * each + i) / (float)(count * each)) / VOICE_RATE; /* gliding to pitch_to */
             double s = 0;
             if (phase >= 1) phase -= 1, s = 1; /* a pulse */
             for (int k = 0; k < 3; k++) { /* each resonance in turn */
@@ -4825,6 +4983,141 @@ static int made_voice(int16_t* out, int most, const Vowel* vowels, int count, fl
         out[n++] = (int16_t)((int)(seed >> 24) - 128) / 8;
     }
     return n;
+}
+
+/* The same at one pitch throughout. */
+static int made_voice(int16_t* out, int most, const Vowel* vowels, int count, float pitch, int ms, float loud, uint32_t seed) {
+    return made_glide(out, most, vowels, count, pitch, pitch, ms, loud, seed);
+}
+
+/* The tune of a say, for the other players (voice.c, voice_tones): what
+ * the speaker's device makes of the words and the ear's frames, and the
+ * limits a device lets in. */
+static void test_voice_tune(void) {
+    static int16_t pcm[VOICE_HEARD_MOST];
+    const Vowel ua[2] = {VOWEL_U, VOWEL_A};
+    /* "oi" level at 140 Hz, then "tudo" (the same vowels, so as loud but
+     * for the loudness asked) half as loud and rising to 220 Hz, as a
+     * question ends: each word 0.5 s with 0.2 s of quiet around it. */
+    int n = made_voice(pcm, VOICE_HEARD_MOST, ua, 2, 140, 250, 1, 11);
+    n += made_glide(pcm + n, VOICE_HEARD_MOST - n, ua, 2, 140, 220, 250, 0.5f, 12);
+    const int times[4] = {200, 700, 1100, 1600};
+    voice_ear_start(pcm, n, VOICE_RATE, 77, 1); /* played together: only the tune */
+    voice_spoken_put(77, "  oi\t tudo ", times, 2);
+    EXPECT(!strcmp(voice_spoken.text, "oi tudo") && voice_spoken.timed && voice_spoken.from[1] == 108);
+    int steps = 0;
+    while (!voice_out.has && steps < 50) {
+        voice_ear_work(VOICE_EAR_WINDOWS);
+        voice_said_step('m');
+        steps++;
+    }
+    EXPECT(voice_out.has && steps == (voice_ear.frames + VOICE_EAR_WINDOWS - 1) / VOICE_EAR_WINDOWS);
+    EXPECT(!voice_ear.has && voice_ear.frame[voice_ear.frames / 4].cep[0] == 0); /* no shape: the survivors learn nothing of it */
+    VoiceSaid said;
+    EXPECT(voice_said_take(&said) && !voice_said_take(&said) && said.words == 2 && !strcmp(said.text, "oi tudo"));
+    EXPECT(said.voice == 'm' && said.level == 0 && voice_out.says == 1); /* the first say is the player's usual */
+    const VoiceTone *a = &said.tone[0], *b = &said.tone[1];
+    printf("voice: tune of \"oi tudo\": pitch %d %d, rise %d %d, loud %d %d, length %d %d, gap %d\n", a->pitch, b->pitch, a->rise, b->rise,
+           a->loud, b->loud, a->length, b->length, a->gap);
+    EXPECT(a->pitch != VOICE_TONE_UNVOICED && b->pitch > a->pitch + 8); /* the second higher */
+    EXPECT(b->rise > 8 && a->rise >= -2 && a->rise <= 2);                /* it rises, more than two semitones; the first is level */
+    EXPECT(b->loud <= a->loud - 4);                                      /* half as loud: some 6 dB down */
+    EXPECT(a->length == 50 && b->length == 50 && a->gap == 40 && b->gap == 0);
+    EXPECT(voice_said_fits(&said));
+    /* What a device lets in: the limits, nothing past the words, no more words than the text. */
+    VoiceSaid bad = said;
+    bad.tone[0].pitch = VOICE_TONE_UNVOICED;
+    EXPECT(voice_said_fits(&bad));
+    bad.tone[0].pitch = VOICE_TONE_PITCH + 1;
+    EXPECT(!voice_said_fits(&bad));
+    bad = said, bad.tone[1].loud = -VOICE_TONE_LOUD - 1;
+    EXPECT(!voice_said_fits(&bad));
+    bad = said, bad.tone[0].length = 0;
+    EXPECT(!voice_said_fits(&bad));
+    bad = said, bad.tone[0].gap = VOICE_TONE_GAP + 1;
+    EXPECT(!voice_said_fits(&bad));
+    bad = said, bad.tone[2].length = 1; /* past the words */
+    EXPECT(!voice_said_fits(&bad));
+    bad = said, bad.words = 3; /* "oi tudo" has two */
+    EXPECT(!voice_said_fits(&bad));
+    bad = said, bad.words = VOICE_TONE_WORDS + 1;
+    EXPECT(!voice_said_fits(&bad));
+    bad = said, bad.spare = 1;
+    EXPECT(!voice_said_fits(&bad));
+    bad = said, bad.voice = 'x';
+    EXPECT(!voice_said_fits(&bad));
+    bad = said, bad.level = VOICE_TONE_LOUD + 1;
+    EXPECT(!voice_said_fits(&bad));
+    bad = said, bad.level = -VOICE_TONE_LOUD;
+    EXPECT(voice_said_fits(&bad));
+    bad = said, memset(bad.text, 'a', sizeof bad.text); /* no ending */
+    EXPECT(!voice_said_fits(&bad));
+    /* Mended, a tune that does not fit is dropped and the words stay; one that fits is left as it came. */
+    bad = said, bad.tone[1].rise = 100;
+    bad.level = 3;
+    EXPECT(!voice_said_mend(&bad) && bad.words == 0 && bad.level == 0 && bad.voice == 'm' && !strcmp(bad.text, "oi tudo") &&
+           voice_said_fits(&bad));
+    bad = said;
+    EXPECT(voice_said_mend(&bad) && !memcmp(&bad, &said, sizeof said));
+    /* Without the recognizer's times (the phone's own): a word for each piece of sound, when there are as many... */
+    voice_ear_put(pcm, n, VOICE_RATE, 78);
+    voice_spoken_put(78, "oi tudo", NULL, 0);
+    voice_said_step('m');
+    EXPECT(voice_said_take(&said) && said.words == 2 && voice_said_fits(&said) && said.tone[1].rise > 8);
+    EXPECT(voice_spoken.from[1] == voice_ear.piece[1].from && voice_spoken.to[1] == voice_ear.piece[1].to);
+    EXPECT(said.level == 0); /* as loud as the first */
+    /* Said louder (the same words twice as loud): its level is some 6 dB over the usual. */
+    static int16_t loud[VOICE_HEARD_MOST];
+    for (int i = 0; i < n; i++) loud[i] = (int16_t)(pcm[i] * 2 > 32767 ? 32767 : pcm[i] * 2 < -32767 ? -32767 : pcm[i] * 2);
+    voice_ear_put(loud, n, VOICE_RATE, 80);
+    voice_spoken_put(80, "oi tudo", times, 2);
+    voice_said_step('f');
+    EXPECT(voice_said_take(&said) && said.level >= 5 && said.level <= 7 && said.voice == 'f' && voice_said_fits(&said));
+    /* ...else laid over the sound by their letters. */
+    voice_ear_put(pcm, n, VOICE_RATE, 79);
+    voice_spoken_put(79, "oi tu do", NULL, 0);
+    voice_said_step('m');
+    EXPECT(voice_said_take(&said) && said.words == 3 && voice_said_fits(&said));
+    EXPECT(voice_spoken.from[0] == voice_ear.piece[0].from && voice_spoken.to[2] == voice_ear.piece[1].to);
+    EXPECT(voice_spoken.to[0] == voice_spoken.from[1] && said.tone[0].gap == 0);
+    /* Words with no recording of them cross as text only, a few frames later. */
+    voice_spoken_put(200, "obrigado", NULL, 0);
+    for (int k = 0; k < VOICE_SPOKEN_WAIT; k++) voice_said_step('m');
+    EXPECT(!voice_out.has);
+    voice_said_step('m');
+    EXPECT(voice_said_take(&said) && said.words == 0 && !strcmp(said.text, "obrigado") && voice_said_fits(&said));
+    EXPECT(voice_text_words("a  b c", 7) == 3 && voice_text_words("", 1) == 0);
+    /* Another player's say heard here: whole up close, softer farther, not past hearing; checked as it comes. */
+    voice_ear_put(pcm, n, VOICE_RATE, 81);
+    voice_spoken_put(81, "oi tudo", times, 2);
+    voice_said_step('m');
+    VoiceSaid sent;
+    EXPECT(voice_said_take(&sent));
+    uint8_t got[VOICE_PLAYER_BYTES];
+    EXPECT(!voice_player_take(got));
+    VoiceSaid in = sent;
+    EXPECT(voice_player_heard(&in, 3) && voice_player_take(got) && got[0] == 100 && !memcmp(got + 1, &sent, sizeof sent));
+    in = sent;
+    EXPECT(voice_player_heard(&in, VOICE_PLAYERS_FAR) && voice_player_take(got) && got[0] == 16);
+    in = sent;
+    EXPECT(!voice_player_heard(&in, VOICE_PLAYERS_FAR + 1) && !voice_player_heard(&in, -1) && !voice_player_take(got));
+    in = sent, in.tone[0].gap = 255; /* a tune that does not fit: heard as words */
+    EXPECT(voice_player_heard(&in, 0) && voice_player_take(got));
+    memcpy(&in, got + 1, sizeof in);
+    EXPECT(in.words == 0 && !strcmp(in.text, "oi tudo") && in.voice == 'm');
+    for (int k = 0; k < VOICE_PLAYERS_WAITING + 2; k++) { /* too many waiting: the oldest go */
+        in = sent;
+        in.text[0] = (char)('a' + k);
+        voice_player_heard(&in, 0);
+    }
+    int waiting = 0;
+    char first = 0;
+    while (voice_player_take(got)) first = waiting++ ? first : (char)got[1 + offsetof(VoiceSaid, text)];
+    EXPECT(waiting == VOICE_PLAYERS_WAITING && first == 'c');
+    memset(&voice_ear, 0, sizeof voice_ear);
+    memset(&voice_spoken, 0, sizeof voice_spoken);
+    memset(&voice_out, 0, sizeof voice_out);
+    memset(&voice_in, 0, sizeof voice_in);
 }
 
 /* Survivor [who] of the world test_survivors makes, at (sx, sz), hears
@@ -4874,6 +5167,8 @@ static void test_voice_ear(int who, float sx, float sz) {
     float near = voice_apart(&w2, &moulds[a]), far = voice_apart(&w3, &moulds[a]);
     printf("voice: the same word %.3f apart, another %.3f\n", near, far);
     EXPECT(near < VOICE_KNOWN && far > VOICE_KNOWN);
+    /* The band around the diagonal (VOICE_BAND): the same word as near as without it; another, never nearer. */
+    EXPECT(fabsf(voice_apart_within(&w2, &moulds[a], 100) - near) < 0.005f && voice_apart_within(&w3, &moulds[a], 100) <= far);
     EXPECT(voice_learn(owner, MEANS_THING, WOOD, &w2) == a && moulds[a].heard == 2); /* heard again */
 
     /* Through the say: a word said with a thing in the hand is learned... */
@@ -4894,7 +5189,7 @@ static void test_voice_ear(int who, float sx, float sz) {
      * a little each frame, as the game does, the say waiting for it. */
     vio.selected = -1;
     n = made_voice(pcm, VOICE_HEARD_MOST, ai, 2, 200, 330, 0.5f, 6);
-    voice_ear_start(pcm, n, VOICE_RATE, (uint8_t)(me->seen_voice + 1));
+    voice_ear_start(pcm, n, VOICE_RATE, (uint8_t)(me->seen_voice + 1), 0);
     vio.voice_says = (uint8_t)(me->seen_voice + 1);
     int heard_before = me->heard_count, seen_before = me->seen_voice, frames_worked = 0;
     while (voice_ear.busy) {
@@ -5308,6 +5603,7 @@ static void test_survivor_stories(void) {
     day_count = voice_day;
     test_voice_ear(jorge, sx, sz);
     test_voice_world(jorge);
+    test_voice_tune();
 
     /* They remember: Marta, whose phone message the player heard, talks about it. */
     goal_flags |= 1u << (NOTE_SHIFT + 4);
@@ -10144,7 +10440,7 @@ static void test_antessala(void) {
     /* Their own is another place, and so is the world for both. */
     int theirs = ante_open(77);
     EXPECT(theirs > 0 && theirs != mine && antes_in[theirs].owner == 77 && dims[theirs].id != dims[mine].id);
-    EXPECT(ante_open(me->id) == mine && ante_id(77, 1) == ante_id(77, 0) + 1);
+    EXPECT(ante_open(me->id) == mine && ante_id(77, 0, 1) == ante_id(77, 0, 0) + 1);
     act_in(0);
     EXPECT(block_may_change(10, 3, 10));
     game_for(&gm, me);
@@ -10159,7 +10455,7 @@ static void test_antessala(void) {
     ante_go_out(me);
     EXPECT(me->dim == 0 && fabsf(me->body.x - wx) < 0.01f && fabsf(me->body.z - wz) < 0.01f);
     steps(&gm, &io, 2); /* nobody in it: it waits as bytes */
-    EXPECT(dim_find(DIM_ANTE, ante_id(me->id, 0)) < 0 && waiting_find(DIM_ANTE, ante_id(me->id, 0)));
+    EXPECT(dim_find(DIM_ANTE, ante_id(me->id, 0, 0)) < 0 && waiting_find(DIM_ANTE, ante_id(me->id, 0, 0)));
     char path[1024];
     snprintf(path, sizeof path, "%s", tmp_path("ante.hpbw"));
     EXPECT(save_world(path));
@@ -11308,6 +11604,111 @@ static void draft_steps(SharedIo* io, int n) {
 /* How many cells the draft of the player the rules act for has. */
 static int draft_count(void) { return draft_of(me)->count; }
 
+/* Building the draft by hand (survival, stage 4; drafts.c, draft_fill):
+ * with the tool Build, a block at a time from the bottom up, from the bag
+ * and the base's chests; a shape asks for the saw and gives back what it
+ * cuts off, a carving for the chisel; what another block or a body stands
+ * in is left, and the player is told why it stopped, or that it is done. */
+static void test_draft_fill(void) {
+    current = "building the draft by hand";
+    static Game g;
+    static SharedIo io;
+    flat_world(0);
+    world_chunks = 4;
+    creative = 0;
+    game_init(&g);
+    game_open_world(&g, NULL, 0);
+    game_place_player(&g, 0);
+    game_for(&g, me);
+    flat_world(3);
+    memset(&io, 0, sizeof io);
+    SharedIo* io_before = me->io;
+    me->io = &io;
+    me->grab_by = -1;
+    me->build = 0;
+    me->drop_on_break = 0;
+    me->body = (Player){20.5f, 4, 20.5f, 0, 0, 0, 0};
+    memset(me->inventory, 0, sizeof me->inventory);
+    reset_plans();
+    reset_drafting();
+    set_block(30, 4, 30, LAMPPOST);
+    set_block(21, 4, 18, CHEST);
+    int chest = chest_placed(21, 4, 18) ? chest_at(21, 4, 18) : -1;
+    EXPECT(chest >= 0);
+    me->inventory[DRAFT_BOARD] = 1;
+    io.selected = palette_index(DRAFT_BOARD);
+    io.places++;
+    step_use(&g, &io);
+    draft_steps(&io, 1); /* the mode's first step opens the draft */
+    EXPECT(me->build && draft_of(me)->on);
+    /* The draft: two planks one on the other, planks where bricks stand, a ramp of stone, a carved stone. */
+    Drafting* d = draft_of(me);
+    DraftCell planks = {PLANKS, 0, DRAFT_NO_CARVING};
+    static uint8_t cubes[CARVING_BYTES_MOST];
+    memset(cubes, 0, sizeof cubes);
+    memset(cubes, 0xFF, carving_size(8) / 2); /* the lower half of its little cubes */
+    int k = plan_carving(&d->table, 8, cubes);
+    draft_put(d, 24, 4, 24, planks);
+    draft_put(d, 24, 5, 24, planks);
+    draft_put(d, 22, 4, 24, planks);
+    draft_put(d, 26, 4, 24, (DraftCell){STONE, (uint8_t)MAKE_FORM(SHAPE_RAMP, DIR_PZ, 0), DRAFT_NO_CARVING});
+    draft_put(d, 28, 4, 24, (DraftCell){STONE, 0, (uint16_t)k});
+    set_block(22, 4, 24, BRICKS);
+    me->inventory[PLANKS] = 1;
+    chests[chest].count[PLANKS] = 1;
+    io.build_tool = DRAW_BUILD;
+    /* The first, the lowest: from the bag; the one on it next, from the chest. */
+    draft_steps(&io, 1);
+    EXPECT(block_at(24, 4, 24) == PLANKS && block_at(24, 5, 24) == AIR && me->inventory[PLANKS] + chests[chest].count[PLANKS] == 1);
+    draft_steps(&io, 10);
+    EXPECT(block_at(24, 5, 24) == PLANKS && me->inventory[PLANKS] == 0 && chests[chest].count[PLANKS] == 0);
+    /* Then it stops, and says why: the bricks in the way come first. */
+    draft_steps(&io, 10);
+    EXPECT(me->build_said == BUILD_SAID_IN_WAY && block_at(22, 4, 24) == BRICKS);
+    /* The bricks gone, with planks: built there; the ramp asks for stone, then for the saw. */
+    set_block(22, 4, 24, AIR);
+    me->inventory[PLANKS] = 1;
+    draft_steps(&io, 20);
+    EXPECT(block_at(22, 4, 24) == PLANKS && me->build_said == BUILD_SAID_LACKS);
+    me->inventory[STONE] = 2;
+    draft_steps(&io, 20);
+    EXPECT(me->build_said == BUILD_SAID_NO_SAW && block_at(26, 4, 24) == AIR);
+    me->inventory[SAW] = 1;
+    draft_steps(&io, 20);
+    EXPECT(block_at(26, 4, 24) == STONE && form_at(26, 4, 24) == MAKE_FORM(SHAPE_RAMP, DIR_PZ, 0));
+    EXPECT(me->inventory[HALF_STONE] == 1 && me->inventory[SAW] == 1); /* what the saw cut off; the saw stays */
+    EXPECT(me->build_said == BUILD_SAID_NO_CHISEL && block_at(28, 4, 24) == AIR);
+    /* The chisel: carved, and longer than a block. */
+    me->inventory[CHISEL] = 1;
+    draft_steps(&io, 1);
+    EXPECT(block_at(28, 4, 24) == STONE && draft_built(d, 28, 4, 24, (DraftCell){STONE, 0, (uint16_t)k}));
+    EXPECT(d->fill_wait > FILL_SECONDS + 1.0f); /* the hands at it longer than for a block */
+    draft_steps(&io, 45);
+    EXPECT(d->fill_wait <= 0 && me->build_said == BUILD_SAID_BUILT && me->inventory[STONE] == 0);
+    for (int i = 0; i < PLACED_MOST; i++)
+        if (placed[i].plan && placed[i].owner == me->id) EXPECT(plan_missing(i) == 0);
+    /* Never into a body: the player stands there. */
+    draft_put(d, 20, 4, 20, planks);
+    me->inventory[PLANKS] = 1;
+    draft_steps(&io, 20);
+    EXPECT(block_at(20, 4, 20) == AIR && me->inventory[PLANKS] == 1 && me->build_said == BUILD_SAID_IN_WAY);
+    /* Another tool: nothing more is built. */
+    me->body.x = 10.5f;
+    io.build_tool = DRAW_BLOCK;
+    draft_steps(&io, 20);
+    EXPECT(block_at(20, 4, 20) == AIR);
+
+    io.build_asks = BUILD_ASK_TOGGLE;
+    draft_steps(&io, 1);
+    io.build_asks = 0;
+    draft_steps(&io, 1);
+    set_block(30, 4, 30, AIR);
+    reset_plans();
+    reset_drafting();
+    memset(me->inventory, 0, sizeof me->inventory);
+    me->io = io_before;
+}
+
 /* The notebook in the player's profile (plans.c): kept on the device for any world, with
  * tabs and tags in a tree; a world that kept the player's plans gives them
  * to it; a plan's mod blocks are found by name in another world. */
@@ -11546,6 +11947,19 @@ static void test_drafting(void) {
     draft_steps(&io, 1);
     EXPECT(draft_count() == n && me->build_said == BUILD_SAID_NOT_BLOCK);
     io.selected = palette_index(PLANKS);
+
+    /* Hunger and cold wait while building: the night takes no warmth, the belly does not empty. */
+    int was_survival = g.survival, was_night = g.is_night;
+    g.survival = 1, g.is_night = 1;
+    me->food = 5, me->warmth = 5;
+    step_survival(&g, 2.0f, 0);
+    EXPECT(me->food == 5 && me->warmth == 5);
+    me->build = 0;
+    step_survival(&g, 2.0f, 0);
+    EXPECT(me->food < 5 && me->warmth < 5); /* out of the mode they go on */
+    me->build = 1;
+    me->food = MAX_FOOD, me->warmth = MAX_WARMTH;
+    g.survival = was_survival, g.is_night = was_night;
 
     /* The body is kept while building: no blow hurts it, nothing takes it. */
     float health = me->health;
@@ -12737,7 +13151,7 @@ static void test_society_learning(void) {
         int heard = me->heard_count;
         make_deal(0, DEAL_JOB + JOB_FOOD, me->body.x, me->body.z);
         EXPECT(me->heard_count == heard + 1 && (me->heard.kind == TALK_ACCEPT || me->heard.kind == TALK_REFUSE ||
-                                                (me->heard.kind >= TALK_NEED && me->heard.kind <= TALK_NEED_LAST))); /* no: what they need, if anything */
+                                                talk_is_need(me->heard.kind))); /* no: what they need, if anything */
         EXPECT(!make_deal(0, DEAL_JOB + 9, me->body.x, me->body.z) && me->heard_count == heard + 1); /* no such work: no word */
     }
     /* Seeing it made near them, some of those with a body learn it. */
@@ -12865,7 +13279,7 @@ static void test_society_talk(void) {
     q->flags &= (uint8_t)~PERSON_WEAK;
     int need = society_need(pa);
     q->mood = 40;
-    EXPECT(society_answer(0, TALK_HOW, me->id) == (need ? TALK_NEED + need - 1 : TALK_HOW_BAD));
+    EXPECT(society_answer(0, TALK_HOW, me->id) == (need ? talk_of_need(need) : TALK_HOW_BAD));
     q->hungry = 0, q->cold = 0;
     if (!society_need(pa)) {
         q->mood = 220;
@@ -12992,6 +13406,164 @@ static void test_society_talk(void) {
            soc_group_heard[3].calls == (SOC_CALLS_CAME << 4));
     EXPECT(soc_group_heard[5].of == now_late + 1);
     day_count = 0;
+}
+
+/* The society's works by plan (works.c): a house done in the account
+ * appears at once when a player comes, the one going up goes up block by
+ * block as far as its wood pays, nothing goes in far from every player,
+ * the glass waits for a player and goes in when given, the door faces the
+ * sanctuary, and the save keeps it all. */
+static void test_society_works(void) {
+    current = "society works";
+    flat_world(0);
+    world_chunks = 24;
+    world_seed = 11;
+    static Game g;
+    game_init(&g);
+    game_open_world(&g, NULL, 1);
+    game_place_player(&g, 0);
+    game_for(&g, me);
+    creative = 0;
+    reset_lampposts();
+    reset_society();
+    reset_land();
+    survivor_count = 0;
+    /* The plans: every kind and turn whole, the door where soc_work_out says. */
+    for (int kind = 0; kind < WORK_KINDS; kind++)
+        for (int turn = 0; turn < 4; turn++) {
+            const Plan* p = soc_house_plan(kind, turn);
+            EXPECT(p && plan_whole(p) && p->sx == WORK_SX && p->sz == WORK_SZ && p->sy == WORK_SY);
+            if (!p) continue;
+            int dx = soc_work_out[turn][0], dz = soc_work_out[turn][1];
+            int x = WORK_SX / 2 + dx * (WORK_SX / 2), z = WORK_SZ / 2 + dz * (WORK_SZ / 2);
+            EXPECT(plan_at(p, x, 1, z)->block == AIR && plan_at(p, x, 2, z)->block == AIR && plan_at(p, x, 3, z)->block != AIR);
+            EXPECT(soc_plan_count(p, GLASS) == !!(kind & WORK_WINDOW_L) + !!(kind & WORK_WINDOW_R) + !!(kind & WORK_WINDOW_B));
+            EXPECT(soc_plan_count(p, STONE_BRICKS) == (kind & WORK_STONE ? soc_plan_count(soc_house_plan(kind & ~WORK_STONE, turn), PLANKS) -
+                                                                              soc_plan_count(p, PLANKS) : 0));
+        }
+    int lx = 120, lz = 120, ly = ground_top(lx, lz) + 1;
+    set_block(lx, ly, lz, LAMPPOST);
+    int li = lamppost_at(lx, ly, lz);
+    EXPECT(li >= 0);
+    if (li < 0) return;
+    int s = BEACONS + li;
+    for (int k = 0; k < 20; k++) soc_arrive(s, 0);
+    soc_recount_all();
+    SocPlace* pl = &soc_places[s];
+    pl->stock[GOOD_STONE] = 0; /* wooden houses */
+    pl->homes = 1;
+    pl->building = SOC_HOUSE_WOOD / 2; /* the second, half paid */
+    me->body.x = lx + 0.5f, me->body.z = lz + 3.5f, me->body.y = (float)ground_top(lx, lz + 3) + 1;
+    /* Two looks: the house done, then the one going up, each with a site. */
+    society_works_step(SOC_WORK_TEND);
+    society_works_step(SOC_WORK_TEND);
+    EXPECT(soc_place_works(s) == 2);
+    int done = -1, going = -1;
+    for (int k = 0; k < SOC_WORKS_MOST; k++)
+        if (soc_works[k].place == s + 1) {
+            if (soc_works[k].house == 0) done = k;
+            else going = k;
+        }
+    EXPECT(done >= 0 && going >= 0);
+    if (done < 0 || going < 0) return;
+    for (int k = 0; k < 2; k++) {
+        const SocWork* w = &soc_works[k ? going : done];
+        float cx = w->x + WORK_SX / 2.0f, cz = w->z + WORK_SZ / 2.0f, d = sqrtf((cx - lx) * (cx - lx) + (cz - lz) * (cz - lz));
+        EXPECT(d >= SOC_WORK_FROM && d <= soc_radius(s));
+        EXPECT(w->turn == soc_work_facing(s, w->x, w->z));
+    }
+    const SocWork *a = &soc_works[done], *b = &soc_works[going];
+    EXPECT(a->x + WORK_SX < b->x || b->x + WORK_SX < a->x || a->z + WORK_SZ < b->z || b->z + WORK_SZ < a->z); /* apart */
+    /* Some steps: the house done stands whole, its glass waiting; the one
+     * going up has as much as its wood pays, put at once (nobody saw it go up). */
+    for (int t = 0; t < 10; t++) society_works_step(0.01f);
+    const Plan* pa = soc_house_plan(a->kind, a->turn);
+    int wrong = 0, glass = 0;
+    for (int at = 0; at < WORK_CELLS; at++) {
+        int x, y, z;
+        const PlanRun* c = soc_plan_cell(pa, at, &x, &y, &z);
+        int now = block_at(a->x + x, a->y + y, a->z + z);
+        if (c->block == GLASS) glass += now == AIR && (a->waits[at / 8] & (1u << (at % 8)));
+        else if (c->block != AIR) wrong += now != c->block || form_at(a->x + x, a->y + y, a->z + z) != c->form;
+        else if (y > 0) wrong += now != AIR;
+    }
+    EXPECT(a->placed == WORK_CELLS && wrong == 0 && glass == soc_plan_count(pa, GLASS));
+    const Plan* pb = soc_house_plan(b->kind, b->turn);
+    int half = soc_plan_blocks(pb, WORK_CELLS) / 2;
+    EXPECT(soc_work_paid(b, pb) == half && soc_plan_blocks(pb, b->placed) == half);
+    /* Paid for more while someone watches: one block every so often, not at once. */
+    pl->building = SOC_HOUSE_WOOD - 1;
+    int before = soc_plan_blocks(pb, b->placed);
+    for (int t = 0; t < 10; t++) society_works_step(0.5f);
+    int after = soc_plan_blocks(pb, b->placed);
+    EXPECT(after > before && after <= before + 5);
+    /* Far from every player: nothing goes in; back, it appears at once. */
+    float px = me->body.x;
+    me->body.x += 300;
+    pl->homes = 2, pl->building = 0;
+    int far_placed = b->placed;
+    for (int t = 0; t < 10; t++) society_works_step(1.0f);
+    EXPECT(b->placed == far_placed && soc_work_far[going]);
+    me->body.x = px;
+    for (int t = 0; t < 10; t++) society_works_step(0.01f);
+    EXPECT(b->placed == WORK_CELLS);
+    /* The world's choice: works put even far, a few blocks a step. */
+    society_command(NULL, "obras longe", 0, 0);
+    EXPECT(soc_works_far == SOC_WORKS_FAR_PUT);
+    me->body.x += 300;
+    pl->homes = 2, pl->building = SOC_HOUSE_WOOD - 1; /* a third house, nearly paid for */
+    for (int t = 0; t < 3; t++) society_works_step(SOC_WORK_TEND);
+    int third = -1;
+    for (int k = 0; k < SOC_WORKS_MOST; k++)
+        if (soc_works[k].place == s + 1 && soc_works[k].house == 2) third = k;
+    EXPECT(third >= 0 && soc_works[third].placed > 0);
+    if (third >= 0) {
+        const Plan* pc = soc_house_plan(soc_works[third].kind, soc_works[third].turn);
+        for (int t = 0; t < 20; t++) society_works_step(0.01f);
+        EXPECT(soc_plan_blocks(pc, soc_works[third].placed) == soc_work_paid(&soc_works[third], pc));
+        soc_works[third].place = 0; /* the tests below count two */
+    }
+    society_command(NULL, "obras esperar", 0, 0);
+    EXPECT(soc_works_far == SOC_WORKS_FAR_WAIT);
+    society_options("far=0");
+    EXPECT(soc_works_far == SOC_WORKS_FAR_GAME && !soc_works_go_far());
+    me->body.x = px;
+    pl->homes = 2, pl->building = 0;
+    /* The glass: a builder asks for it, and given, it goes in. */
+    int builder = -1;
+    for (int i = 0; i < SOC_PEOPLE_MOST && builder < 0; i++)
+        if (people[i].home == s + 1) builder = i;
+    people[builder].job = JOB_BUILD;
+    people[builder].helped_day = 0;
+    int waiting = soc_plan_count(pa, GLASS) + soc_plan_count(pb, GLASS), thing = AIR, n = 0;
+    if (waiting) {
+        EXPECT(society_need(builder) == NEED_WORK);
+        society_need_wants(builder, NEED_WORK, &thing, &n);
+        EXPECT(thing == GLASS && n == (waiting < 4 ? waiting : 4) && talk_of_need(NEED_WORK) == TALK_NEED_WORK);
+        int gift, gift_n;
+        society_need_met(builder, NEED_WORK, GLASS, n, me->id, &gift, &gift_n);
+        int left = 0;
+        for (int k = 0; k < 2; k++)
+            for (int at = 0; at < WORK_CELLS; at++) left += (soc_works[k ? going : done].waits[at / 8] >> (at % 8)) & 1;
+        EXPECT(left == waiting - n);
+    }
+    /* The save keeps the works; a section without them reads as none. */
+    static uint8_t buf[1 << 20];
+    size_t size = society_encode(NULL);
+    EXPECT(size <= sizeof buf);
+    if (size > sizeof buf) return;
+    society_encode(buf);
+    SocWork kept[2] = {soc_works[done], soc_works[going]};
+    EXPECT(society_decode(buf, size));
+    int found = 0;
+    for (int k = 0; k < SOC_WORKS_MOST; k++)
+        for (int j = 0; j < 2; j++)
+            found += soc_works[k].place && soc_works[k].x == kept[j].x && soc_works[k].z == kept[j].z && soc_works[k].y == kept[j].y &&
+                     soc_works[k].kind == kept[j].kind && soc_works[k].turn == kept[j].turn && soc_works[k].placed == kept[j].placed &&
+                     !memcmp(soc_works[k].waits, kept[j].waits, sizeof kept[j].waits) && soc_works[k].place == pl - soc_places + 1;
+    EXPECT(found == 2);
+    society_decode(buf, size - (sizeof(SocWorksHead) + 2 * sizeof(SocWork)));
+    EXPECT(soc_place_works(s) == 0);
 }
 
 static void test_society_needs(void) {
@@ -13863,7 +14435,7 @@ static void test_portals(void) {
     memcpy(before, portals, sizeof before);
     char path[1024];
     snprintf(path, sizeof path, "%s", tmp_path("portals.hpbw"));
-    EXPECT(save_world(path) && file_version(path) == SAVE_VERSION && SAVE_VERSION == 33);
+    EXPECT(save_world(path) && file_version(path) == SAVE_VERSION && SAVE_VERSION == 36);
     reset_portals();
     game_init(&gm);
     EXPECT(game_open_world(&gm, path, 0));
@@ -14338,6 +14910,231 @@ static int mods_as_told(void) {
     }
     return same;
 }
+/* Friends and the Antessala's visitors (land.c, save version 35): a
+ * player's friends, one way, by command; they are the owner's people on
+ * their land; in their Antessala a friend opens the chests and does not
+ * build, unless the owner says otherwise; the owner chooses who comes in
+ * (as each portal lets, or one choice for all), and a portal may let in
+ * the owner's friends; all of it kept in the save, and none of it in an
+ * older one. */
+static void test_friends_antessala(void) {
+    current = "friends and the Antessala's visitors";
+    static Game gm;
+    static SharedIo io_h, io_b, io_c;
+    flat_world(3);
+    night_limit = 0;
+    creature_count = 0;
+    for (int i = 0; i < MAX_NIGHT; i++) night[i].alive = 0;
+    memset(&io_h, 0, sizeof io_h);
+    memset(&io_b, 0, sizeof io_b);
+    memset(&io_c, 0, sizeof io_c);
+    shared_world = 1;
+    game_init(&gm);
+    reset_known_players();
+    reset_land();
+    reset_portals();
+    reset_chests();
+    game_share(&gm);
+    Seat* h = game_join(&gm, 99, "Hugo", &io_h);
+    Seat* b = game_join(&gm, 22, "Bia", &io_b);
+    Seat* c = game_join(&gm, 33, "Caco", &io_c);
+    EXPECT(h && b && c);
+    if (!h || !b || !c) return;
+    land_host_seat = h;
+    land_tell = land_hear;
+    h->body = (Player){20.5f, 4, 20.5f, 0, 0, 0, 0};
+    b->body = (Player){22.5f, 4, 22.5f, 0, 0, 0, 0};
+    c->body = (Player){24.5f, 4, 24.5f, 0, 0, 0, 0};
+
+    /* The list: by name, never oneself nor nobody; one way; taken back. */
+    LAND_SAYS(b, "/amigos", LAND_SAID_FRIENDS);
+    EXPECT(land_heard_n == 0);
+    LAND_SAYS(b, "/amigo Hugo", LAND_SAID_DONE);
+    EXPECT(land_friend_of(22, 99) && !land_friend_of(99, 22));
+    LAND_SAYS(b, "/friend Bia", LAND_SAID_NO_ONE);
+    LAND_SAYS(b, "/amigo Ninguem", LAND_SAID_NO_ONE);
+    LAND_SAYS(b, "/amigo Hugo", LAND_SAID_DONE); /* already: once only */
+    LAND_SAYS(b, "/friends", LAND_SAID_FRIENDS);
+    EXPECT(land_heard_n == 1);
+    LAND_SAYS(b, "/amigo Hugo tirar", LAND_SAID_DONE);
+    EXPECT(!land_friend_of(22, 99));
+    {
+        LandPerson* p = land_person_make(77);
+        for (int k = 0; p && k < LAND_FRIENDS; k++) p->friends[k] = 1000 + (uint64_t)k;
+        Seat* full = game_join(&gm, 77, "Dora", &io_c);
+        EXPECT(full);
+        if (full) {
+            LAND_SAYS(full, "/amigo Hugo", LAND_SAID_TOO_MUCH);
+            game_leave(&gm, full);
+        }
+    }
+
+    /* On land: Hugo's friends are his people; Caco is not. */
+    EXPECT(land_command(h, "/terreno novo 4", 0, 0) && land_claim_at(20, 20) >= 0);
+    game_for(&gm, b);
+    EXPECT(!land_lets(b, 21, 4, 21, LAND_BUILD));
+    LAND_SAYS(h, "/amigo Bia", LAND_SAID_DONE);
+    EXPECT(land_lets(b, 21, 4, 21, LAND_BUILD) && land_lets(b, 21, 4, 21, LAND_CHESTS) && !land_lets(c, 21, 4, 21, LAND_BUILD));
+
+    /* In his Antessala: a friend opens the chests and does not build; he changes it. */
+    int d = ante_open(99);
+    EXPECT(d >= 0);
+    if (d >= 0) {
+        Seat* was = me;
+        act_in(d);
+        int x = ANTE_X0 + 2, y = ANTE_FEET, z = ANTE_X0 + 2;
+        me = b;
+        EXPECT(ante_chests_let() && !ante_lets(x, y, z));
+        me = c;
+        EXPECT(!ante_chests_let() && !ante_lets(x, y, z));
+        me = h;
+        EXPECT(ante_chests_let() && ante_lets(x, y, z));
+        LAND_SAYS(h, "/antessala amigos constroem sim", LAND_SAID_DONE);
+        LAND_SAYS(h, "/antessala friends chests no", LAND_SAID_DONE);
+        me = b;
+        EXPECT(!ante_chests_let() && ante_lets(x, y, z) && !ante_lets(ANTE_X0 - 1, y, z)); /* never its structure */
+        LAND_SAYS(h, "/antessala amigos baus talvez", LAND_SAID_USAGE);
+        shared_world = 0;
+        EXPECT(!ante_lets(x, y, z)); /* alone: only the owner */
+        shared_world = 1;
+        me = was;
+        act_in(0);
+    }
+    LAND_SAYS(h, "/antessala", LAND_SAID_ANTE);
+    EXPECT(land_heard_n == ANTE_ENTER_PORTALS * 1000 + 0 * 100 + 1 * 10 + 1);
+
+    /* Who comes in: as each portal lets (as always), or his one choice. */
+    EXPECT(ante_enter_lets(b, 99) && ante_enter_lets(c, 99));
+    LAND_SAYS(h, "/antessala entra eu", LAND_SAID_DONE);
+    EXPECT(!ante_enter_lets(b, 99) && ante_enter_lets(h, 99));
+    LAND_SAYS(h, "/antessala enter friends", LAND_SAID_DONE);
+    EXPECT(ante_enter_lets(b, 99) && !ante_enter_lets(c, 99));
+    LAND_SAYS(h, "/antessala entra grupo", LAND_SAID_DONE);
+    EXPECT(!ante_enter_lets(b, 99));
+    c->group = h->group = (int)(h - seats) + 1;
+    EXPECT(ante_enter_lets(c, 99) && !ante_enter_lets(b, 99));
+    c->group = h->group = 0;
+    LAND_SAYS(h, "/antessala entra todos", LAND_SAID_DONE);
+    EXPECT(ante_enter_lets(c, 99));
+    LAND_SAYS(h, "/antessala entra ninguem", LAND_SAID_USAGE);
+
+    /* A portal that lets in his friends; his choice stops whom the portal lets. */
+    game_at(&gm, 0);
+    set_block(10, 4, 10, PORTAL);
+    portals[0] = (Portal){1, 10, 4, 10, 4, 2, ACCESS_FRIENDS, 0, 99, "Casa", "", 0, 0};
+    EXPECT(portal_may_use(b, 0) && !portal_may_use(c, 0) && portal_may_use(h, 0));
+    LAND_SAYS(h, "/antessala entra eu", LAND_SAID_DONE);
+    b->portal_said = 0;
+    EXPECT(!portal_go(b, 0) && b->portal_said == PORTAL_SAID_NOT_ALLOWED && b->dim == 0);
+    LAND_SAYS(h, "/antessala entra portais", LAND_SAID_DONE);
+    EXPECT(portal_go(b, 0) && dims[b->dim].kind == DIM_ANTE);
+    dim_leave(b);
+    EXPECT(b->dim == 0);
+    /* Played alone there is nobody to keep out. */
+    shared_world = 0;
+    EXPECT(ante_enter_lets(c, 99));
+    shared_world = 1;
+
+    /* More Antessalas: the Antessala key gives one more, up to three; each
+     * portal says which its door is in; the first is where it always was. */
+    EXPECT(PORTAL_SAIDS <= 16 && ante_count(99) == 1);
+    {
+        Seat* was = me;
+        me = h;
+        h->inventory[ANTE_KEY] = 3;
+        ante_key_use();
+        EXPECT(ante_count(99) == 2 && h->inventory[ANTE_KEY] == 2 && h->portal_said == PORTAL_SAID_ANTE_KEY && h->portal_said_index == 2);
+        ante_key_use();
+        ante_key_use(); /* all three already: the key stays */
+        EXPECT(ante_count(99) == 3 && h->inventory[ANTE_KEY] == 1 && h->portal_said_index == 0);
+        me = was;
+    }
+    int first = ante_open(99), second = ante_open_n(99, 1);
+    EXPECT(first >= 0 && second >= 0 && first != second && ante_open_n(99, 0) == first && antes_in[second].number == 1 &&
+           antes_in[second].owner == 99 && ante_id(99, 0, 0) != ante_id(99, 1, 0));
+    if (first >= 0 && second >= 0) {
+        int dx, dy, dz, df;
+        float fx, fz;
+        ante_door_spot(portals[0].door, &dx, &dy, &dz, &df, &fx, &fz);
+        act_in(first);
+        EXPECT(block_at(dx, dy, dz) == PORTAL);
+        act_in(second);
+        EXPECT(block_at(dx, dy, dz) != PORTAL);
+        act_in(0);
+        h->portal_open = 0;
+        portal_ask(h, PORTAL_ASK_TARGET, PORTAL_ASK_ANTE_AT + 1); /* its door goes to the second */
+        EXPECT(portals[0].antessala == 1 && !portals[0].target[0]);
+        act_in(first);
+        EXPECT(block_at(dx, dy, dz) != PORTAL);
+        act_in(second);
+        EXPECT(block_at(dx, dy, dz) == PORTAL && portal_colour_at(dx, dy, dz) == 2);
+        act_in(0);
+        EXPECT(portal_go(b, 0) && b->dim == second);
+        dim_leave(b);
+        h->portal_open = 0;
+        portal_ask(h, PORTAL_ASK_TARGET, PORTAL_ASK_ANTE_AT + 7); /* none such: the first */
+        EXPECT(portals[0].antessala == 0);
+        Portal odd = portals[0];
+        Portal list[MAX_PORTALS];
+        memset(list, 0, sizeof list);
+        odd.antessala = 7, odd.spare = 1;
+        list[0] = odd;
+        EXPECT(portals_sane(list) == 2 && list[0].antessala == 0 && list[0].used);
+    }
+
+    /* The save keeps it; an older version had none; what makes no sense is mended or left. */
+    LAND_SAYS(h, "/antessala entra amigos", LAND_SAID_DONE);
+    char path[1024];
+    snprintf(path, sizeof path, "%s", tmp_path("friends.hpbw"));
+    unlink(path);
+    EXPECT(save_world(path) && file_version(path) == SAVE_VERSION);
+    reset_land();
+    EXPECT(!land_friend_of(99, 22));
+    Player at = {0};
+    EXPECT(load_into(path, &at) && land_friend_of(99, 22) && land_person_of(99)->ante_enter == ANTE_ENTER_FRIENDS &&
+           land_person_of(99)->friends_build && !land_person_of(99)->friends_chests && land_person_of(77)->id == 77);
+    save_as_old = 33;
+    EXPECT(save_world(path));
+    save_as_old = 0;
+    reset_land();
+    EXPECT(file_version(path) == 33 && load_into(path, &at) && !land_friend_of(99, 22) && land_person_of(99)->ante_enter == ANTE_ENTER_PORTALS);
+    /* 34 (the column journals, another session's) had no friends either. */
+    land_person_make(99)->friends[0] = 22;
+    save_as_old = 34;
+    EXPECT(save_world(path));
+    save_as_old = 0;
+    reset_land();
+    EXPECT(file_version(path) == 34 && load_into(path, &at) && !land_friend_of(99, 22));
+    unlink(path);
+    unlink(beside(path, ".old"));
+    {
+        LandPerson* p = land_person_make(99);
+        EXPECT(p);
+        if (p) {
+            p->friends[0] = 22, p->friends[1] = 22, p->friends[2] = 99, p->ante_enter = 200, p->antessalas = 9;
+            size_t n = land_persons_encode(NULL);
+            static uint8_t bytes[8192];
+            EXPECT(n <= sizeof bytes);
+            land_persons_encode(bytes);
+            EXPECT(land_persons_decode(bytes, n));
+            const LandPerson* q = land_person_of(99);
+            EXPECT(q->friends[0] == 22 && !q->friends[1] && !q->friends[2] && q->ante_enter == ANTE_ENTER_PORTALS && q->antessalas == 1);
+            EXPECT(!land_persons_decode(bytes, n - 1) && !land_person_of(99)->id); /* cut short */
+            EXPECT(land_persons_decode(NULL, 0));
+        }
+    }
+
+    land_tell = NULL;
+    land_host_seat = NULL;
+    set_block(10, 4, 10, AIR);
+    reset_portals();
+    reset_land();
+    shared_world = 0;
+    reset_known_players();
+    game_init(&gm);
+    flat_world(3);
+}
+
 static void test_mods_together(const char* example) {
     current = "mods played together";
     int glow = thing_by_name("glow_stone"), berries = thing_by_name("roasted_berries");
@@ -14978,7 +15775,7 @@ static void test_pressure(void) {
     memset(&v, 0, sizeof v);
     EXPECT(vessel_search(&v, 31, 14, 31));
     EXPECT(fabsf(v.volume - 2) < 0.01f && v.waters == 1 && v.walls == 10);
-    for (int w = 0; w < v.walls; w++) EXPECT(v.wall[w].holds > 50);
+    for (int w = 0; w < v.walls; w++) EXPECT(v.wall[w].holds > 20 && v.wall[w].holds < 60); /* held by their joints */
     float most = 1;
     boiler_steps(30 * 240, &most);
     const Vessel* b = boiler_found();
@@ -15018,8 +15815,9 @@ static void test_pressure(void) {
     EXPECT(carve_block(32, 14, 31, CARVE_RES, cubes));
     memset(&v, 0, sizeof v);
     EXPECT(!vessel_search(&v, 31, 14, 31));
-    /* Without the hole, a thin carved wall: closed, and it holds less than
-     * a whole one. */
+    /* Without the hole, a thin carved wall: closed, and, one piece with the
+     * space inside it, it has no joint to give: it holds more than the
+     * whole blocks laid round it, which only their joints keep. */
     memset(cubes, 0, sizeof cubes);
     for (int j = 0; j < CARVE_RES; j++) cubes[7 * CARVE_RES + j] = 0xff; /* only the outer layer, x = 7 */
     EXPECT(carve_block(32, 14, 31, CARVE_RES, cubes));
@@ -15030,7 +15828,15 @@ static void test_pressure(void) {
         if (v.wall[w].x == 32 && v.wall[w].y == 14 && v.wall[w].z == 31) thin = v.wall[w].holds;
         else whole = fmaxf(whole, v.wall[w].holds);
     }
-    EXPECT(thin < whole / 4);
+    EXPECT(thin > whole * 4 && thin < 1e8f);
+
+    /* The strength is the matter's and how it is put together: sand holds
+     * nothing, stone as it lies holds more than stone bricks laid with
+     * joints, wood along its grain more than boards set together, iron
+     * most; the lore's and the other side's do not tear. */
+    EXPECT(block_strength(SAND) < 0.1f && block_strength(STONE) > block_strength(STONE_BRICKS));
+    EXPECT(block_strength(WOOD) > block_strength(PLANKS) && block_strength(METAL) > 100 * block_strength(STONE_BRICKS));
+    EXPECT(block_strength(LUME) < 0 && block_strength(PORTAL) < 0 && joint_strength(METAL, METAL) < block_strength(METAL) / 100);
 
     /* Too big to be closed for the pressure: 5 x 5 x 5 inside. */
     heat_world(31.5f, 40.5f);
@@ -15045,6 +15851,35 @@ static void test_pressure(void) {
     EXPECT(!vessel_search(&v, 31, 14, 31));
     boiler_steps(30 * 60, NULL);
     EXPECT(pressure_at(31, 14, 31) == 1);
+
+    /* The save keeps the world's heat and its boilers (version 36): the
+     * same hot spots, the same water and steam, found closed again. */
+    boiler_world(METAL);
+    boiler_steps(30 * 240, NULL);
+    b = boiler_found();
+    float kept_steam = b ? b->steam : -1, kept_water = b ? b->water : -1, kept_t = laws_temp_at(31, 13, 31);
+    int kept_hots = heat_in[0].count;
+    const char* path = tmp_path("heat.hpbw");
+    unlink(path);
+    Player p = seats[0].body, q = {0};
+    EXPECT(b && kept_steam > 0 && save_as(path, &p) && file_version(path) == SAVE_VERSION);
+    laws_reset();
+    EXPECT(heat_in[0].count == 0 && !boiler_found());
+    EXPECT(load_into(path, &q));
+    b = boiler_found();
+    EXPECT(b && b->closed && b->steam == kept_steam && b->water == kept_water && fabsf(b->p - vessel_pressure(b)) < 1e-4f);
+    EXPECT(heat_in[0].count == kept_hots && laws_temp_at(31, 13, 31) == kept_t);
+    unlink(path);
+    /* Bytes that are not the laws' are left out, whatever they say. */
+    uint8_t lie[64];
+    memset(lie, 0xff, sizeof lie);
+    laws_reset();
+    EXPECT(!laws_decode(lie, sizeof lie) && heat_in[0].count == 0);
+    LawsHead head = {sizeof(HotRecord), 2, sizeof(VesselRecord), 0};
+    HotRecord bad[2] = {{31, 13, 31, 9, 0, 50, 0}, {31, 13, 31, HOT_PLAIN, 0, NAN, 0}};
+    memcpy(lie, &head, sizeof head);
+    memcpy(lie + sizeof head, bad, sizeof bad);
+    EXPECT(!laws_decode(lie, sizeof head + sizeof bad) && heat_in[0].count == 0);
     flat_world(0);
 }
 
@@ -15098,6 +15933,7 @@ int main(int argc, char** argv) {
     test_walks_only_held();
     test_heart();
     test_beacon_towers();
+    test_column_journal();
     test_world_on_demand();
     test_places_kept();
     test_many_places();
@@ -15156,6 +15992,7 @@ int main(int argc, char** argv) {
     test_society_expands();
     test_society_learning();
     test_society_needs();
+    test_society_works();
     test_society_talk();
     test_society_night();
     test_society_options();
@@ -15165,8 +16002,10 @@ int main(int argc, char** argv) {
     test_build_mode();
     test_drafting();
     test_notebook_profile();
+    test_draft_fill();
     test_coletores();
     test_land();
+    test_friends_antessala();
     test_send_known();
     test_build_together();
     test_plans_together();

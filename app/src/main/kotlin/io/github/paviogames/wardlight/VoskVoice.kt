@@ -189,6 +189,26 @@ object VoiceGrammar {
         return all.joinToString(",", "[", "]") { "\"" + it.replace("\\", "\\\\").replace("\"", "\\\"") + "\"" }
     }
 
+    /**
+     * The words of a whole result of Vosk ("result": [{"word", "start",
+     * "end"}...], with [VoskListener] asking for them), each with when it
+     * was said in ms from the start of what it heard; "[unk]" left out.
+     */
+    fun timed(json: String): List<TimedWord> =
+        Regex("\\{[^{}]*\\}").findAll(json.substringAfter("\"result\"", "")).mapNotNull { o ->
+            val w = o.value
+            val word = Regex("\"word\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").find(w)?.groupValues?.get(1) ?: return@mapNotNull null
+            val start = Regex("\"start\"\\s*:\\s*([0-9.]+)").find(w)?.groupValues?.get(1)?.toDoubleOrNull() ?: return@mapNotNull null
+            val end = Regex("\"end\"\\s*:\\s*([0-9.]+)").find(w)?.groupValues?.get(1)?.toDoubleOrNull() ?: return@mapNotNull null
+            TimedWord(word, (start * 1000).toInt(), (end * 1000).toInt()).takeIf { word != "[unk]" && word.isNotBlank() }
+        }.toList()
+
+    /** A word heard, and when: ms from the start of the say. */
+    data class TimedWord(val word: String, val startMs: Int, val endMs: Int)
+
+    /** [words] as the game takes their times (NativeGame.spoken): start and end of each, in turn. */
+    fun times(words: List<TimedWord>): IntArray = IntArray(words.size * 2) { if (it % 2 == 0) words[it / 2].startMs else words[it / 2].endMs }
+
     /** The words in what Vosk said ({"text": "..."} or {"partial": "..."}), with "[unk]" left out. */
     fun text(json: String): String =
         Regex("\"(?:text|partial)\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").find(json)?.groupValues?.get(1).orEmpty()
@@ -211,6 +231,7 @@ class VoskListener(private val context: Context) {
     private var openedFor: String? = null
     private var recognizer: org.vosk.Recognizer? = null
     private var said = ""
+    private val timed = mutableListOf<VoiceGrammar.TimedWord>() // the say's words with their times, as they come
 
     /** Opens the model ahead, so that the first say is not slow. */
     fun prepare() {
@@ -233,7 +254,9 @@ class VoskListener(private val context: Context) {
         worker.execute {
             recognizer?.close()
             said = ""
+            timed.clear()
             recognizer = open()?.let { runCatching { org.vosk.Recognizer(it, Recording.RATE.toFloat(), grammar) }.getOrNull() }
+            recognizer?.let { r -> runCatching { r.setWords(true) } } // when each word was said: the tune of the say (game/voice.c)
         }
     }
 
@@ -243,22 +266,32 @@ class VoskListener(private val context: Context) {
         worker.execute {
             val r = recognizer ?: return@execute
             val whole = runCatching { r.acceptWaveForm(copy, copy.size) }.getOrDefault(false)
-            val text = VoiceGrammar.text(if (whole) r.result else r.partialResult)
+            val json = if (whole) r.result else r.partialResult
+            val text = VoiceGrammar.text(json)
             if (whole && text.isNotEmpty()) said = (said + " " + text).trim() // a stretch after a pause, kept
+            if (whole) timed += VoiceGrammar.timed(json)
             val shown = if (whole) said else (said + " " + text).trim()
             if (shown.isNotEmpty()) main.post { onPartial(shown) }
         }
     }
 
-    /** The say ended: [onDone] gets the words heard ("" none) on the main thread. */
-    fun end(onDone: (String) -> Unit) {
+    /**
+     * The say ended: [onDone] gets the words heard ("" none) on the main
+     * thread, and when each was said (start and end in ms, two a word;
+     * null when the recognizer did not say, and then the text is as before).
+     */
+    fun end(onDone: (String, IntArray?) -> Unit) {
         worker.execute {
             val r = recognizer
-            val last = r?.let { VoiceGrammar.text(runCatching { it.finalResult }.getOrDefault("")) }.orEmpty()
+            val json = r?.let { runCatching { it.finalResult }.getOrDefault("") }.orEmpty()
+            val last = VoiceGrammar.text(json)
+            timed += VoiceGrammar.timed(json)
             val text = (said + " " + last).trim()
+            // The times only when they are the text's own words, one each (else the game lays the words over the sound).
+            val times = if (timed.isNotEmpty() && timed.joinToString(" ") { it.word } == text) VoiceGrammar.times(timed) else null
             r?.close()
             recognizer = null
-            main.post { onDone(text) }
+            main.post { onDone(text, times) }
         }
     }
 

@@ -28,6 +28,8 @@ object SurvivorLines {
         "gossip_help", "gossip_told", "gossip_told_help", "hello_friend", "hello_cold", "how_good", "how_bad", "how_sick",
         "chat_sick", "chat_taken", "chat_hungry", "chat_cold", "chat_player", "chat_gossip", "chat_sad", "chat_glad",
         "chat_comfort", "chat_wow",
+        // A builder of the society: what a house going up waits for that the stock does not make (game/works.c).
+        "need_work",
     )
 
     val HUH = KINDS.indexOf("huh")

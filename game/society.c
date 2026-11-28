@@ -57,7 +57,21 @@ enum { TRAIT_CURIOUS, TRAIT_PATIENT, TRAIT_SOCIABLE, TRAIT_BRAVE, TRAIT_STUBBORN
 enum { MEM_NONE, MEM_ARRIVED, MEM_HUNGRY, MEM_COLD, MEM_MOVED, MEM_HOUSE, MEM_LEARNED, MEM_HELPED, MEM_REFUSED, MEM_SICK,
        MEM_LOST /* someone of theirs was taken at night */, MEM_RESCUED /* taken, and brought back */ };
 /* What someone may lack, and so ask a player for (Needs, below). */
-enum { NEED_NONE, NEED_FOOD, NEED_SHELTER, NEED_WARMTH, NEED_HYGIENE, NEED_COMFORT, NEED_SAFETY, SOC_NEEDS };
+enum { NEED_NONE, NEED_FOOD, NEED_SHELTER, NEED_WARMTH, NEED_HYGIENE, NEED_COMFORT, NEED_SAFETY,
+       NEED_WORK, /* a builder: what a house going up waits for that the stock does not make (works.c) */
+       SOC_NEEDS };
+/* The society's works by plan (works.c, after plans.c). */
+static void reset_works(void);
+static size_t soc_works_encode(uint8_t* out, const int16_t* index);
+static void soc_works_decode(const uint8_t* data, size_t size, const int16_t* where, uint32_t places);
+static int soc_work_waits(int s, int* thing, int* n);
+static int soc_work_given(int s, int thing, int n);
+static int soc_work_goal(int i, float* x, float* z);
+static int soc_work_lot(int s, int16_t* rect);
+/* The world's choice for works far from every player: the game's (till then, waiting), waiting for a player
+ * (they appear when one comes), or put even far. */
+enum { SOC_WORKS_FAR_GAME, SOC_WORKS_FAR_WAIT, SOC_WORKS_FAR_PUT, SOC_WORKS_FARS };
+static int soc_works_far = SOC_WORKS_FAR_GAME;
 #define PERSON_CURIOUS 1u /* one of the few who try things until they understand them */
 #define PERSON_WEAK 2u    /* hungry or cold too long: works at half */
 #define PERSON_CHILD 4u   /* does not work */
@@ -199,12 +213,14 @@ static void reset_society(void) {
     memset(soc_wanted, 0, sizeof soc_wanted);
     soc_asking = SOC_ASK_SUGGEST;
     soc_settings = soc_defaults;
+    soc_works_far = SOC_WORKS_FAR_GAME;
     memset(soc_is_village, 0, sizeof soc_is_village);
     soc_serials = 0;
     soc_count_at = 0;
     soc_chat_wait = SOC_CHAT_EVERY / 2;
     soc_answer_due.speaker = 0;
     memset(soc_group_heard, 0, sizeof soc_group_heard);
+    reset_works();
     for (int k = 0; k < MAX_PLAYERS; k++) soc_seen_heard[k] = seats[k].heard_count, soc_quiet[k] = SOC_CHAT_QUIET;
     soc_born = 0;
     soc_cursor = 0;
@@ -777,6 +793,17 @@ static int soc_lot_new(int s, int c, uint64_t owner) {
     soc_center(s, &cx, &cz);
     const int16_t* v = land_claims[c].rect[0];
     float reach = fminf((float)(v[2] - v[0]), (float)(v[3] - v[1])) * 0.45f;
+    int16_t house[4];
+    if (soc_work_lot(s, house)) { /* a house of theirs that stands on no lot yet (works.c): its ground becomes one */
+        soc_own_land = 1;
+        int why, k = land_claim_new(land_world(), c, house, &why);
+        soc_own_land = 0;
+        if (k >= 0) {
+            land_claims[k].owner = land_person(owner);
+            memset(land_claims[k].rule, LAND_PEOPLE, sizeof land_claims[k].rule);
+            return k;
+        }
+    }
     for (int t = 0; t < 24; t++) {
         float a = rand01(world_seed, s * 61 + t, 340) * 6.2831853f, d = 5 + (reach - 5) * rand01(world_seed, s * 61 + t, 341);
         int x = (int)floorf(cx + cosf(a) * d), z = (int)floorf(cz + sinf(a) * d);
@@ -1059,6 +1086,7 @@ typedef struct {
     uint32_t serials;
     uint32_t ties;
     SocHeard groups[BEACONS * SOC_GROUP_EACH];
+    int32_t works_far; /* SOC_WORKS_FAR_* (works.c) */
 } SocTail;
 /* SocTail.ties: a person's ties and whom they heard talk (SocHeard.of) are
  * 1 + another's index among the records written (the records skip free
@@ -1099,7 +1127,8 @@ static size_t society_encode(uint8_t* out) {
     static int32_t record[SOC_PEOPLE_MOST]; /* each person's place among the records, -1 not written */
     for (int i = 0; i < SOC_PEOPLE_MOST; i++)
         record[i] = people[i].home && index[people[i].home - 1] >= 0 ? (int32_t)head.people_kept++ : -1;
-    size_t size = sizeof head + head.places * sizeof(SocPlaceRecord) + head.people_kept * sizeof(Person) + sizeof(SocTail);
+    size_t size = sizeof head + head.places * sizeof(SocPlaceRecord) + head.people_kept * sizeof(Person) + sizeof(SocTail) +
+                  soc_works_encode(NULL, index); /* the works by plan, after the tail (works.c) */
     if (!out) return size;
     uint8_t* o = out;
     memcpy(o, &head, sizeof head);
@@ -1123,11 +1152,13 @@ static size_t society_encode(uint8_t* out) {
     static SocTail tail;
     memset(&tail, 0, sizeof tail);
     tail.size = sizeof tail, tail.settings = soc_settings, tail.serials = soc_serials, tail.ties = SOC_TIES_BY_RECORD;
+    tail.works_far = soc_works_far;
     for (int k = 0; k < BEACONS * SOC_GROUP_EACH; k++) {
         tail.groups[k] = soc_group_heard[k];
         tail.groups[k].of = soc_tie_out(tail.groups[k].of, record);
     }
     memcpy(o, &tail, sizeof tail);
+    soc_works_encode(o + sizeof tail, index);
     return size;
 }
 
@@ -1177,12 +1208,18 @@ static int society_decode(const uint8_t* data, size_t size) {
     memset(&tail, 0, sizeof tail);
     tail.settings = soc_defaults;
     size_t left = size - (size_t)(at - data);
+    const uint8_t* works = NULL; /* after the tail (works.c): none before */
+    size_t works_size = 0;
     if (left >= 8) {
         uint32_t tail_size;
         memcpy(&tail_size, at, 4);
-        if (tail_size >= 8 && tail_size <= left) memcpy(&tail, at, tail_size < sizeof tail ? tail_size : sizeof tail);
+        if (tail_size >= 8 && tail_size <= left) {
+            memcpy(&tail, at, tail_size < sizeof tail ? tail_size : sizeof tail);
+            works = at + tail_size, works_size = left - tail_size;
+        }
         tail.size = tail_size;
     }
+    soc_works_decode(works, works_size, where, head.places);
     soc_settings = tail.settings;
     const int32_t* o = &soc_settings.village_people;
     for (int k = 0; k < (int)(sizeof soc_settings / sizeof *o); k++)
@@ -1193,6 +1230,10 @@ static int society_decode(const uint8_t* data, size_t size) {
     /* Ties by record (SOC_TIES_BY_RECORD): to where each was put. Before,
      * the index of the game that saved: kept as they were. */
     int by_record = tail.size >= offsetof(SocTail, ties) + sizeof tail.ties && (tail.ties & SOC_TIES_BY_RECORD);
+    soc_works_far = tail.size >= offsetof(SocTail, works_far) + sizeof tail.works_far && tail.works_far >= 0 &&
+                            tail.works_far < SOC_WORKS_FARS
+                        ? tail.works_far
+                        : SOC_WORKS_FAR_GAME; /* before: the game's choice */
     if (tail.size < offsetof(SocTail, groups) + sizeof tail.groups) memset(tail.groups, 0, sizeof tail.groups);
     for (int k = 0; k < BEACONS * SOC_GROUP_EACH; k++) {
         soc_group_heard[k] = tail.groups[k];
@@ -1408,7 +1449,9 @@ static void folk_step(Survivor* s, float dt, int is_night, uint32_t tick) {
         c->speed = 0;
         if ((s->pause -= dt) <= 0) {
             float x, y, z;
-            if (folk_spot(place, i * 31 + (int)tick, is_night, &x, &y, &z)) s->tx = x, s->tz = z;
+            float wx, wz;
+            if (!is_night && soc_work_goal(i, &wx, &wz)) s->tx = wx, s->tz = wz; /* a builder, to the house going up (works.c) */
+            else if (folk_spot(place, i * 31 + (int)tick, is_night, &x, &y, &z)) s->tx = x, s->tz = z;
             s->pause = d < 0.6f ? 2 + rand01((int)tick, i, 283) * 6 : 0;
             s->stuck = 0;
         }
@@ -1621,7 +1664,7 @@ static int society_answer(int i, int kind, uint64_t by) {
     }
     if (p->sick) return TALK_HOW_SICK;
     int need = society_need(p_i);
-    if (need) return TALK_NEED + need - 1; /* what they lack, as one asks for it */
+    if (need) return talk_of_need(need); /* what they lack, as one asks for it */
     if (likes && every_third) return TALK_REMEMBER;
     if (p->mood < 90) return TALK_HOW_BAD;
     if (p->mood > 185) return TALK_HOW_GOOD;
@@ -2010,6 +2053,8 @@ static int society_need(int i) {
     if (pl->latrines * SOC_LATRINE_EACH < count) lack[NEED_HYGIENE] = 50 + 3 * p->trait[TRAIT_CAREFUL] + (p->sick ? 40 : 0);
     if (pl->comfort < count) lack[NEED_COMFORT] = 30 + (255 - p->mood) / 8;
     if (pl->lights * SOC_LIGHT_EACH < count) lack[NEED_SAFETY] = 30 + 3 * (15 - p->trait[TRAIT_BRAVE]);
+    int thing, n;
+    if (p->job == JOB_BUILD && soc_work_waits(p->home - 1, &thing, &n)) lack[NEED_WORK] = 85; /* a house waits for it */
     int best = NEED_NONE;
     for (int n = 1; n < SOC_NEEDS; n++)
         if (lack[n] >= 40 && (best == NEED_NONE || lack[n] > lack[best])) best = n;
@@ -2028,8 +2073,13 @@ static void society_need_wants(int i, int need, int* thing, int* n) {
     } else if (need == NEED_COMFORT) {
         if (p->name % 2) *thing = WOOL, *n = 2; /* a blanket */
         else *thing = GLASS, *n = 2; /* a window */
+    } else if (need == NEED_WORK && !soc_work_waits(p->home - 1, thing, n)) {
+        *thing = AIR, *n = 0;
     }
 }
+
+/* What one of the society says when they lack [need] (TALK_NEED_*). */
+static int talk_of_need(int need) { return need == NEED_WORK ? TALK_NEED_WORK : TALK_NEED + need - 1; }
 
 /* A latrine near x, y, z: a block cut in half over a pit two deep. */
 static int soc_latrine_near(int x, int y, int z) {
@@ -2082,6 +2132,7 @@ static void society_need_met(int i, int need, int thing, int n, uint64_t by, int
     } else if (need == NEED_HYGIENE) pl->latrines += pl->latrines < 60000;
     else if (need == NEED_COMFORT) pl->comfort += pl->comfort < 60000;
     else if (need == NEED_SAFETY) pl->lights += pl->lights < 60000;
+    else if (need == NEED_WORK) soc_work_given(p->home - 1, thing, n); /* into the house that waited for it */
     p->helped_day = (uint16_t)(day_count + 1);
     p->flags |= PERSON_OWES;
     /* Who did it: the one their sanctuary might elect (The village). */
@@ -2141,6 +2192,7 @@ static void society_options(const char* spec) {
         else if (!strcmp(word, "people") && v <= 1000) soc_settings.village_people = (int32_t)v;
         else if (!strcmp(word, "election") && v >= 1 && v <= 1000) soc_settings.election_days = (int32_t)v;
         else if (!strcmp(word, "lots") && v <= 64) soc_settings.lots_most = (int32_t)v;
+        else if (!strcmp(word, "far") && v < SOC_WORKS_FARS) soc_works_far = (int)v; /* works far from every player (works.c) */
     }
 }
 
@@ -2152,7 +2204,9 @@ static void society_options(const char* spec) {
  *     whether the sanctuary at x, z puts Lamp-posts of its own;
  *   vila|village pessoas|people / eleicao|election / lotes|lots /
  *     vilas|villages / lotesmundo|worldlots N
- *     the world's choices for villages (soc_settings; 0 people: none). */
+ *     the world's choices for villages (soc_settings; 0 people: none);
+ *   obras|works esperar|wait / longe|far / jogo|game
+ *     what the sanctuaries' works do far from every player (works.c). */
 static void society_command(Seat* s, const char* line, int x, int z) {
     char w[16], arg[16];
     if (!land_word(&line, w, sizeof w) || !land_word(&line, arg, sizeof arg)) {
@@ -2185,6 +2239,14 @@ static void society_command(Seat* s, const char* line, int x, int z) {
             return;
         }
         *field = (int32_t)n;
+    } else if (land_is(w, "obras", "works")) {
+        int far = land_is(arg, "esperar", "wait") ? SOC_WORKS_FAR_WAIT : land_is(arg, "longe", "far") ? SOC_WORKS_FAR_PUT
+                : land_is(arg, "jogo", "game") ? SOC_WORKS_FAR_GAME : -1;
+        if (far < 0) {
+            land_say(s, LAND_SAID_USAGE, NULL, NULL, 0);
+            return;
+        }
+        soc_works_far = far;
     } else if (land_is(w, "expandir", "expand")) {
         int place = society_place_at(x + 0.5f, z + 0.5f), yes = land_is(arg, "sim", "yes"), no = land_is(arg, "nao", "no") || land_same_name(arg, "não");
         if (place < 0 || (!yes && !no)) {

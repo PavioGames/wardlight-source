@@ -23,6 +23,7 @@ typedef struct {
     int prey;                        /* 1 + the peaceful creature it goes after, or 0 */
     int pack, slot;                  /* a Coletor's pack (1 to MAX_NIGHT; 0: none, one alone) and its place in it */
     float warn;                      /* seconds the pack still stalks before it runs at the player */
+    int startled;                    /* a Coletor: times a lamp in hand startled it (each start shorter: COLETOR_STARTLES) */
 } Creature;
 
 #define MAX_CREATURES 300
@@ -80,6 +81,8 @@ static const float night_color[3] = {0.50f, 0.40f, 0.72f}; /* dim purple at nigh
 #define COLETOR_LAMP 7.0f      /* a lamp in the player's hand startles them from this near... */
 #define COLETOR_RECOIL 1.2f    /* ...a short start back, by habit (in the thick mist too)... */
 #define COLETOR_LAMP_USED 6.0f /* ...and for this long it no longer does: they come back */
+#define COLETOR_USED_TO 0.6f   /* each start lasts this much of the one before... */
+#define COLETOR_STARTLES 3     /* ...and after this many a lamp in hand no longer startles it at all */
 /* The ambush: before the stalk, the pack
  * prowls. One shows itself on purpose, ahead of where the player looks
  * (the bait), keeping off; the others go round to where the player would
@@ -490,12 +493,15 @@ static void update_night(float dt, uint32_t tick, int is_night) {
         if (c->stun > 0) c->stun -= dt;
         if (c->hp > 0) c->hp -= dt;
         /* A lamp in the player's hand startles a pack by habit, in the thick mist too: a short start back,
-         * and they come back, used to it for a while. */
-        if (c->pack && c->hunting && c->flee <= 0 && c->hp <= 0 && d < COLETOR_LAMP && prey->io && prey->io->selected >= 0 &&
-            prey->io->selected < PALETTE_SIZE && palette[prey->io->selected] == LAMP && (creative || prey->inventory[LAMP] > 0)) {
-            scare(c, prey->body.x, prey->body.z, COLETOR_RECOIL);
+         * and they come back, used to it for a while; each start shorter than the one before, until
+         * it does nothing. */
+        if (c->pack && c->hunting && c->flee <= 0 && c->hp <= 0 && c->startled < COLETOR_STARTLES && d < COLETOR_LAMP && prey->io &&
+            prey->io->selected >= 0 && prey->io->selected < PALETTE_SIZE && palette[prey->io->selected] == LAMP &&
+            (creative || prey->inventory[LAMP] > 0)) {
+            float less = powf(COLETOR_USED_TO, (float)c->startled++), stalk = 2.0f * less;
+            scare(c, prey->body.x, prey->body.z, COLETOR_RECOIL * less);
             c->hp = COLETOR_LAMP_USED;
-            if (c->hunting == HUNT_YES) c->warn = c->warn > 2.0f ? c->warn : 2.0f;
+            if (c->hunting == HUNT_YES) c->warn = c->warn > stalk ? c->warn : stalk;
         }
         if (c->flee > 0) {
             c->flee -= dt;

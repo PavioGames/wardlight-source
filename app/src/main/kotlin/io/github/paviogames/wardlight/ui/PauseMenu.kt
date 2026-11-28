@@ -305,6 +305,10 @@ private fun SettingsPage(
                 BoolRow(R.string.voice_side, R.string.voice_side_left, R.string.voice_side_right, settings.voiceRight) {
                     onSettings(settings.copy(voiceRight = it))
                 }
+                // Alone, the player's own says heard back as another player would hear them (game/voice.c, PlayerVoice.kt).
+                BoolRow(R.string.voice_echo, R.string.blocks_off, R.string.blocks_on, settings.voiceEcho) {
+                    onSettings(settings.copy(voiceEcho = it))
+                }
             }
         }
     }

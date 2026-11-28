@@ -57,6 +57,8 @@ class BlocksSettings(
         val landEdges: Boolean = true,
         /** "Botão de falar": on the right of the screen (true) or the left (VoiceTalk.kt). */
         val voiceRight: Boolean = true,
+        /** "Me ouvir como outro jogador": alone, each say heard back as another player would hear it (PlayerVoice.kt), to try the voice between players. */
+        val voiceEcho: Boolean = false,
     )
 
     fun load(): Values = Values(
@@ -80,6 +82,7 @@ class BlocksSettings(
         airSharp = prefs.getInt(KEY_AIR_SHARP, 0).coerceIn(0, 1),
         landEdges = prefs.getBoolean(KEY_LAND_EDGES, true),
         voiceRight = prefs.getBoolean(KEY_VOICE_RIGHT, true),
+        voiceEcho = prefs.getBoolean(KEY_VOICE_ECHO, false),
     )
 
     /** Keeps only what differs from [before], so untouched settings keep following the app. */
@@ -104,6 +107,7 @@ class BlocksSettings(
         if (after.airSharp != before.airSharp) putInt(KEY_AIR_SHARP, after.airSharp)
         if (after.landEdges != before.landEdges) putBoolean(KEY_LAND_EDGES, after.landEdges)
         if (after.voiceRight != before.voiceRight) putBoolean(KEY_VOICE_RIGHT, after.voiceRight)
+        if (after.voiceEcho != before.voiceEcho) putBoolean(KEY_VOICE_ECHO, after.voiceEcho)
     }
 
     /** The first-time tips already shown (bit n: tip n), the same for every world. */
@@ -159,6 +163,7 @@ class BlocksSettings(
         private const val KEY_AIR_SHARP = "settings.air_sharp"
         private const val KEY_LAND_EDGES = "settings.land_edges"
         private const val KEY_VOICE_RIGHT = "settings.voice_right"
+        private const val KEY_VOICE_ECHO = "settings.voice_echo"
 
         /** "Avançado": how many steps "Névoa mais densa" has, and the glows "Brilho das luzes" offers. */
         const val MIST_MORE_LEVELS = 3

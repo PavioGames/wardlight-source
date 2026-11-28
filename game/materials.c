@@ -173,6 +173,14 @@ static int reaction_closes(int r) {
     return 1;
 }
 
+/* How much pull a substance takes to tear, megapascals, as one whole
+ * piece of it (cast metal, glass, a crystal, a fibre along its length):
+ * near ours. What it takes as a thing in the world also depends on how it
+ * is put together (block_state). Set by materials_init, before any matter;
+ * a mod's substance will give its own. Negative: our laws do not tear it
+ * (the other side's). */
+static float substance_strength[MAX_SUBSTANCES];
+
 /* ---- Matter ------------------------------------------------------------- */
 
 /* A part of a matter: a substance and its share of the mass, in
@@ -192,6 +200,7 @@ typedef struct {
     float ignite;                 /* degrees it catches fire at (0: it does not burn) */
     float burns;                  /* megajoules a kilogram, of the whole */
     uint8_t side;                 /* whose laws it follows: the side of most of its mass */
+    float strength;               /* megapascals it takes to tear it as one whole piece (substance_strength, by volume) */
 } Matter;
 
 /* Matter 0 is nothing the laws know: the portal, the Lamp-post, a
@@ -230,6 +239,13 @@ static void matter_work_out(Matter* m) {
     m->ignite = burning >= 0.3f ? ignite : 0;
     m->burns = burns;
     m->side = other > 0.5f ? SIDE_OTHER : SIDE_OURS;
+    float strength = 0;
+    for (int k = 0; k < m->n; k++) {
+        const Substance* sub = &substances[p[k].s];
+        float v = p[k].part / 1000.0f / sub->density / volume;
+        strength += v * fmaxf(substance_strength[p[k].s], 0);
+    }
+    m->strength = m->side == SIDE_OTHER ? -1 : strength;
 }
 
 static int share_order(const void* a, const void* b) { return (int)((const Share*)a)->s - (int)((const Share*)b)->s; }
@@ -303,6 +319,17 @@ static uint16_t thing_matter[THING_TYPES];
 /* Works out the matters of every block and thing: once, before a world. */
 static void materials_init(void) {
     if (matter_count > 1) return;
+    static const struct {
+        int s;
+        float mpa;
+    } strong[] = {
+        {S_IRON, 400}, {S_COPPER, 220}, {S_GOLD, 120}, {S_TIN, 15}, {S_CELLULOSE, 80}, {S_PROTEIN, 50},
+        {S_SILICA, 30}, {S_FELDSPAR, 10}, {S_HEMATITE, 10}, {S_CASSITERITE, 10}, {S_FIRED_CLAY, 10},
+        {S_CALCITE, 5}, {S_MALACHITE, 5}, {S_COPPER_OXIDE, 5}, {S_CARBON, 2}, {S_QUICKLIME, 2}, {S_NATRON, 2},
+        {S_SALT, 2}, {S_SUGAR, 1}, {S_POTASH, 1}, {S_CLAY, 0.5f}, {S_HUMUS, 0.1f}, {S_FAT, 0.1f},
+        {S_LUME, -1}, {S_SHADE, -1}, {S_MIST, -1},
+    }; /* water and the gases: nothing */
+    for (size_t k = 0; k < sizeof strong / sizeof strong[0]; k++) substance_strength[strong[k].s] = strong[k].mpa;
     for (int r = 0; r < reaction_count; r++)
         if (!reaction_closes(r)) fprintf(stderr, "materials: the reaction \"%s\" makes or loses elements\n", reactions[r].name);
     matter_air = MATTER3(S_NITROGEN, 767, S_OXYGEN, 232, S_CARBON_DIOXIDE, 1);
@@ -374,29 +401,46 @@ static int matter_at(int x, int y, int z) {
     return m;
 }
 
-/* How much pull a block of b takes to tear, megapascals: what it is made of
- * and how (sand and glass are both silica; planks are wood cut and set).
- * The pressure law (pressure.c) reads it for the walls of what is closed.
- * 0: it holds nothing (loose earth, sand); a negative number: our laws do
- * not break it (the other side's, the lore's). */
-static float block_strength(int b) {
-    if (is_mod_block(b)) return 5;
+/* How the matter of a block is put together, which decides how much of
+ * its matter's strength it keeps:
+ * - loose: grains lying together (sand, earth): almost nothing;
+ * - whole: one piece (stone as it lies, glass, cast metal): all of it;
+ * - fibres: wood, strong along the grain and weak across (the game does
+ *   not know the grain's way yet: half);
+ * - set: pieces laid together (bricks, boards): what holds is the joints.
+ * Until the save keeps each block's matter and state, the state is the
+ * block's kind's. */
+enum { STATE_LOOSE, STATE_WHOLE, STATE_FIBERS, STATE_SET, STATES };
+static const float state_keeps[STATES] = {0.002f, 1.0f, 0.5f, 0.05f};
+
+static int block_state(int b) {
+    if (is_mod_block(b)) return STATE_WHOLE;
     switch (b) {
-    case METAL: case SIGN: return 400; /* iron */
-    case STOVE: case LAB_BENCH: case LAB_BENCH_ON: return 200;
-    case WOOD: return 40;
-    case PLANKS: case CHEST: case WORKBENCH: case COT: return 30;
-    case GLASS: case LIT_WINDOW: return 30;
-    case LAMP: return 20;
-    case STONE: return 5;
-    case COAL_STONE: return 4;
-    case STONE_BRICKS: case CONCRETE: return 3;
-    case BRICKS: case ROOF: case KILN: return 2;
-    case PLASTER: return 1;
-    case LEAVES: return 0.2f;
-    case GRASS: case DIRT: return 0.05f;
-    case SAND: return 0;
-    case SHADE: case LUME: case SHARD_PILE: case BEACON_OFF: case BEACON_ON: case PORTAL: case LAMPPOST: return -1;
-    default: return 5;
+    case SAND: case DIRT: case GRASS: case LEAVES: return STATE_LOOSE;
+    case WOOD: return STATE_FIBERS;
+    case PLANKS: case CHEST: case WORKBENCH: case COT: case STONE_BRICKS: case BRICKS: case ROOF: case KILN: case LAMP:
+        return STATE_SET;
+    default: return STATE_WHOLE;
     }
+}
+
+/* How much pull a block of b takes to tear, megapascals: its matter's
+ * strength times what its state keeps of it. Negative: our laws do not
+ * tear it (the other side's, the lore's: the beacons, the portal, the
+ * Lamp-post). */
+static float block_strength(int b) {
+    int m = matter_of_block(b);
+    if (m <= MATTER_NONE || matters[m].strength < 0) return -1;
+    return matters[m].strength * state_keeps[block_state(b)];
+}
+
+/* Two blocks laid against each other, nothing joining them but how they
+ * sit: the joint holds this much of the weaker one (megapascals). A weld
+ * (later) makes the joint as strong as the matter. */
+#define JOINT_LAID 0.002f
+static float joint_strength(int a, int b) {
+    float sa = block_strength(a), sb = block_strength(b);
+    if (sa < 0) return sb < 0 ? -1 : sb * JOINT_LAID;
+    if (sb < 0) return sa * JOINT_LAID;
+    return fminf(sa, sb) * JOINT_LAID;
 }

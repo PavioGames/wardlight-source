@@ -229,13 +229,14 @@ static void mods_show(void) {
  * (BlocksPlatform.portal_view), told when it changed: a version byte (1),
  * how many portals follow, the one under the crosshair and the one whose
  * settings are open (16-bit, -1 none); then each: its place in the list,
- * whether it is this player's, its colour, who may go through, and its
- * name, its destination's (24 bytes each) and its owner's (16). */
-#define PORTAL_VIEW_ENTRY (4 + 2 * PORTAL_NAME + 16)
+ * whether it is this player's, its colour, who may go through, its name,
+ * its destination's (24 bytes each) and its owner's (16), which of the
+ * owner's Antessalas it opens into and how many they have. Version 2. */
+#define PORTAL_VIEW_ENTRY (4 + 2 * PORTAL_NAME + 16 + 2)
 static int portal_aimed(void) {
     int hit[3], before[3];
     if (!raycast(&me->body, hit, before) || block_at(hit[0], hit[1], hit[2]) != PORTAL) return -1;
-    if (in_ante) return portal_of_door(ante.owner, ante_door_at(hit[0], hit[1], hit[2]));
+    if (in_ante) return portal_of_door_here(ante_door_at(hit[0], hit[1], hit[2]));
     return at_home ? portal_at(hit[0], hit[1], hit[2]) : -1;
 }
 
@@ -258,10 +259,12 @@ static void portal_show(void) {
         memset(e + 4 + 2 * PORTAL_NAME, 0, 16);
         for (int k = 0; k < MAX_PLAYERS; k++)
             if (seats[k].used && seats[k].id == p->owner) snprintf((char*)e + 4 + 2 * PORTAL_NAME, 16, "%s", seats[k].name);
+        e[4 + 2 * PORTAL_NAME + 16] = (uint8_t)p->antessala;
+        e[5 + 2 * PORTAL_NAME + 16] = (uint8_t)ante_count(p->owner);
         size += PORTAL_VIEW_ENTRY;
         n++;
     }
-    now[0] = 1;
+    now[0] = 2;
     now[1] = (uint8_t)n;
     memcpy(now + 2, &aimed, 2);
     memcpy(now + 4, &open, 2);
@@ -275,7 +278,8 @@ static void portal_show(void) {
  * game (BlocksPlatform.build_view), told when it changed: a version byte
  * (2); flags (1 in the mode, 2 a copy to paste, 4 a box selected, 8 an
  * edit still going into the world, 16 a corner picked, 32 the notebook is
- * the profile's, kept on this device for any world); how many edits may be
+ * the profile's, kept on this device for any world, 64 survival: what is
+ * drawn is a draft, built with the tool Build); how many edits may be
  * undone and redone; how many plans the notebook has; the last notice
  * (BUILD_SAID_*) and how many there were (16-bit); the copy's size (16-bit
  * x, y, z); where the notebook is looking: its tab (NOTEBOOK_*) and tag
@@ -297,7 +301,8 @@ static void build_show(void) {
              copy[3] = {(uint16_t)me->build_copy_size[0], (uint16_t)me->build_copy_size[1], (uint16_t)me->build_copy_size[2]};
     now[0] = 2;
     now[1] = (uint8_t)((me->build ? 1 : 0) | (copy[0] ? 2 : 0) | (me->build_sel ? 4 : 0) | (me->build_busy ? 8 : 0) |
-                       (me->build_corner_set ? 16 : 0) | (nb == &profile_book || (!nb && profile_book.used) ? 32 : 0));
+                       (me->build_corner_set ? 16 : 0) | (nb == &profile_book || (!nb && profile_book.used) ? 32 : 0) |
+                       (creative ? 0 : 64));
     now[2] = (uint8_t)me->build_undos;
     now[3] = (uint8_t)me->build_redos;
     now[4] = (uint8_t)n;
@@ -603,6 +608,17 @@ int blocks_main(int argc, char** argv) {
     }
     int ghost_vertices[2] = {0, 0}, ghost_frames = 0;
     uintptr_t ghost_was[2][4] = {{0}};
+    /* The beacons' turning beams (beacon_draw.c), for the finest graphics at night: made every frame. */
+    GLuint beam_program = link_program(beam_vs, beam_fs), beam_vao, beam_vbo;
+    GLint ubm_view_proj = p_glGetUniformLocation(beam_program, "view_proj"), ubm_strength = p_glGetUniformLocation(beam_program, "strength");
+    p_glGenVertexArrays(1, &beam_vao);
+    p_glBindVertexArray(beam_vao);
+    p_glGenBuffers(1, &beam_vbo);
+    p_glBindBuffer(GL_ARRAY_BUFFER, beam_vbo);
+    p_glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, BEAM_FLOATS * sizeof(float), (void*)0);
+    p_glEnableVertexAttribArray(0);
+    p_glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, BEAM_FLOATS * sizeof(float), (void*)(3 * sizeof(float)));
+    p_glEnableVertexAttribArray(1);
     int band_vertices = 0;
     float band_shows = 0; /* fades in and out over a third of a second */
     int16_t band_rects[LAND_SHOWN * 4] = {0};
@@ -1049,6 +1065,24 @@ int blocks_main(int argc, char** argv) {
     game.bench_z = me->body.z;
     if (getenv("WARDLIGHT_BENCH_PITCH")) bench_pitch = (float)atof(getenv("WARDLIGHT_BENCH_PITCH")); /* measuring: the ground, the sky */
     if (getenv("WARDLIGHT_TEST_IN_CAVE")) game.bench_y = me->body.y; /* in the cave, not over it */
+    /* Measuring what drawing them costs (tools/draw_bench.sh): WARDLIGHT_BENCH_COLETORS=n
+     * puts a pack of n Coletors in front of the camera every frame, two of them
+     * running; WARDLIGHT_BENCH_TOWER=d a lit beacon tower d blocks along +x
+     * from where the benchmark looks (beacon_draw.c draws it from afar). */
+    int bench_coletors = bench && getenv("WARDLIGHT_BENCH_COLETORS") ? atoi(getenv("WARDLIGHT_BENCH_COLETORS")) : 0;
+    bench_coletors = bench_coletors < 0 ? 0 : bench_coletors > MAX_NIGHT ? MAX_NIGHT : bench_coletors;
+    if (bench && getenv("WARDLIGHT_BENCH_TOWER") && !join) {
+        int tx = (int)game.bench_x + atoi(getenv("WARDLIGHT_BENCH_TOWER")), tz = (int)game.bench_z;
+        tx = tx < TOWER_BOX ? TOWER_BOX : tx > WX - TOWER_BOX - 1 ? WX - TOWER_BOX - 1 : tx;
+        int ground = column_top(world_column(tx / CHUNK, tz / CHUNK), tx % CHUNK, tz % CHUNK), tall = tower_height(ground + 1);
+        Plan tower = {0};
+        if (tall && beacon_tower_plan(&tower, tall) && plan_stamp(&tower, tx - TOWER_MID, ground + 1, tz - TOWER_MID)) {
+            beacon_x[0] = tx, beacon_z[0] = tz, beacon_y[0] = ground + 1 + tall - 3;
+            world_put(tx, beacon_y[0], tz, BEACON_ON);
+            printf("blocks: a lit beacon tower %d high at %d %d %d, %.0f blocks away\n", tall, tx, beacon_y[0], tz, tx - game.bench_x);
+        }
+        plan_clear(&tower);
+    }
     double stats_wait = 0, bench_start = 0, bench_work = 0, bench_wait = 0;
     int bench_frames = 0;
     /* The benchmark splits a frame: the rules, the meshing, handing the
@@ -1275,9 +1309,30 @@ int blocks_main(int argc, char** argv) {
         if (platform->take_heard) {
             static int16_t heard[VOICE_HEARD_MOST];
             int rate = 0, tag = 0, n = platform->take_heard(heard, VOICE_HEARD_MOST, &rate, &tag);
-            if (n > 0 && !join && !host_port) voice_ear_start(heard, n, rate, tag);
+            if (n > 0) voice_ear_start(heard, n, rate, tag, join || host_port); /* together: only its tune, for the players */
+        }
+        if (platform->take_spoken) { /* its words, for the tune that goes with them to the other players */
+            static char spoken[VOICE_SAID_TEXT];
+            static int times[2 * VOICE_TONE_WORDS];
+            int tag = 0, pairs = 0;
+            if (platform->take_spoken(&tag, spoken, (int)sizeof spoken, times, VOICE_TONE_WORDS, &pairs))
+                voice_spoken_put(tag, spoken, times, pairs);
         }
         voice_ear_work(VOICE_EAR_WINDOWS); /* a second of it a frame, not all in one */
+        static char my_voice; /* the profile's voice, as audio.c reads it */
+        if (!my_voice) {
+            const char* v = getenv("WARDLIGHT_VOICE");
+            my_voice = v && v[0] == 'm' ? 'm' : 'f';
+        }
+        voice_said_step(my_voice);
+        if (!join && !host_port && platform->voice_echo && platform->voice_echo()) { /* alone, heard back as another player would hear it */
+            VoiceSaid echo;
+            if (voice_said_take(&echo)) voice_player_heard(&echo, 0);
+        }
+        if (platform->player_said) { /* other players' says, for the app to say aloud */
+            uint8_t said[VOICE_PLAYER_BYTES];
+            while (voice_player_take(said)) platform->player_said(said, (int)sizeof said);
+        }
 
         /* ---- The rules: one step of the game (step.c) ---- */
         phase_at = now_ms();
@@ -1606,6 +1661,16 @@ int blocks_main(int argc, char** argv) {
          * with one instanced draw call, or one draw call each (the load of
          * many separate objects, for the benchmark). */
         int creatures_drawn = 0, n = 0, coletor_count = 0;
+        for (int q = 0; q < bench_coletors; q++) { /* measuring: a pack in front of the camera */
+            Creature* c = &night[q];
+            float a = eye_body.yaw + (q - (bench_coletors - 1) / 2.0f) * 0.25f, r = 7 + 2 * (q % 3);
+            memset(c, 0, sizeof *c);
+            c->alive = 1, c->kind = KIND_NIGHT;
+            c->x = eye_body.x + sinf(a) * r, c->z = eye_body.z - cosf(a) * r;
+            int cx = (int)c->x, cz = (int)c->z;
+            c->y = cx >= 0 && cz >= 0 && cx < WX && cz < WZ ? (float)column_top(world_column(cx / CHUNK, cz / CHUNK), cx % CHUNK, cz % CHUNK) + 1 : eye_body.y;
+            c->yaw = a + 3.14159f, c->speed = q < 2 ? 5.4f : 0, c->phase = frames * 0.3f + q;
+        }
         for (int pass = 0; pass < 2; pass++) {
             int count = pass ? MAX_NIGHT : creature_count;
             for (int i = 0; i < count; i++) {
@@ -2122,6 +2187,27 @@ int blocks_main(int argc, char** argv) {
                     p_glDrawArrays(GL_TRIANGLES, 0, ghost_vertices[1]);
                     triangles += ghost_vertices[1] / 3;
                 }
+                p_glUseProgram(world_program);
+            }
+        }
+        /* The beacons' turning beams: the finest graphics, at night, one draw call, added to the picture. */
+        if (fine) {
+            float lit_day = fmaxf(sk.ambient[0], fmaxf(sk.ambient[1], sk.ambient[2])), dark = fminf(1, fmaxf(0, (0.85f - lit_day) / 0.5f));
+            static float beams[BEAM_VERTICES][BEAM_FLOATS];
+            const float e[3] = {eye_body.x, eye_body.y + EYE_HEIGHT, eye_body.z};
+            int beam_vertices = dark > 0.02f ? beacon_beams(beams, e, far, (float)(fmod(frame_start / 1000.0, 3600.0))) : 0;
+            if (beam_vertices) {
+                p_glUseProgram(beam_program);
+                p_glUniformMatrix4fv(ubm_view_proj, 1, GL_FALSE, vp);
+                p_glUniform1f(ubm_strength, dark);
+                p_glBindVertexArray(beam_vao);
+                p_glBindBuffer(GL_ARRAY_BUFFER, beam_vbo);
+                p_glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)beam_vertices * sizeof beams[0], beams, GL_STREAM_DRAW);
+                p_glDisable(GL_CULL_FACE);
+                p_glBlendFunc(GL_ONE, GL_ONE);
+                p_glDrawArrays(GL_TRIANGLES, 0, beam_vertices);
+                p_glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+                triangles += beam_vertices / 3;
                 p_glUseProgram(world_program);
             }
         }

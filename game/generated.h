@@ -173,6 +173,10 @@ enum {
     STR_blocks_society_lots_4,
     STR_blocks_society_lots_8,
     STR_blocks_society_lots_16,
+    STR_blocks_society_works_far,
+    STR_blocks_society_works_far_game,
+    STR_blocks_society_works_far_wait,
+    STR_blocks_society_works_far_put,
     STR_blocks_society_hint,
     STR_blocks_fainted,
     STR_blocks_caught_away,
@@ -328,8 +332,12 @@ enum {
     STR_blocks_portal_access_owner,
     STR_blocks_portal_access_group,
     STR_blocks_portal_access_all,
+    STR_blocks_portal_access_friends,
     STR_blocks_portal_target,
     STR_blocks_portal_target_ante,
+    STR_blocks_portal_target_ante_n,
+    STR_blocks_ante_key_new,
+    STR_blocks_ante_key_all,
     STR_blocks_portal_go,
     STR_blocks_portal_no_target,
     STR_blocks_portal_not_allowed,
@@ -365,6 +373,7 @@ enum {
     STR_item_chisel,
     STR_item_pocket_key,
     STR_item_draft_board,
+    STR_item_ante_key,
     STR_blocks_key_here,
     STR_blocks_key_mist,
     STR_blocks_key_broken,
@@ -472,6 +481,12 @@ enum {
     STR_blocks_build_notebook_empty,
     STR_blocks_build_notebook_size,
     STR_blocks_build_plan_name,
+    STR_blocks_build_tool_build,
+    STR_blocks_build_said_built,
+    STR_blocks_build_said_lacks,
+    STR_blocks_build_said_no_saw,
+    STR_blocks_build_said_no_chisel,
+    STR_blocks_build_said_in_way,
     STR_blocks_build_tab_buildings,
     STR_blocks_build_tab_objects,
     STR_blocks_build_notebook_tag,
@@ -534,6 +549,16 @@ enum {
     STR_blocks_land_violated,
     STR_blocks_land_usage,
     STR_blocks_land_off,
+    STR_blocks_land_friends,
+    STR_blocks_land_friends_none,
+    STR_blocks_land_ante,
+    STR_blocks_land_ante_portals,
+    STR_blocks_land_ante_owner,
+    STR_blocks_land_ante_group,
+    STR_blocks_land_ante_friends,
+    STR_blocks_land_ante_all,
+    STR_blocks_land_yes,
+    STR_blocks_land_no,
     STR_blocks_land_right_build,
     STR_blocks_land_right_break,
     STR_blocks_land_right_chests,
@@ -552,6 +577,7 @@ enum {
     STR_voice_side,
     STR_voice_side_left,
     STR_voice_side_right,
+    STR_voice_echo,
     STR_voice_setting,
     STR_voice_model_get,
     STR_voice_model_getting,
@@ -728,6 +754,10 @@ static const char* const strings_en[STR_COUNT] = {
     "4",
     "8",
     "16",
+    "Houses far from every player",
+    "As the game sees fit",
+    "Wait for a player",
+    "Build even far away",
     "Changed later in the game with /sociedade (the chat button), alone or together.",
     "You fainted and woke up at the start. What you carried was left in a bag where you fell.",
     "You fell on the other side and woke up in the Light. What you carried stayed over there, in a bag where you fell.",
@@ -883,8 +913,12 @@ static const char* const strings_en[STR_COUNT] = {
     "Only me",
     "My group",
     "Anyone",
+    "My friends",
     "Leads to",
     "My Antessala",
+    "My Antessala %d",
+    "One more Antessala: you have %d. A portal chooses which it leads to.",
+    "You already have all three Antessalas.",
     "Go through",
     "%s: no portal",
     "%s does not let you through",
@@ -920,6 +954,7 @@ static const char* const strings_en[STR_COUNT] = {
     "Chisel",
     "Pocket key",
     "Drafting board",
+    "Antessala key",
     "The pocket key does not open here: only in the world, out of the dense mist.",
     "The pocket key does not open in the dense mist.",
     "The pocket key closed: hold still until it opens.",
@@ -1027,6 +1062,12 @@ static const char* const strings_en[STR_COUNT] = {
     "The notebook is empty. Select a box, copy it, and keep the copy here.",
     "%d × %d × %d",
     "Plan %d",
+    "Build",
+    "All of the draft is built",
+    "The bag and the base's chests have none of a block the draft needs",
+    "A shaped block needs the saw, in the bag or the base",
+    "A carved block needs the chisel, in the bag or the base",
+    "Another block stands where the draft has one",
     "Buildings",
     "Objects",
     "Tag (a tree: metal/pipe)",
@@ -1087,8 +1128,18 @@ static const char* const strings_en[STR_COUNT] = {
     "Done.",
     "%s is founded, and you head it.",
     "%s broke the law of %s: %s.",
-    "/land [new 8 | grant who 8 | friend who | rule build|break|chests anyone|people|heads | give who | free] · /realm found name",
+    "/land [new 8 | grant who 8 | friend who | rule build|break|chests anyone|people|heads | give who | free] · /realm found name · /friend who [no] · /friends · /antessala enter me|group|friends|all|portals · /antessala friends chests|build yes|no",
     "Land is only kept in the world, playing together.",
+    "Your friends: %s.",
+    "No friends yet. /friend name adds one.",
+    "Your Antessala. Who comes in: %s. Friends open chests: %s. Friends build: %s. You have %d of 3.",
+    "as each portal lets",
+    "only you",
+    "your group",
+    "your friends",
+    "anyone",
+    "yes",
+    "no",
     "build",
     "break",
     "open chests",
@@ -1107,6 +1158,7 @@ static const char* const strings_en[STR_COUNT] = {
     "Speak button",
     "Left",
     "Right",
+    "Hear myself as another player",
     "Speak to residents",
     "Get it (%d MB)",
     "Getting it… %d%%",
@@ -1282,6 +1334,10 @@ static const char* const strings_pt[STR_COUNT] = {
     "4",
     "8",
     "16",
+    "Casas longe dos jogadores",
+    "Como o jogo achar melhor",
+    "Esperar o jogador",
+    "Construir mesmo longe",
     "Dá para mudar depois no jogo com /sociedade (o botão de conversa), sozinho ou jogando junto.",
     "Você desmaiou e acordou no ponto de partida. O que você carregava ficou numa bolsa onde você caiu.",
     "Você caiu do outro lado e acordou na Luz. O que você carregava ficou lá, numa bolsa onde você caiu.",
@@ -1437,8 +1493,12 @@ static const char* const strings_pt[STR_COUNT] = {
     "Só eu",
     "Meu grupo",
     "Todos",
+    "Meus amigos",
     "Leva para",
     "Minha Antessala",
+    "Minha Antessala %d",
+    "Mais uma Antessala: você tem %d. Cada portal escolhe para qual leva.",
+    "Você já tem as três Antessalas.",
     "Entrar",
     "%s: sem portal",
     "%s não deixa você passar",
@@ -1474,6 +1534,7 @@ static const char* const strings_pt[STR_COUNT] = {
     "Formão",
     "Chave de bolso",
     "Prancheta",
+    "Chave de Antessala",
     "A chave de bolso não abre aqui: só no mundo, fora da névoa densa.",
     "A chave de bolso não abre na névoa densa.",
     "A chave de bolso fechou: fique parado até ela abrir.",
@@ -1581,6 +1642,12 @@ static const char* const strings_pt[STR_COUNT] = {
     "O caderno está vazio. Selecione uma caixa, copie e guarde a cópia aqui.",
     "%d × %d × %d",
     "Planta %d",
+    "Erguer",
+    "O rascunho está todo construído",
+    "A bolsa e os baús da base não têm um bloco que o rascunho pede",
+    "Um bloco com forma pede a serra, na bolsa ou na base",
+    "Um bloco entalhado pede o formão, na bolsa ou na base",
+    "Outro bloco está onde o rascunho tem um",
     "Construções",
     "Objetos",
     "Etiqueta (em árvore: metal/cano)",
@@ -1641,8 +1708,18 @@ static const char* const strings_pt[STR_COUNT] = {
     "Feito.",
     "%s está fundado, e você o lidera.",
     "%s quebrou a lei de %s: %s.",
-    "/terreno [novo 8 | conceder quem 8 | amigo quem | regra construir|quebrar|baus todos|povo|donos | passar quem | soltar] · /pais fundar nome",
+    "/terreno [novo 8 | conceder quem 8 | amigo quem | regra construir|quebrar|baus todos|povo|donos | passar quem | soltar] · /pais fundar nome · /amigo quem [tirar] · /amigos · /antessala entra eu|grupo|amigos|todos|portais · /antessala amigos baus|constroem sim|nao",
     "A terra só é guardada no mundo, jogando junto.",
+    "Seus amigos: %s.",
+    "Nenhum amigo ainda. /amigo nome põe um.",
+    "Sua Antessala. Quem entra: %s. Amigos abrem baús: %s. Amigos constroem: %s. Você tem %d de 3.",
+    "como cada portal deixa",
+    "só você",
+    "seu grupo",
+    "seus amigos",
+    "qualquer um",
+    "sim",
+    "não",
     "construir",
     "quebrar",
     "abrir baús",
@@ -1661,6 +1738,7 @@ static const char* const strings_pt[STR_COUNT] = {
     "Botão de falar",
     "Esquerda",
     "Direita",
+    "Me ouvir como outro jogador",
     "Falar com os moradores",
     "Baixar (%d MB)",
     "Baixando… %d%%",
@@ -1726,7 +1804,7 @@ static const char* const en_story_note_2_chat[] = {"|mom where are u", "|the mis
 static const char* const en_story_note_4_chat[] = {"Mr. Jorge|Folks, if anyone has spare bricks let me know", "Bia|what for?", "Mr. Jorge|To close up the back room. No window, no gap. The mist doesn’t get in where it’s sealed tight", "Marta|and leave a light in there. they hate light", "Bia|at home we call them shadows. my grandma says they’re souls", "Mr. Jorge|Souls don’t drag people away, Bia", "Marta|they took Toninho’s horse yesterday. pulled it into the mist and it was gone. not even blood", "Bia|has anyone seen Toninho?", "Mr. Jorge|Stay in the closed rooms. We’ll talk early tomorrow", "Bia|guys?", "Bia|is anyone there?", 0};
 static const char* const en_story_note_6_chat[] = {"|Pedro, it’s me, Lucas", "|I know it’s been two weeks", "|I came back", "Pedro|Lucas??? everyone thought you were dead", "|they took me. dragged me through the mist and I blacked out", "|I woke up somewhere with no day. dark ground, everything violet, and dozens of them walking around", "|over there they run faster than us. running is no use", "|light is no use either. I hid in a hole in the rock and closed it with whatever I found. they walked past and didn’t see me", "|then I heard a hum. I followed it slowly and found a light. I walked into it and woke up in the woods", "Pedro|where are you? I’ll come get you", "|don’t come at night", "|Pedro, there were other people there. alive. standing still", "|I don’t think they want to kill us. I think they want something else", "Pedro|Lucas?", 0};
 static const char* const en_soc_jobs[] = {"Food", "Wood", "Building", "Watch", "Cooking", 0};
-static const char* const en_soc_need_lines[] = {"need_food|The stores are thin, and my stomach knows it. Could you spare some food?", "need_food|I have not eaten properly in a while. Anything you can bring helps.", "need_shelter|I still sleep by the fire, or worse. Planks would get our next house up sooner.", "need_shelter|A roof of my own one day, that is all I want. Some planks for the builders?", "need_warmth|The nights are biting. Something warm, or wood for the fire?", "need_warmth|I cannot stop shivering after dark. Could you help me keep warm?", "need_hygiene|People are falling ill here. We need a latrine: a pit two blocks deep, covered with a half block.", "need_hygiene|Without a proper latrine, sickness spreads. Dig a pit two deep and cover it with a half block, close by?", "need_comfort|We get by, but a little comfort would go a long way. A blanket, a window?", "need_comfort|It would be nice for life here to feel like a home and not only a shelter.", "need_safety|The dark at the edge of the light frightens me. Would you put a light near me?", "need_safety|I would sleep better with a lamp or a fire close by.", 0};
+static const char* const en_soc_need_lines[] = {"need_food|The stores are thin, and my stomach knows it. Could you spare some food?", "need_food|I have not eaten properly in a while. Anything you can bring helps.", "need_shelter|I still sleep by the fire, or worse. Planks would get our next house up sooner.", "need_shelter|A roof of my own one day, that is all I want. Some planks for the builders?", "need_warmth|The nights are biting. Something warm, or wood for the fire?", "need_warmth|I cannot stop shivering after dark. Could you help me keep warm?", "need_hygiene|People are falling ill here. We need a latrine: a pit two blocks deep, covered with a half block.", "need_hygiene|Without a proper latrine, sickness spreads. Dig a pit two deep and cover it with a half block, close by?", "need_comfort|We get by, but a little comfort would go a long way. A blanket, a window?", "need_comfort|It would be nice for life here to feel like a home and not only a shelter.", "need_safety|The dark at the edge of the light frightens me. Would you put a light near me?", "need_safety|I would sleep better with a lamp or a fire close by.", "need_work|The house is nearly up. All it lacks is the glass for the window: do you have some?", "need_work|We have the walls, not the windows. A little glass and the house is done.", 0};
 static const char* const en_soc_talk_lines[] = {"gossip|I saw you talking with %s earlier. What was that about?", "gossip|You and %s were having quite a chat back there. I was right next to you.", "gossip_help|I saw what you did for %s. Not everyone would.", "gossip_help|You helped %s, didn't you? I was there. Thank you for that.", "gossip_told|Someone told me you were talking with %s. Word goes round here.", "gossip_told|They say you had a long talk with %s. Everyone knows everything here.", "gossip_told_help|They say you helped %s. People here talk about that kind of thing.", "gossip_told_help|I heard what you did for %s. It went round the whole place by evening.", "hello_friend|There you are! Come, sit. You're always welcome here.", "hello_friend|Look who it is. I was hoping you'd come by.", "hello_cold|Oh. It's you.", "hello_cold|Hm. Hello.", "how_good|Good, honestly. Better than I've been in a long time.", "how_good|Well! We have food, a roof, and the light holds. What else is there?", "how_bad|Not great. I try not to think about it.", "how_bad|Some days are heavy. Today is one of them.", "how_sick|Sick. My stomach won't settle, and half the others are the same.", "how_sick|I've been ill for days. Without a proper latrine it goes from one to the next.", "chat_sick|%s, I still feel awful. Is it going round?", "chat_sick|My stomach again, %s. I barely slept.", "chat_taken|%s, do you think they're still alive? The ones who were taken?", "chat_taken|I keep looking at the edge of the light, %s. Waiting for them to walk back.", "chat_hungry|%s, is there anything left in the store? I'm starving.", "chat_hungry|We can't go on eating this little, %s.", "chat_cold|My hands won't warm up, %s. Last night was bitter.", "chat_cold|We need more wood for the fire, %s, or we'll freeze.", "chat_player|%s, %s helped us. I didn't think anyone still did that.", "chat_player|%s, have you met %s? Keeps coming by. Good sort.", "chat_gossip|Guess who I saw talking with %s? %s, that's who.", "chat_gossip|%s had a visit from %s today. I wonder what about.", "chat_sad|I don't know how much longer I can do this, %s.", "chat_sad|Some nights I think the mist already took the best of us, %s.", "chat_glad|%s, did you see the houses going up? It's starting to feel like home.", "chat_glad|We ate well today, %s. I'd forgotten what that felt like.", "chat|Long day, %s. My back is done.", "chat|%s, if the weather holds we'll finish the wall tomorrow.", "chat_comfort|Hang in there, %s. We'll get through this together.", "chat_comfort|I know, %s. I feel it too. We'll manage.", "reply|You're right, %s.", "reply|That's true, %s. Let's hope it lasts.", "chat_wow|Really, %s? I had no idea.", "chat_wow|No! Tell me everything, %s.", "gossip|I heard you talking with %s.", "gossip|You were chatting with %s just now, weren't you?", "chat|Did you see the mist last night? It came right up to the light.", "chat|%s talks to everyone. I like that.", "chat|We should keep more wood by the fire.", "chat|I dreamt of the city again.", "reply|I saw it. I didn't sleep much.", "reply|Mm. Let's see how long that lasts.", "reply|I'll bring some tomorrow.", "reply|Me too. Every night.", 0};
 static const char* const en_soc_player_calls[] = {"new_m|the new guy", "new_f|the new girl", "person|the newcomer", "came|the one who just came", "nick|our visitor", "nick|the lamplighter", "nick|the one from the mist", "nick|that one with the lights", 0};
 static const char* const en_surv_cast_names[] = {"Mr. Jorge", "Marta", "Joana", "Hélio", "Lucas", "Pedro", "Márcio", "Ana", "Teixeira", "Caio", 0};
@@ -1767,7 +1845,7 @@ static const char* const pt_story_note_2_chat[] = {"|mãe cadê vc", "|a névoa 
 static const char* const pt_story_note_4_chat[] = {"Seu Jorge|Pessoal, quem tiver tijolo sobrando me avisa", "Bia|pra quê?", "Seu Jorge|~note4_jorge_1~Ó, pessoal, é o seguinte: quarto dos fundos, sem janela, sem fresta. Tapa embaixo da porta com pano. Se fechar direitinho, a névoa não entra. Eu vi.", "Marta|e deixa uma luz lá dentro. eles odeiam luz", "Bia|aqui em casa a gente chama eles de sombras. minha vó diz que são almas", "Seu Jorge|Alma não arrasta gente, Bia", "Marta|~note4_marta_1~Gente, levaram o cavalo do Toninho. Eu vi da janela. Puxaram ele pra dentro da névoa e… sumiu. Nem barulho. Nem sangue.", "Bia|alguém viu o Toninho?", "Seu Jorge|Fiquem nos quartos fechados. Amanhã cedo a gente se fala", "Bia|~note4_bia_1~Gente? Alguém? Tá todo mundo bem? Seu Jorge? Marta?… Por que ninguém responde?", 0};
 static const char* const pt_story_note_6_chat[] = {"|~note6_lucas_1~Pedro. Sou eu. Eu sei, eu sei que faz duas semanas. Eu voltei. Não sei como, mas eu voltei.", "Pedro|Lucas??? todo mundo achou que vc tinha morrido", "|me levaram. me arrastaram pela névoa e eu apaguei", "|~note6_lucas_2~Lá não tem dia, cara. É tudo roxo, escuro, e eles andam lá aos montes. E lá eles correm mais que a gente. Não adianta correr. Eu me escondi num buraco e fechei com pedra. Fiquei lá… sei lá quanto tempo.", "|luz também não adianta. eles passavam e não me viam", "|~note6_lucas_3~Aí eu ouvi um zumbido. Fui atrás dele bem devagar e achei uma luz. Entrei nela e acordei no mato.", "Pedro|onde vc tá? vou te buscar", "|não vem de noite", "|~note6_lucas_4~Pedro… tinha gente lá. Viva. Parada, em fila. Eu acho que eles não querem matar a gente. Eu acho… que eles querem outra coisa.", "Pedro|Lucas?", 0};
 static const char* const pt_soc_jobs[] = {"Comida", "Lenha", "Obra", "Vigia", "Cozinha", 0};
-static const char* const pt_soc_need_lines[] = {"need_food|O estoque está fraco, e o meu estômago sabe disso. Você teria um pouco de comida?", "need_food|Faz tempo que não como direito. Qualquer coisa que você trouxer ajuda.", "need_shelter|Ainda durmo perto do fogo, ou pior. Umas tábuas fariam a próxima casa sair mais cedo.", "need_shelter|Um teto meu, um dia, é só o que eu quero. Umas tábuas para quem constrói?", "need_warmth|As noites estão cortando. Alguma coisa quente, ou lenha para o fogo?", "need_warmth|Não paro de tremer depois que escurece. Você me ajuda a me esquentar?", "need_hygiene|O pessoal está adoecendo. Falta uma fossa: um buraco de dois blocos de fundo, coberto com meio bloco.", "need_hygiene|Sem uma latrina de verdade, a doença se espalha. Cava um buraco de dois de fundo e cobre com meio bloco, aqui perto?", "need_comfort|A gente se vira, mas um pouco de conforto faria muita diferença. Um cobertor, uma janela?", "need_comfort|Seria bom a vida aqui parecer uma casa, e não só um abrigo.", "need_safety|O escuro na beira da luz me dá medo. Você põe uma luz perto de mim?", "need_safety|Eu dormiria melhor com uma lamparina ou um fogo perto.", 0};
+static const char* const pt_soc_need_lines[] = {"need_food|O estoque está fraco, e o meu estômago sabe disso. Você teria um pouco de comida?", "need_food|Faz tempo que não como direito. Qualquer coisa que você trouxer ajuda.", "need_shelter|Ainda durmo perto do fogo, ou pior. Umas tábuas fariam a próxima casa sair mais cedo.", "need_shelter|Um teto meu, um dia, é só o que eu quero. Umas tábuas para quem constrói?", "need_warmth|As noites estão cortando. Alguma coisa quente, ou lenha para o fogo?", "need_warmth|Não paro de tremer depois que escurece. Você me ajuda a me esquentar?", "need_hygiene|O pessoal está adoecendo. Falta uma fossa: um buraco de dois blocos de fundo, coberto com meio bloco.", "need_hygiene|Sem uma latrina de verdade, a doença se espalha. Cava um buraco de dois de fundo e cobre com meio bloco, aqui perto?", "need_comfort|A gente se vira, mas um pouco de conforto faria muita diferença. Um cobertor, uma janela?", "need_comfort|Seria bom a vida aqui parecer uma casa, e não só um abrigo.", "need_safety|O escuro na beira da luz me dá medo. Você põe uma luz perto de mim?", "need_safety|Eu dormiria melhor com uma lamparina ou um fogo perto.", "need_work|A casa está quase de pé. Só falta o vidro da janela: você tem um pouco?", "need_work|As paredes a gente tem, as janelas não. Um pouco de vidro e a casa fica pronta.", 0};
 static const char* const pt_soc_talk_lines[] = {"gossip|Eu vi você conversando com %s mais cedo. Era sobre o quê?", "gossip|Você e %s estavam num papo comprido ali. Eu estava do lado.", "gossip_help|Eu vi o que você fez por %s. Não é todo mundo que faz.", "gossip_help|Você ajudou %s, não foi? Eu estava lá. Obrigado por isso.", "gossip_told|Me contaram que você andou conversando com %s. Aqui tudo corre.", "gossip_told|Dizem que você teve uma conversa longa com %s. Aqui todo mundo sabe de tudo.", "gossip_told_help|Dizem que você ajudou %s. O pessoal aqui comenta essas coisas.", "gossip_told_help|Fiquei sabendo do que você fez por %s. De noite o lugar inteiro já sabia.", "hello_friend|Olha você aí! Vem, senta. Aqui sempre tem lugar pra você.", "hello_friend|Olha quem apareceu. Eu estava torcendo pra você passar.", "hello_cold|Ah. É você.", "hello_cold|Hum. Oi.", "how_good|Bem, pra ser sincero. Melhor do que estive em muito tempo.", "how_good|Bem! Tem comida, tem teto, e a luz segura. O que mais?", "how_bad|Não muito bem. Tento não pensar nisso.", "how_bad|Tem dia que pesa. Hoje é um desses.", "how_sick|Doente. O estômago não para, e metade do pessoal está igual.", "how_sick|Faz dias que estou mal. Sem uma fossa de verdade, passa de um pro outro.", "chat_sick|%s, eu ainda estou péssimo. Está passando de um pro outro?", "chat_sick|O estômago de novo, %s. Quase não dormi.", "chat_taken|%s, você acha que eles ainda estão vivos? Os que foram levados?", "chat_taken|Eu fico olhando a beira da luz, %s. Esperando eles voltarem andando.", "chat_hungry|%s, ainda tem alguma coisa no estoque? Estou morrendo de fome.", "chat_hungry|Não dá pra continuar comendo tão pouco, %s.", "chat_cold|Minhas mãos não esquentam, %s. A noite passada foi cortante.", "chat_cold|Precisamos de mais lenha pro fogo, %s, ou a gente congela.", "chat_player|%s, %s ajudou a gente. Achei que ninguém fazia mais isso.", "chat_player|%s, você conhece %s? Vive passando aqui. Gente boa.", "chat_gossip|Adivinha quem eu vi conversando com %s? %s, isso mesmo.", "chat_gossip|%s recebeu a visita de %s hoje. Fico pensando o que era.", "chat_sad|Não sei quanto tempo mais eu aguento, %s.", "chat_sad|Tem noite que eu acho que a névoa já levou o melhor da gente, %s.", "chat_glad|%s, viu as casas subindo? Está começando a parecer um lar.", "chat_glad|A gente comeu bem hoje, %s. Eu tinha esquecido como era.", "chat|Dia comprido, %s. Minhas costas acabaram.", "chat|%s, se o tempo ajudar a gente termina o muro amanhã.", "chat_comfort|Aguenta firme, %s. A gente passa por isso junto.", "chat_comfort|Eu sei, %s. Eu também sinto. A gente dá um jeito.", "reply|É verdade, %s.", "reply|Isso mesmo, %s. Tomara que dure.", "chat_wow|Sério, %s? Eu não fazia ideia.", "chat_wow|Não acredito! Me conta tudo, %s.", "gossip|Ouvi você conversando com %s.", "gossip|Você estava falando com %s agora há pouco, né?", "chat|Viu a névoa ontem à noite? Chegou bem perto da luz.", "chat|%s fala com todo mundo. Gosto disso.", "chat|A gente devia guardar mais lenha perto do fogo.", "chat|Sonhei com a cidade de novo.", "reply|Vi. Quase não dormi.", "reply|Hm. Vamos ver quanto tempo dura.", "reply|Amanhã eu trago um pouco.", "reply|Eu também. Toda noite.", 0};
 static const char* const pt_soc_player_calls[] = {"new_m|o novo", "new_f|a nova", "person|a pessoa nova", "came|quem chegou", "nick|a visita", "nick|quem acende as luzes", "nick|quem veio da névoa", "nick|a figura das luzes", 0};
 static const char* const pt_surv_cast_names[] = {"Seu Jorge", "Marta", "Joana", "Hélio", "Lucas", "Pedro", "Márcio", "Ana", "Teixeira", "Caio", 0};
@@ -1804,7 +1882,7 @@ typedef struct {
     int kind;                /* THING_* */
 } UiThing;
 
-#define UI_THINGS 54
+#define UI_THINGS 55
 static const UiThing ui_things[UI_THINGS] = { /* in palette order */
     {STR_block_planks, 0xFFB38A52u, 0xFF7A5C34u, THING_BLOCK}, /* PLANKS */
     {STR_block_stone_bricks, 0xFF8F8F8Fu, 0xFF5E5E5Eu, THING_BLOCK}, /* STONE_BRICKS */
@@ -1860,6 +1938,7 @@ static const UiThing ui_things[UI_THINGS] = { /* in palette order */
     {STR_block_lume, 0xFFD9CC9Cu, 0xFFFFEDB8u, THING_BLOCK}, /* LUME */
     {STR_item_coal, 0xFF1E1E22u, 0xFF5A5A62u, THING_MATERIAL}, /* COAL */
     {STR_item_draft_board, 0xFFB08A58u, 0xFFF2EEE2u, THING_TOOL}, /* DRAFT_BOARD */
+    {STR_item_ante_key, 0xFF6E7A8Cu, 0xFFA0E8FFu, THING_TOOL}, /* ANTE_KEY */
 };
 
 /* The things' icons, as the app draws them (ThingIconShapes.kt): filled
@@ -1871,7 +1950,7 @@ typedef struct {
     uint16_t first, count; /* in ui_icon_points, pairs */
 } UiIconShape;
 
-#define UI_ICON_SHAPES 263
+#define UI_ICON_SHAPES 269
 static const UiIconShape ui_icon_shapes[UI_ICON_SHAPES] = {
     {0, 0xFFB38A52u, 0, 4}, /* PLANKS */
     {0, 0xFF6E532Fu, 4, 4}, /* PLANKS */
@@ -2136,8 +2215,14 @@ static const UiIconShape ui_icon_shapes[UI_ICON_SHAPES] = {
     {53, 0xFF5A7FB0u, 5166, 4}, /* DRAFT_BOARD */
     {53, 0xFF5A7FB0u, 5170, 4}, /* DRAFT_BOARD */
     {53, 0xFF564228u, 5174, 50}, /* DRAFT_BOARD */
+    {54, 0xFF6E7A8Cu, 5224, 50}, /* ANTE_KEY */
+    {54, 0xFF6E7A8Cu, 5274, 4}, /* ANTE_KEY */
+    {54, 0xFF6E7A8Cu, 5278, 4}, /* ANTE_KEY */
+    {54, 0xFF6E7A8Cu, 5282, 4}, /* ANTE_KEY */
+    {54, 0xFF6E7A8Cu, 5286, 48}, /* ANTE_KEY */
+    {54, 0xFFA0E8FFu, 5334, 48}, /* ANTE_KEY */
 };
-#define UI_ICON_POINTS 5224
+#define UI_ICON_POINTS 5382
 static const float ui_icon_points[UI_ICON_POINTS * 2] = {
     0.08f, 0.3f, 0.5f, 0.54f, 0.5f, 0.94f, 0.08f, 0.7f, 0.92f, 0.3f, 0.5f, 0.54f, 0.5f, 0.94f, 0.92f, 0.7f,
     0.5f, 0.06f, 0.92f, 0.3f, 0.5f, 0.54f, 0.08f, 0.3f, 0.0701f, 0.4494f, 0.4901f, 0.6894f, 0.5099f, 0.6546f, 0.0899f, 0.4146f,
@@ -2792,10 +2877,30 @@ static const float ui_icon_points[UI_ICON_POINTS * 2] = {
     0.6359f, 0.7735f, 0.6352f, 0.7767f, 0.635f, 0.7799f, 0.6352f, 0.7832f, 0.6358f, 0.7864f, 0.6369f, 0.7895f, 0.6383f, 0.7925f, 0.6401f, 0.7952f,
     0.6423f, 0.7976f, 0.6447f, 0.7998f, 0.6475f, 0.8016f, 0.6504f, 0.8031f, 0.6535f, 0.8041f, 0.6567f, 0.8048f, 0.6599f, 0.805f, 0.6632f, 0.8048f,
     0.6664f, 0.8042f, 0.6695f, 0.8031f, 0.6725f, 0.8017f, 0.6752f, 0.7999f, 0.6776f, 0.7977f, 0.6798f, 0.7953f, 0.6816f, 0.7925f, 0.6831f, 0.7896f,
+    0.8197f, 0.8845f, 0.8259f, 0.8894f, 0.8326f, 0.8934f, 0.8398f, 0.8965f, 0.8474f, 0.8987f, 0.8551f, 0.8998f, 0.863f, 0.8999f, 0.8708f, 0.899f,
+    0.8784f, 0.8971f, 0.8857f, 0.8942f, 0.8926f, 0.8904f, 0.8989f, 0.8857f, 0.9045f, 0.8803f, 0.9094f, 0.8741f, 0.9134f, 0.8674f, 0.9165f, 0.8602f,
+    0.9187f, 0.8526f, 0.9198f, 0.8449f, 0.9199f, 0.837f, 0.919f, 0.8292f, 0.9171f, 0.8216f, 0.9142f, 0.8143f, 0.9104f, 0.8074f, 0.9057f, 0.8011f,
+    0.9003f, 0.7955f, 0.4803f, 0.4155f, 0.4741f, 0.4106f, 0.4674f, 0.4066f, 0.4602f, 0.4035f, 0.4526f, 0.4013f, 0.4449f, 0.4002f, 0.437f, 0.4001f,
+    0.4292f, 0.401f, 0.4216f, 0.4029f, 0.4143f, 0.4058f, 0.4074f, 0.4096f, 0.4011f, 0.4143f, 0.3955f, 0.4197f, 0.3906f, 0.4259f, 0.3866f, 0.4326f,
+    0.3835f, 0.4398f, 0.3813f, 0.4474f, 0.3802f, 0.4551f, 0.3801f, 0.463f, 0.381f, 0.4708f, 0.3829f, 0.4784f, 0.3858f, 0.4857f, 0.3896f, 0.4926f,
+    0.3943f, 0.4989f, 0.3997f, 0.5045f, 0.6282f, 0.6082f, 0.5082f, 0.7282f, 0.5718f, 0.7918f, 0.6918f, 0.6718f, 0.7482f, 0.7182f, 0.6282f, 0.8382f,
+    0.6918f, 0.9018f, 0.8118f, 0.7818f, 0.8282f, 0.8082f, 0.7282f, 0.9082f, 0.7918f, 0.9718f, 0.8918f, 0.8718f, 0.56f, 0.32f, 0.5579f, 0.3513f,
+    0.5518f, 0.3821f, 0.5417f, 0.4118f, 0.5278f, 0.44f, 0.5104f, 0.4661f, 0.4897f, 0.4897f, 0.4661f, 0.5104f, 0.44f, 0.5278f, 0.4118f, 0.5417f,
+    0.3821f, 0.5518f, 0.3513f, 0.5579f, 0.32f, 0.56f, 0.2887f, 0.5579f, 0.2579f, 0.5518f, 0.2282f, 0.5417f, 0.2f, 0.5278f, 0.1739f, 0.5104f,
+    0.1503f, 0.4897f, 0.1296f, 0.4661f, 0.1122f, 0.44f, 0.0983f, 0.4118f, 0.0882f, 0.3821f, 0.0821f, 0.3513f, 0.08f, 0.32f, 0.0821f, 0.2887f,
+    0.0882f, 0.2579f, 0.0983f, 0.2282f, 0.1122f, 0.2f, 0.1296f, 0.1739f, 0.1503f, 0.1503f, 0.1739f, 0.1296f, 0.2f, 0.1122f, 0.2282f, 0.0983f,
+    0.2579f, 0.0882f, 0.2887f, 0.0821f, 0.32f, 0.08f, 0.3513f, 0.0821f, 0.3821f, 0.0882f, 0.4118f, 0.0983f, 0.44f, 0.1122f, 0.4661f, 0.1296f,
+    0.4897f, 0.1503f, 0.5104f, 0.1739f, 0.5278f, 0.2f, 0.5417f, 0.2282f, 0.5518f, 0.2579f, 0.5579f, 0.2887f, 0.44f, 0.32f, 0.439f, 0.3357f,
+    0.4359f, 0.3511f, 0.4309f, 0.3659f, 0.4239f, 0.38f, 0.4152f, 0.3931f, 0.4049f, 0.4049f, 0.3931f, 0.4152f, 0.38f, 0.4239f, 0.3659f, 0.4309f,
+    0.3511f, 0.4359f, 0.3357f, 0.439f, 0.32f, 0.44f, 0.3043f, 0.439f, 0.2889f, 0.4359f, 0.2741f, 0.4309f, 0.26f, 0.4239f, 0.2469f, 0.4152f,
+    0.2351f, 0.4049f, 0.2248f, 0.3931f, 0.2161f, 0.38f, 0.2091f, 0.3659f, 0.2041f, 0.3511f, 0.201f, 0.3357f, 0.2f, 0.32f, 0.201f, 0.3043f,
+    0.2041f, 0.2889f, 0.2091f, 0.2741f, 0.2161f, 0.26f, 0.2248f, 0.2469f, 0.2351f, 0.2351f, 0.2469f, 0.2248f, 0.26f, 0.2161f, 0.2741f, 0.2091f,
+    0.2889f, 0.2041f, 0.3043f, 0.201f, 0.32f, 0.2f, 0.3357f, 0.201f, 0.3511f, 0.2041f, 0.3659f, 0.2091f, 0.38f, 0.2161f, 0.3931f, 0.2248f,
+    0.4049f, 0.2351f, 0.4152f, 0.2469f, 0.4239f, 0.26f, 0.4309f, 0.2741f, 0.4359f, 0.2889f, 0.439f, 0.3043f,
 };
 
 /* Their names in data packs and scripts (BuildBlock's, lower case). */
-static const char* const ui_thing_names[UI_THINGS] = {"planks", "stone_bricks", "bricks", "glass", "roof", "plaster", "lamp", "wood", "stone", "dirt", "sand", "leaves", "shade", "kiln", "stove", "campfire", "stick", "flint", "knife", "saw", "axe", "pick", "berries", "raw_meat", "cooked_meat", "fried_meat", "fat", "hide", "wool", "coat", "chest", "portal_parts", "half_wood", "half_planks", "half_stone", "half_stone_bricks", "half_bricks", "half_glass", "workbench", "half_roof", "half_plaster", "chisel", "portal", "pocket_key", "lamppost", "crystal_shards", "concrete", "metal", "lit_window", "cot", "sign", "lume", "coal", "draft_board"};
+static const char* const ui_thing_names[UI_THINGS] = {"planks", "stone_bricks", "bricks", "glass", "roof", "plaster", "lamp", "wood", "stone", "dirt", "sand", "leaves", "shade", "kiln", "stove", "campfire", "stick", "flint", "knife", "saw", "axe", "pick", "berries", "raw_meat", "cooked_meat", "fried_meat", "fat", "hide", "wool", "coat", "chest", "portal_parts", "half_wood", "half_planks", "half_stone", "half_stone_bricks", "half_bricks", "half_glass", "workbench", "half_roof", "half_plaster", "chisel", "portal", "pocket_key", "lamppost", "crystal_shards", "concrete", "metal", "lit_window", "cot", "sign", "lume", "coal", "draft_board", "ante_key"};
 
 typedef struct {
     int8_t input[2], amount[2]; /* palette indices (-1: none) and how many */
@@ -2805,7 +2910,7 @@ typedef struct {
     int8_t note;                /* the note the player must have read to know it, -1: none */
 } UiRecipe;
 
-#define UI_RECIPES 27
+#define UI_RECIPES 28
 static const UiRecipe ui_recipes[UI_RECIPES] = {
     {{16, 17}, {1, 1}, 18, 1, -1, -1, 0, -1},
     {{16, 17}, {2, 2}, 21, 1, -1, -1, 0, -1},
@@ -2818,6 +2923,7 @@ static const UiRecipe ui_recipes[UI_RECIPES] = {
     {{0, 17}, {1, 2}, 19, 1, 38, -1, 0, -1},
     {{16, 17}, {1, 2}, 41, 1, 38, -1, 0, -1},
     {{0, 16}, {2, 1}, 53, 1, 38, -1, 0, -1},
+    {{31, 47}, {2, 2}, 54, 1, 38, -1, 0, -1},
     {{8, 9}, {6, 2}, 13, 1, 38, -1, 0, -1},
     {{1, 2}, {4, 2}, 14, 1, 38, -1, 0, -1},
     {{8, -1}, {1, 0}, 1, 1, 38, 21, 0, -1},

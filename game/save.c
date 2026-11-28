@@ -8,7 +8,7 @@
  * outermost, then y, then z. Version 14 starts with the same header.
  * Must match BlocksWorlds.kt, which reads the header. */
 #define SAVE_MAGIC 0x57425048u /* "HPBW" */
-#define SAVE_VERSION 33
+#define SAVE_VERSION 36
 /* Version 1 had no time of day (those fields were reserved and zero) and
  * starts in the morning; versions 1 and 2 had no inventory and start with an
  * empty one. Version 3 adds the inventory after the block data: one 16-bit
@@ -86,7 +86,20 @@
  * Lamp-post become people of the society. Version 33 (31 and 32 are other
  * sessions') adds, after the society, the words the survivors learned by
  * ear (voice.c): a VoiceSave, then that many VoiceMoulds; a world of an
- * older version opens with nobody knowing any. */
+ * older version opens with nobody knowing any. Version 34 adds, after the
+ * words, the journals of the world's columns (world.c, Journal): a
+ * JournalSave, then for each column a JournalColumn and its entries; a
+ * column's bytes are as it waits, its journal laid over it when it wakes.
+ * A world of an older version has none; one saved as an older version
+ * (the tests) has them laid over its columns first. Version 35 adds,
+ * after the journals, each person's friends and their Antessala's choices
+ * (land.c): a PersonsSave, then that many bytes as land_persons_encode
+ * makes them; in a world of an older version nobody has friends, and each
+ * Antessala lets in as its portals do. Version 36 adds, after the
+ * friends, the world's laws (laws.c, pressure.c): a LawsSave, then that
+ * many bytes as laws_encode makes them (the hot spots and the closed spaces
+ * with their water and steam); a world of an older version opens at the
+ * air's temperature. */
 typedef struct {
     uint32_t magic;
     uint32_t version;
@@ -181,6 +194,15 @@ static size_t society_encode(uint8_t* out); /* society.c */
 static int society_decode(const uint8_t* data, size_t size);
 static void reset_society(void);
 static void society_from_counts(void);
+static size_t laws_encode(uint8_t* out); /* pressure.c */
+static int laws_decode(const uint8_t* data, size_t size);
+/* The world's laws, kept from version 36 after the words: the size of this
+ * head and of the bytes that follow. */
+typedef struct {
+    uint32_t size;
+    uint32_t bytes;
+} LawsSave;
+#define LAWS_SAVE_BYTES (16 + 2048 * 16 + 32 * 24) /* LAWS_SAVE_MOST (pressure.c), which comes after */
 /* The survivors' words (voice.c), kept from version 33 after the society:
  * the size of this head, of one mould, and how many follow. */
 typedef struct {
@@ -188,6 +210,29 @@ typedef struct {
     uint32_t record;
     uint32_t count;
 } VoiceSave;
+/* The journals of the world's columns, kept from version 34 after the
+ * words: the size of this head, of one entry, how many columns and how
+ * many entries in all. Each column then: where, and how many entries. */
+typedef struct {
+    uint32_t size;
+    uint32_t record;
+    uint32_t columns;
+    uint32_t entries;
+} JournalSave;
+typedef struct {
+    uint16_t ci, cj;
+    uint16_t count;
+    uint16_t zero;
+} JournalColumn;
+/* Each person's friends and Antessala choices (land.c), kept from version
+ * 35 after the journals: the size of this head and how many bytes follow. */
+typedef struct {
+    uint32_t size;
+    uint32_t bytes;
+} PersonsSave;
+#define PERSONS_SAVE_MOST (1u << 20)
+static size_t land_persons_encode(uint8_t* out); /* land.c */
+static int land_persons_decode(const uint8_t* data, size_t size);
 static size_t plans_encode(uint8_t* out);           /* plans.c */
 static int plans_decode(const uint8_t* data, size_t size);
 static void reset_plans(void);
@@ -254,7 +299,8 @@ typedef struct {
 #define PORTALS_EACH 16 /* a player's: as many as their Antessala has places for doors */
 #define PORTAL_NAME 24
 #define PORTAL_COLOURS 8
-enum { ACCESS_OWNER, ACCESS_GROUP, ACCESS_ALL, ACCESSES }; /* who may go through: the owner, their group, anyone */
+#define ANTESSALAS_MOST 3 /* a player's Antessalas: the first, and two more by the Antessala key (land.c) */
+enum { ACCESS_OWNER, ACCESS_GROUP, ACCESS_ALL, ACCESS_FRIENDS, ACCESSES }; /* who may go through: the owner, their group, anyone, their friends (land.c) */
 
 typedef struct {
     int32_t used;
@@ -266,6 +312,8 @@ typedef struct {
     uint64_t owner;   /* Seat.id */
     char name[PORTAL_NAME];   /* what the player calls it */
     char target[PORTAL_NAME]; /* the name of another of the owner's portals to go straight to; "": the Antessala */
+    int32_t antessala;        /* which of the owner's Antessalas its door is in, 0 to ANTESSALAS_MOST - 1 (0 before) */
+    int32_t spare;
 } Portal;
 static Portal portals[MAX_PORTALS];
 
@@ -651,6 +699,34 @@ static void encode_rest(Bytes* out, const PlayerSave* o) {
     bytes_put(out, &vs, sizeof vs);
     for (int i = 0; i < VOICE_MOULDS_MOST; i++)
         if (moulds[i].owner) bytes_put(out, &moulds[i], sizeof moulds[i]);
+    if (save_as_old && save_as_old < 34) return; /* saved as an older version (the tests): laid over the columns before */
+    JournalSave js = {sizeof js, sizeof(JournalEntry), 0, 0};
+    const Dim* w = &dims[0];
+    FOR_SLOTS(w, ci, cj, s)
+        if (s->journal && ci < w->chunks && cj < w->chunks) js.columns++, js.entries += s->journal->count;
+    bytes_put(out, &js, sizeof js);
+    FOR_SLOTS(w, ci, cj, s) {
+        if (!s->journal || ci >= w->chunks || cj >= w->chunks) continue;
+        JournalColumn jc = {(uint16_t)ci, (uint16_t)cj, s->journal->count, 0};
+        bytes_put(out, &jc, sizeof jc);
+        bytes_put(out, s->journal->at, (size_t)s->journal->count * sizeof(JournalEntry));
+    }
+    if (save_as_old && save_as_old < 35) return; /* saved as an older version (the tests): nobody had friends */
+    PersonsSave pers = {sizeof pers, (uint32_t)land_persons_encode(NULL)};
+    uint8_t* persons = malloc(pers.bytes);
+    if (!persons) pers.bytes = 0; /* nothing kept rather than half */
+    else land_persons_encode(persons);
+    bytes_put(out, &pers, sizeof pers);
+    if (persons) bytes_put(out, persons, pers.bytes);
+    free(persons);
+    if (save_as_old && save_as_old < 36) return; /* saved as an older version (the tests): no heat kept */
+    LawsSave lws = {sizeof lws, (uint32_t)laws_encode(NULL)};
+    uint8_t* laws = lws.bytes ? malloc(lws.bytes) : NULL;
+    if (lws.bytes && !laws) lws.bytes = 0; /* nothing kept rather than half */
+    if (laws) laws_encode(laws);
+    bytes_put(out, &lws, sizeof lws);
+    if (laws) bytes_put(out, laws, lws.bytes);
+    free(laws);
 }
 
 /* The rest of a save as read, before any of it becomes the game's. */
@@ -677,6 +753,12 @@ typedef struct {
     uint32_t society_size;
     VoiceMould moulds[VOICE_MOULDS_MOST];     /* version 33 */
     uint32_t mould_count;
+    const uint8_t* journals; /* version 34: each column's JournalColumn and entries (JournalEntry), checked */
+    uint32_t journal_columns;
+    const uint8_t* persons;                   /* version 35: land_persons_encode's bytes (NULL: none), in rest_persons */
+    uint32_t persons_size;
+    const uint8_t* laws;                      /* version 36: laws_encode's bytes (NULL: none), in rest_laws */
+    uint32_t laws_size;
 } SaveRest;
 
 /* Reads the rest of a save of [version], whose inventory takes
@@ -856,7 +938,95 @@ static int decode_rest(Cursor* c, uint32_t version, uint32_t inventory_size, Sav
             ok = cursor_take(c, &r->moulds[i], sizeof r->moulds[i]) && cursor_skip(c, vs.record - sizeof r->moulds[i]);
         r->mould_count = ok ? vs.count : 0;
     }
+    static uint8_t* rest_journals; /* as rest_plans: each column's head and its entries, as this game's records */
+    free(rest_journals);
+    rest_journals = NULL;
+    r->journals = NULL;
+    r->journal_columns = 0;
+    if (ok && version >= 34) {
+        JournalSave js = {0, 0, 0, 0};
+        ok = cursor_take(c, &js.size, sizeof js.size) && js.size >= sizeof js && js.size - sizeof js.size <= c->left &&
+             cursor_take(c, &js.record, sizeof js - sizeof js.size) && cursor_skip(c, js.size - sizeof js) &&
+             js.record >= sizeof(JournalEntry) && js.record <= 64 && js.entries <= JOURNAL_WORLD_MOST && js.columns <= js.entries;
+        size_t whole = (size_t)js.columns * sizeof(JournalColumn) + (size_t)js.entries * sizeof(JournalEntry);
+        if (ok && whole) ok = (rest_journals = malloc(whole)) != NULL;
+        size_t at = 0, entries = 0;
+        for (uint32_t k = 0; ok && k < js.columns; k++) {
+            JournalColumn jc;
+            ok = cursor_take(c, &jc, sizeof jc) && jc.zero == 0 && jc.count >= 1 && jc.count <= JOURNAL_COLUMN_MOST &&
+                 entries + jc.count <= js.entries;
+            if (!ok) break;
+            memcpy(rest_journals + at, &jc, sizeof jc);
+            at += sizeof jc;
+            for (uint32_t e = 0; ok && e < jc.count; e++) {
+                ok = cursor_take(c, rest_journals + at, sizeof(JournalEntry)) && cursor_skip(c, js.record - sizeof(JournalEntry));
+                at += sizeof(JournalEntry);
+            }
+            entries += jc.count;
+        }
+        ok = ok && entries == js.entries;
+        r->journals = ok ? rest_journals : NULL;
+        r->journal_columns = ok ? js.columns : 0;
+    }
+    static uint8_t* rest_persons; /* as rest_plans */
+    free(rest_persons);
+    rest_persons = NULL;
+    r->persons = NULL;
+    r->persons_size = 0;
+    if (ok && version >= 35) {
+        PersonsSave ps = {0, 0};
+        ok = cursor_take(c, &ps.size, sizeof ps.size) && ps.size >= sizeof ps && ps.size - sizeof ps.size <= c->left &&
+             cursor_take(c, &ps.bytes, sizeof ps.bytes) && cursor_skip(c, ps.size - sizeof ps) && ps.bytes <= PERSONS_SAVE_MOST &&
+             ps.bytes <= c->left;
+        if (ok && ps.bytes) {
+            rest_persons = malloc(ps.bytes);
+            ok = rest_persons && cursor_take(c, rest_persons, ps.bytes);
+            r->persons = ok ? rest_persons : NULL;
+            r->persons_size = ok ? ps.bytes : 0;
+        }
+    }
+    static uint8_t* rest_laws; /* as rest_plans */
+    free(rest_laws);
+    rest_laws = NULL;
+    r->laws = NULL;
+    r->laws_size = 0;
+    if (ok && version >= 36) {
+        LawsSave lws = {0, 0};
+        ok = cursor_take(c, &lws.size, sizeof lws.size) && lws.size >= sizeof lws && lws.size - sizeof lws.size <= c->left &&
+             cursor_take(c, &lws.bytes, sizeof lws.bytes) && cursor_skip(c, lws.size - sizeof lws) &&
+             lws.bytes <= LAWS_SAVE_BYTES && lws.bytes <= c->left;
+        if (ok && lws.bytes) {
+            rest_laws = malloc(lws.bytes);
+            ok = rest_laws && cursor_take(c, rest_laws, lws.bytes);
+            r->laws = ok ? rest_laws : NULL;
+            r->laws_size = ok ? lws.bytes : 0;
+        }
+    }
     return ok;
+}
+
+/* The journals of a save (SaveRest.journals) laid into the world's slots
+ * as the save is opened: only what can be one (a column the save keeps,
+ * a simple block, a form that is no carving, inside the world's height);
+ * the rest is told and left out. */
+static void journals_loaded(const SaveRest* r) {
+    const uint8_t* at = r->journals;
+    int left_out = 0;
+    for (uint32_t k = 0; at && k < r->journal_columns; k++) {
+        JournalColumn jc;
+        memcpy(&jc, at, sizeof jc);
+        at += sizeof jc;
+        int kept = jc.ci < world_chunks && jc.cj < world_chunks && !slot_seen(this_dim, jc.ci, jc.cj)->fresh &&
+                   !slot_air(slot_seen(this_dim, jc.ci, jc.cj));
+        for (int e = 0; e < jc.count; e++, at += sizeof(JournalEntry)) {
+            JournalEntry je;
+            memcpy(&je, at, sizeof je);
+            int fits = kept && je.zero == 0 && je.y < WY && journal_simple(je.block) && form_known(je.form) &&
+                       !form_carved(je.form) && (je.block != AIR || je.form == 0);
+            if (!fits || !journal_note(this_dim, jc.ci, jc.cj, je.xz / CHUNK, je.y, je.xz % CHUNK, je.block, je.form)) left_out++;
+        }
+    }
+    if (left_out) printf("blocks: %d blocks of the save's journals could not be kept\n", left_out);
 }
 
 static void dims_reset(void); /* dims.c */
@@ -965,15 +1135,20 @@ static void world_loaded(const SaveHeader* h, SaveRest* r) {
     }
     reset_land(); /* the save's land, or all of it free */
     if (r->land && !land_decode(r->land, r->land_size)) printf("blocks: some of the land of the save did not hold together\n");
+    if (r->persons && !land_persons_decode(r->persons, r->persons_size)) printf("blocks: some friends of the save did not hold together\n");
     reset_society(); /* the save's people, or those counted by each Lamp-post before version 30 */
     if (h->version < 30) society_from_counts();
     else if (r->society && !society_decode(r->society, r->society_size)) printf("blocks: the society of the save did not hold together\n");
+    journals_loaded(r); /* what was put in the columns while they waited (world.c, Journal) */
     reset_voice(); /* the words the survivors know, only those that can be one */
     for (uint32_t i = 0, n = 0; i < r->mould_count; i++) {
         const VoiceMould* m = &r->moulds[i];
         int means = m->kind == MEANS_INTENT ? m->meaning > VOICE_NONE && m->meaning < VOICE_HUH : m->kind == MEANS_THING && m->meaning < THING_TYPES;
         if (m->owner && means && m->frames >= 1 && m->frames <= MOULD_FRAMES) moulds[n++] = *m;
     }
+    /* The world's heat and closed spaces (laws.c, pressure.c): dims_reset
+     * above left them at the air's; the blocks are read by now. */
+    if (r->laws && !laws_decode(r->laws, r->laws_size)) printf("blocks: some of the heat of the save did not hold together\n");
     reset_plans(); /* the save's, and only those */
     if (r->plans && !plans_decode(r->plans, r->plans_size)) printf("blocks: some plans of the save did not hold together\n");
     for (int k = 0; k < SAVED_BEACONS; k++) { /* what no game could have kept becomes the first level */
@@ -1728,6 +1903,15 @@ static void keep_old_version(const char* path) {
     fclose(in);
 }
 
+/* For a save as an older version (the tests): every journal of the world
+ * laid over its column, which waits again. */
+static void journals_lay_all(void) {
+    Dim* w = &dims[0];
+    FOR_SLOTS(w, ci, cj, s)
+        if (s->journal && !s->column && ci < w->chunks && cj < w->chunks && column_wake(w, ci, cj) && slot_seen(w, ci, cj)->column)
+            column_put_away(w, ci, cj);
+}
+
 /* Writes the world and its players to path. The header's player is the
  * world's owner (owner_seat, or their kept record while they are away). */
 static int save_world(const char* path) {
@@ -1749,6 +1933,7 @@ static int save_world(const char* path) {
                     0, day_time, day_count, (uint32_t)sizeof o->inventory, play_seconds,
                     goal_flags | (owner_away ? GOAL_AWAY : 0), done_seconds};
     Bytes rest = {NULL, 0, 0, 0};
+    if (save_as_old && save_as_old < 34) journals_lay_all(); /* an older version keeps no journal */
     encode_rest(&rest, o);
     int ok = !rest.failed;
     int in_place = ok && saved_file_stands(path, chunks);

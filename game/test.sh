@@ -59,6 +59,17 @@ timeout 300 "$out/test-game" "$work/rules" "$here/../mods/example" > "$work/rule
 grep -E '^(FAIL|[0-9]+ checks)' "$work/rules.log"
 [ "${1:-all}" = rules ] && exit 0
 
+# The code goes to an open repository without docs/ (CLAUDE.md): its
+# comments say what they mean and never send the reader to a planning
+# document, which the open copy does not have.
+cited=$(grep -rn -i -E 'story\.md|perguntas-fable|roadmap\.md|docs/sessoes|lore\.md|rodada' \
+    "$here" "$here/../app/src" --include='*.c' --include='*.h' --include='*.kt' --include='*.py' \
+    --exclude-dir=out --exclude-dir=third_party || true)
+if [ -n "$cited" ]; then
+    echo "$cited"
+    echo "test.sh: a comment cites a planning document (story.md, perguntas-fable, ...): say it in the comment, and leave the reference to the pull request" >&2
+    exit 1
+fi
 "$here/build.sh" > /dev/null
 
 # One run of the whole game; fails unless it ends well with no OpenGL error.

@@ -430,6 +430,11 @@ static void step_use(Game* gm, SharedIo* io) {
         int uses_block = aimed == CHEST || aimed == BEACON_OFF || aimed == BEACON_ON || aimed == LAMPPOST || bench >= 0 || station_place_of(aimed) >= 0 || aimed == PORTAL ||
                          (block_hit && !lab_builds() && lab_generator_at(hit[0], hit[1], hit[2]) >= 0);
         if (places != me->seen_places && !uses_block && key_in_hand(io)) key_start(); /* the pocket key starts opening (key.c) */
+        if (places != me->seen_places && !uses_block && ante_key_in_hand(io)) { /* one more Antessala (land.c) */
+            ante_key_use();
+            block_hit = 0;
+            places = me->seen_places;
+        }
         if (places != me->seen_places && !uses_block && board_in_hand(io)) { /* the drafting board opens the build mode (build.c) */
             build_enter();
             block_hit = 0; /* never placed, in creative either */
@@ -1161,10 +1166,13 @@ static float step_survival(Game* gm, float dt, int paused) {
             me->warmth = MAX_WARMTH;
         } else if (me->cold_rate < 0 && me->inventory[COAT] && !(laws_cold_mode == COLD_TEMPERATURE && at_home)) me->cold_rate *= 0.35f;
         if (me->cold_rate < 0) me->cold_rate *= script_cold;
+        /* In the build mode hunger and cold wait, as the body does:
+         * a fire still warms. */
+        if (me->build && me->cold_rate < 0) me->cold_rate = 0;
         if (!script_no_cold) me->warmth = fminf(MAX_WARMTH, fmaxf(0, me->warmth + me->cold_rate * dt));
         /* A full belly lasts a little more than a day; cold makes it empty faster. */
         float hunger = MAX_FOOD / (gm->day_seconds * 1.2f) * (me->warmth <= 0 ? 2.0f : me->warmth < 3 ? 1.5f : 1.0f);
-        if (!script_no_hunger) me->food = fmaxf(0, me->food - hunger * script_hunger * dt);
+        if (!script_no_hunger && !me->build) me->food = fmaxf(0, me->food - hunger * script_hunger * dt);
         if (me->food <= 0) wear += 1 / 8.0f;
         if (me->warmth <= 0) wear += 1 / 10.0f;
         if (!me->build) me->health -= wear * dt; /* in the build mode the body is kept (build.c) */

@@ -192,6 +192,108 @@ static void set_block(int x, int y, int z, int b) {
                 if (i >= 0 && j >= 0 && i < CHUNKS && j < CHUNKS && !slot_seen(this_dim, i, j)->dirty) slot_for(this_dim, i, j)->dirty = 1;
 }
 
+/* ---- Far from everyone: the journal of a column (world.c, Journal) ------- */
+
+static void set_form(int x, int y, int z, int form);
+
+/* The block at x, y, z of the place the rules act in, as block_at gives
+ * it, without bringing its column into memory: one that waits is read as
+ * it waits, its journal over it, and kept read until something changes
+ * it (whoever decides by many blocks of one column far away, the
+ * society's works, pays for reading it once). */
+static int block_peek(int x, int y, int z) {
+    static Column seen;
+    static int seen_dim = -1, seen_born, seen_ci, seen_cj, seen_made, seen_woken, seen_grown, seen_fresh;
+    static const uint8_t* seen_packed;
+    static uint32_t seen_disk;
+    if (y < 0) return STONE;
+    if (x < 0 || z < 0 || x >= WX || z >= WZ || y >= WY) return AIR;
+    const Dim* d = this_dim;
+    int ci = x / CHUNK, cj = z / CHUNK;
+    const Slot* s = slot_seen(d, ci, cj);
+    if (s->column) return column_get(s->column, x % CHUNK, y, z % CHUNK);
+    if (slot_air(s)) return AIR;
+    const JournalEntry* e = journal_find(s->journal, x % CHUNK, y, z % CHUNK);
+    if (e) return e->block; /* (newer than what was read) */
+    /* What was read last holds while the column waits as it did: any
+     * change to it wakes it first (woken, grown), and another world or
+     * place is another number. */
+    if (seen_dim != here_i || seen_born != d->born || seen_ci != ci || seen_cj != cj || seen_made != world_made ||
+        seen_woken != d->woken || seen_grown != d->grown || seen_fresh != s->fresh || seen_packed != s->packed ||
+        seen_disk != s->disk.at) {
+        const Column* c = column_peek(d, ci, cj);
+        if (!column_copy(&seen, c)) {
+            seen_dim = -1;
+            return column_get(c, x % CHUNK, y, z % CHUNK);
+        }
+        seen_dim = here_i, seen_born = d->born, seen_ci = ci, seen_cj = cj, seen_made = world_made;
+        seen_woken = d->woken, seen_grown = d->grown, seen_fresh = s->fresh, seen_packed = s->packed, seen_disk = s->disk.at;
+    }
+    return column_get(&seen, x % CHUNK, y, z % CHUNK);
+}
+
+/* The form of the block at x, y, z, as form_at gives it, without bringing
+ * its column into memory (as block_peek, but read each time). */
+static int form_peek(int x, int y, int z) {
+    if (x < 0 || z < 0 || y < 0 || x >= WX || z >= WZ || y >= WY) return 0;
+    const Slot* s = slot_seen(this_dim, x / CHUNK, z / CHUNK);
+    if (s->column) return s->forms ? column_get(s->forms, x % CHUNK, y, z % CHUNK) : 0;
+    const Column* f = forms_peek(this_dim, x / CHUNK, z / CHUNK);
+    return f ? column_get(f, x % CHUNK, y, z % CHUNK) : 0;
+}
+
+/* The fullest of the world's journals laid over its column, which waits
+ * again: when they hold more than JOURNAL_WORLD_MOST in all. With the
+ * rules acting in the world. */
+static void journal_flush_fullest(void) {
+    Dim* d = this_dim;
+    const Slot* most = NULL;
+    int mi = 0, mj = 0;
+    FOR_SLOTS(d, ci, cj, s)
+        if (s->journal && ci < d->chunks && cj < d->chunks && (!most || s->journal->count > most->journal->count)) most = s, mi = ci, mj = cj;
+    if (most && !most->column && column_wake(d, mi, mj) && slot_seen(d, mi, mj)->column) column_put_away(d, mi, mj);
+}
+
+/* Puts block b of [form] at x, y, z of the place the rules act in, for
+ * the rules that change the world far from everyone (the society's works,
+ * what the Collectors break, what grows): as set_block and set_form, but
+ * a column of the world that is not in memory stays so when the block
+ * put and the one it replaces are simple (journal_simple, world.c): the
+ * block goes in its journal. A column nobody had been near is made, the
+ * block put and the column put away again, once; one in memory, a block
+ * that is not simple or a full journal take set_block (a column that
+ * waited waits again after). Returns 0 when nothing was put (outside the
+ * place, or what may not change there). */
+__attribute__((unused)) static int world_put_far(int x, int y, int z, int b, int form) { /* (until the society's works use it) */
+    if (x < 0 || z < 0 || y < 0 || x >= WX || z >= WZ || y >= WY) return 0;
+    if (!form_known(form) || form_carved(form) || b == AIR) form = 0;
+    Dim* d = this_dim;
+    int ci = x / CHUNK, cj = z / CHUNK;
+    const Slot* s = slot_seen(d, ci, cj);
+    int waits = at_home && !s->column; /* waits, and waits again after */
+    if (waits && !s->fresh && journal_simple(b)) {
+        int old = block_peek(x, y, z), old_form = form_peek(x, y, z);
+        if (journal_simple(old) && !form_carved(old_form)) {
+            /* block_may_change but for a portal, which is never simple
+             * (portal_lets reads the block: it would bring the column in). */
+            if (!structure_open && (lab_holds(x, y, z) || !ante_lets(x, y, z) || haven_holds(x, y, z))) return 0;
+            if (old == b && old_form == form) return 1;
+            if (journal_note(d, ci, cj, x % CHUNK, y, z % CHUNK, b, form)) {
+                world_changed = 1;
+                society_ground_changed(x, z); /* the land a sanctuary has may have changed */
+                mark_dirty(x, z);
+                if (journal_total > JOURNAL_WORLD_MOST) journal_flush_fullest();
+                return 1;
+            }
+        }
+    }
+    if (!structure_open && !block_may_change(x, y, z)) return 0;
+    set_block(x, y, z, b);
+    set_form(x, y, z, form);
+    if (waits && slot_seen(d, ci, cj)->column) column_put_away(d, ci, cj);
+    return 1;
+}
+
 /* Gives the block at x, y, z another form (Forms, world.c), as a
  * player's change: the chunk is shown and sent again. A form this game
  * does not know, or one for air, leaves it a cube. */

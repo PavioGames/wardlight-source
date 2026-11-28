@@ -455,6 +455,18 @@ static void land_words(const NetSaid* said, char* out, size_t size) {
     case LAND_SAID_NO_ONE: snprintf(out, size, T(STR_blocks_land_no_one), said->name); break;
     case LAND_SAID_FOUNDED: snprintf(out, size, T(STR_blocks_land_founded), said->name); break;
     case LAND_SAID_VIOLATED: snprintf(out, size, T(STR_blocks_land_violated), said->name, said->text, right); break;
+    case LAND_SAID_FRIENDS:
+        if (n > 0) snprintf(out, size, T(STR_blocks_land_friends), said->text);
+        else snprintf(out, size, "%s", T(STR_blocks_land_friends_none));
+        break;
+    case LAND_SAID_ANTE: { /* who comes in, friends open chests, friends build, how many: a digit each */
+        static const int enters[ANTE_ENTERS] = {STR_blocks_land_ante_portals, STR_blocks_land_ante_owner, STR_blocks_land_ante_group,
+                                                STR_blocks_land_ante_friends, STR_blocks_land_ante_all};
+        int enter = n / 1000 % 10, opens = n / 100 % 10, builds = n / 10 % 10, many = n % 10;
+        snprintf(out, size, T(STR_blocks_land_ante), T(enters[enter >= 0 && enter < ANTE_ENTERS ? enter : 0]),
+                 T(opens ? STR_blocks_land_yes : STR_blocks_land_no), T(builds ? STR_blocks_land_yes : STR_blocks_land_no), many);
+        break;
+    }
     default: snprintf(out, size, "%s", what >= 0 && what < LAND_SAIDS && plain[what] ? T(plain[what]) : ""); break;
     }
 }
@@ -529,7 +541,8 @@ static int build_said_text(int said) {
                                            STR_blocks_build_said_copied, STR_blocks_build_said_no_copy, STR_blocks_build_said_saved,
                                            STR_blocks_build_said_full, STR_blocks_build_said_taken, STR_blocks_build_said_dropped,
                                            STR_blocks_build_said_busy, STR_blocks_build_said_nothing,
-                                           STR_blocks_build_said_no_paste};
+                                           STR_blocks_build_said_no_paste, STR_blocks_build_said_built, STR_blocks_build_said_lacks,
+                                           STR_blocks_build_said_no_saw, STR_blocks_build_said_no_chisel, STR_blocks_build_said_in_way};
     return said > 0 && said < BUILD_SAIDS ? texts[said] : 0;
 }
 
@@ -583,7 +596,7 @@ static void hear_survivor(const SharedIo* io) {
                                                   "gossip_help", "gossip_told", "gossip_told_help", "hello_friend",
                                                   "hello_cold", "how_good", "how_bad", "how_sick", "chat_sick",
                                                   "chat_taken", "chat_hungry", "chat_cold", "chat_player", "chat_gossip",
-                                                  "chat_sad", "chat_glad", "chat_comfort", "chat_wow"};
+                                                  "chat_sad", "chat_glad", "chat_comfort", "chat_wow", "need_work"};
     static const int cast_lines[CAST_COUNT] = {STRA_surv_line_jorge, STRA_surv_line_marta, STRA_surv_line_joana,
                                                STRA_surv_line_helio, STRA_surv_line_lucas, STRA_surv_line_pedro,
                                                STRA_surv_line_marcio, STRA_surv_line_ana, STRA_surv_line_teixeira,
@@ -664,7 +677,8 @@ static int base_thing_count(const SharedIo* io, int p) {
 }
 /* Worth a place in the hotbar: something to place or to eat, or the saw, which cuts blocks where they stand. */
 static int thing_usable(int p) {
-    return thing_kind(p) == THING_BLOCK || thing_kind(p) == THING_FOOD || palette[p] == SAW || palette[p] == CHISEL || palette[p] == POCKET_KEY || palette[p] == DRAFT_BOARD;
+    return thing_kind(p) == THING_BLOCK || thing_kind(p) == THING_FOOD || palette[p] == SAW || palette[p] == CHISEL || palette[p] == POCKET_KEY || palette[p] == DRAFT_BOARD ||
+           palette[p] == ANTE_KEY;
 }
 
 static void save_hotbar(void) {
@@ -1016,10 +1030,10 @@ static int build_plans_shown(const Notebook* nb, int* shown) {
 static void draw_build_bar(SharedIo* io) {
     static const int tools[DRAW_TOOLS] = {STR_blocks_build_tool_block, STR_blocks_build_tool_line, STR_blocks_build_tool_floor,
                                           STR_blocks_build_tool_wall, STR_blocks_build_tool_select, STR_blocks_build_tool_paste,
-                                          STR_blocks_build_tool_top, STR_blocks_build_tool_foot};
+                                          STR_blocks_build_tool_top, STR_blocks_build_tool_foot, STR_blocks_build_tool_build};
     float s = ui_s, x = 8 * s, y = 8 * s, size = ui_small();
     int tool = io->build_tool < DRAW_TOOLS ? io->build_tool : 0;
-    for (int t = 0; t < DRAW_TOOLS; t++) {
+    for (int t = 0; t < (creative ? DRAW_BUILD : DRAW_TOOLS); t++) {
         const char* name = T(tools[t]);
         float w = ui_text_width(name, size) + 8 * s;
         ui_rect(x, y, w, 12 * s, t == tool ? 0xCC5A7FB0 : 0x90000000);
@@ -1055,8 +1069,10 @@ static void draw_build_bar(SharedIo* io) {
 /* The build mode's keys on the game's own screens: the tool, and the notebook (SAY_PLAN). */
 static void build_keys(SharedIo* io) {
     int tool = io->build_tool < DRAW_TOOLS ? io->build_tool : 0;
-    if (key_down(BLOCKS_KEY_BUILD_TOOL)) io->build_tool = (uint8_t)((tool + 1) % DRAW_TOOLS);
-    if (key_down(BLOCKS_KEY_BUILD_TOOL_BACK)) io->build_tool = (uint8_t)((tool + DRAW_TOOLS - 1) % DRAW_TOOLS);
+    int tools = creative ? DRAW_BUILD : DRAW_TOOLS; /* Build, last, only in survival: in creative what is drawn is built at once */
+    if (tool >= tools) tool = 0;
+    if (key_down(BLOCKS_KEY_BUILD_TOOL)) io->build_tool = (uint8_t)((tool + 1) % tools);
+    if (key_down(BLOCKS_KEY_BUILD_TOOL_BACK)) io->build_tool = (uint8_t)((tool + tools - 1) % tools);
     const Notebook* nb = notebook_of(me->id, 0);
     int shown[PLANS_EACH], count = build_plans_shown(nb, shown), all = nb ? nb->count : 0;
     if (key_down(BLOCKS_KEY_BUILD_NEXT) && count) build_plan_chosen = (build_plan_chosen + 1) % count;
@@ -1624,7 +1640,8 @@ static void draw_portal(SharedIo* io) {
     }
     y += bh + 4 * s;
     /* Who goes through. */
-    static const int accesses[ACCESSES] = {STR_blocks_portal_access_owner, STR_blocks_portal_access_group, STR_blocks_portal_access_all};
+    static const int accesses[ACCESSES] = {STR_blocks_portal_access_owner, STR_blocks_portal_access_group, STR_blocks_portal_access_all,
+                                            STR_blocks_portal_access_friends};
     ui_text(x, y + (bh - 8 * s) / 2, small, 0xFFB0B8C8, T(STR_blocks_portal_access));
     float ax = x + lw;
     for (int a = 0; a < ACCESSES; a++) {
@@ -1638,15 +1655,19 @@ static void draw_portal(SharedIo* io) {
     /* Where it leads: the Antessala, or straight to another of the player's portals. */
     ui_text(x, y + (bh - 8 * s) / 2, small, 0xFFB0B8C8, T(STR_blocks_portal_target));
     float tx = x + lw, ty = y;
-    for (int t = -1; t < MAX_PORTALS; t++) {
+    int antes = ante_count(me->id); /* each of the player's Antessalas (PORTAL_ASK_ANTE_AT + n), then their other portals */
+    char ante_label[48];
+    for (int t = -antes; t < MAX_PORTALS; t++) {
         if (t >= 0 && (t == i || !portals[t].used || portals[t].owner != me->id)) continue;
-        const char* label = t < 0 ? T(STR_blocks_portal_target_ante) : portals[t].name;
-        int chosen = t < 0 ? !p->target[0] : !strncmp(p->target, portals[t].name, PORTAL_NAME);
+        int n = t + antes; /* which Antessala, for t < 0: the first first */
+        snprintf(ante_label, sizeof ante_label, T(STR_blocks_portal_target_ante_n), n + 1);
+        const char* label = t >= 0 ? portals[t].name : antes > 1 ? ante_label : T(STR_blocks_portal_target_ante);
+        int chosen = t < 0 ? !p->target[0] && p->antessala == n : !strncmp(p->target, portals[t].name, PORTAL_NAME);
         float tw = ui_text_width(label, s) + 20 * s;
         if (tx + tw > x + w) tx = x + lw, ty += bh + 3 * s;
         if (ty + bh > py + ph - bh - 12 * s) break; /* no room for more */
         if (chosen) ui_rect(tx, ty, tw, bh, 0xFF4A6A8A);
-        if (ui_button(tx, ty, tw, bh, label, !chosen)) ask_portal(io, PORTAL_ASK_TARGET, t + 1);
+        if (ui_button(tx, ty, tw, bh, label, !chosen)) ask_portal(io, PORTAL_ASK_TARGET, t < 0 ? PORTAL_ASK_ANTE_AT + n : t + 1);
         if (chosen) ui_label(tx + 10 * s, ty + (bh - 8 * s) / 2, s, 0xFFFFFFFF, label);
         tx += tw + 3 * s;
     }
@@ -2771,6 +2792,11 @@ static void screens_frame(SharedIo* io, int width, int height, float dt) {
             } else if (said == PORTAL_SAID_BEACON_TOP) notice(0xFFFFC07A, T(lamp ? STR_blocks_lamppost_top : STR_blocks_beacon_top));
         }
         else if (said == PORTAL_SAID_HOME) notice(0xFFA0E8FF, T(i == LIVES_LAB ? STR_blocks_home_lab : STR_blocks_home_start));
+        else if (said == PORTAL_SAID_ANTE_KEY && i <= 0) notice(0xFFFFC07A, T(STR_blocks_ante_key_all));
+        else if (said == PORTAL_SAID_ANTE_KEY) {
+            snprintf(line, sizeof line, T(STR_blocks_ante_key_new), i);
+            notice(0xFFA0E8FF, line);
+        }
     }
     if (screen == SCR_NONE && io->chest_open >= 0) open_screen(SCR_CHEST, io); /* place on a chest opened it */
     if (screen == SCR_NONE) {

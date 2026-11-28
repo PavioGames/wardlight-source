@@ -28,7 +28,7 @@ class SurvivorLinesTest {
     @Test
     fun everyNeedHasItsLinesInBothLanguages() {
         val needs = SurvivorLines.KINDS.filter { it.startsWith("need_") }.toSet()
-        assertEquals(6, needs.size)
+        assertEquals(7, needs.size)
         for (dir in listOf("values", "values-pt-rBR")) {
             val xml = java.io.File("src/main/res/$dir/strings.xml").readText()
             val items = Regex("""<string-array name="soc_need_lines">(.*?)</string-array>""", RegexOption.DOT_MATCHES_ALL).find(xml)!!
@@ -40,7 +40,7 @@ class SurvivorLinesTest {
     @Test
     fun everyTalkOfTheSocietyHasItsLinesInBothLanguages() {
         // The survivors' talk (game/society.c, Talk): theirs past "reply", and the voice's "gossip", "chat" and "reply" too.
-        val talk = SurvivorLines.KINDS.dropWhile { it != "far" }.drop(1).toSet()
+        val talk = SurvivorLines.KINDS.dropWhile { it != "far" }.drop(1).toSet() - "need_work" // the needs' lines are soc_need_lines
         assertEquals(21, talk.size)
         assertEquals(10, SurvivorLines.CAST_COUNT)
         assertEquals(SurvivorLines.CAST_COUNT + 1, SurvivorLines.ABOUT_NAME)

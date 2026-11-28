@@ -163,6 +163,10 @@
     <string name="blocks_society_lots_4">4</string>
     <string name="blocks_society_lots_8">8</string>
     <string name="blocks_society_lots_16">16</string>
+    <string name="blocks_society_works_far">Casas longe dos jogadores</string>
+    <string name="blocks_society_works_far_game">Como o jogo achar melhor</string>
+    <string name="blocks_society_works_far_wait">Esperar o jogador</string>
+    <string name="blocks_society_works_far_put">Construir mesmo longe</string>
     <string name="blocks_society_hint">Dá para mudar depois no jogo com /sociedade (o botão de conversa), sozinho ou jogando junto.</string>
     <string name="blocks_fainted">Você desmaiou e acordou no ponto de partida. O que você carregava ficou numa bolsa onde você caiu.</string>
     <string name="blocks_caught_away">Você caiu do outro lado e acordou na Luz. O que você carregava ficou lá, numa bolsa onde você caiu.</string>
@@ -429,8 +433,12 @@
     <string name="blocks_portal_access_owner">Só eu</string>
     <string name="blocks_portal_access_group">Meu grupo</string>
     <string name="blocks_portal_access_all">Todos</string>
+    <string name="blocks_portal_access_friends">Meus amigos</string>
     <string name="blocks_portal_target">Leva para</string>
     <string name="blocks_portal_target_ante">Minha Antessala</string>
+    <string name="blocks_portal_target_ante_n">Minha Antessala %1$d</string>
+    <string name="blocks_ante_key_new">Mais uma Antessala: você tem %1$d. Cada portal escolhe para qual leva.</string>
+    <string name="blocks_ante_key_all">Você já tem as três Antessalas.</string>
     <string name="blocks_portal_go">Entrar</string>
     <string name="blocks_portal_no_target">%1$s: sem portal</string>
     <string name="blocks_portal_not_allowed">%1$s não deixa você passar</string>
@@ -466,6 +474,7 @@
     <string name="item_chisel">Formão</string>
     <string name="item_pocket_key">Chave de bolso</string>
     <string name="item_draft_board">Prancheta</string>
+    <string name="item_ante_key">Chave de Antessala</string>
     <string name="blocks_key_here">A chave de bolso não abre aqui: só no mundo, fora da névoa densa.</string>
     <string name="blocks_key_mist">A chave de bolso não abre na névoa densa.</string>
     <string name="blocks_key_broken">A chave de bolso fechou: fique parado até ela abrir.</string>
@@ -517,6 +526,8 @@
         <item>need_comfort|Seria bom a vida aqui parecer uma casa, e não só um abrigo.</item>
         <item>need_safety|O escuro na beira da luz me dá medo. Você põe uma luz perto de mim?</item>
         <item>need_safety|Eu dormiria melhor com uma lamparina ou um fogo perto.</item>
+        <item>need_work|A casa está quase de pé. Só falta o vidro da janela: você tem um pouco?</item>
+        <item>need_work|As paredes a gente tem, as janelas não. Um pouco de vidro e a casa fica pronta.</item>
     </string-array>
     <string-array name="soc_talk_lines">
         <item>gossip|Eu vi você conversando com %3$s mais cedo. Era sobre o quê?</item>
@@ -660,6 +671,12 @@
     <string name="blocks_build_notebook_empty">O caderno está vazio. Selecione uma caixa, copie e guarde a cópia aqui.</string>
     <string name="blocks_build_notebook_size">%1$d × %2$d × %3$d</string>
     <string name="blocks_build_plan_name">Planta %1$d</string>
+    <string name="blocks_build_tool_build">Erguer</string>
+    <string name="blocks_build_said_built">O rascunho está todo construído</string>
+    <string name="blocks_build_said_lacks">A bolsa e os baús da base não têm um bloco que o rascunho pede</string>
+    <string name="blocks_build_said_no_saw">Um bloco com forma pede a serra, na bolsa ou na base</string>
+    <string name="blocks_build_said_no_chisel">Um bloco entalhado pede o formão, na bolsa ou na base</string>
+    <string name="blocks_build_said_in_way">Outro bloco está onde o rascunho tem um</string>
     <string name="blocks_build_tab_buildings">Construções</string>
     <string name="blocks_build_tab_objects">Objetos</string>
     <string name="blocks_build_notebook_tag">Etiqueta (em árvore: metal/cano)</string>
@@ -1003,8 +1020,18 @@
     <string name="blocks_land_done">Feito.</string>
     <string name="blocks_land_founded">%1$s está fundado, e você o lidera.</string>
     <string name="blocks_land_violated">%1$s quebrou a lei de %2$s: %3$s.</string>
-    <string name="blocks_land_usage">/terreno [novo 8 | conceder quem 8 | amigo quem | regra construir|quebrar|baus todos|povo|donos | passar quem | soltar] · /pais fundar nome</string>
+    <string name="blocks_land_usage">/terreno [novo 8 | conceder quem 8 | amigo quem | regra construir|quebrar|baus todos|povo|donos | passar quem | soltar] · /pais fundar nome · /amigo quem [tirar] · /amigos · /antessala entra eu|grupo|amigos|todos|portais · /antessala amigos baus|constroem sim|nao</string>
     <string name="blocks_land_off">A terra só é guardada no mundo, jogando junto.</string>
+    <string name="blocks_land_friends">Seus amigos: %1$s.</string>
+    <string name="blocks_land_friends_none">Nenhum amigo ainda. /amigo nome põe um.</string>
+    <string name="blocks_land_ante">Sua Antessala. Quem entra: %1$s. Amigos abrem baús: %2$s. Amigos constroem: %3$s. Você tem %4$d de 3.</string>
+    <string name="blocks_land_ante_portals">como cada portal deixa</string>
+    <string name="blocks_land_ante_owner">só você</string>
+    <string name="blocks_land_ante_group">seu grupo</string>
+    <string name="blocks_land_ante_friends">seus amigos</string>
+    <string name="blocks_land_ante_all">qualquer um</string>
+    <string name="blocks_land_yes">sim</string>
+    <string name="blocks_land_no">não</string>
     <string name="blocks_land_right_build">construir</string>
     <string name="blocks_land_right_break">quebrar</string>
     <string name="blocks_land_right_chests">abrir baús</string>
@@ -1046,6 +1073,7 @@
     <string name="voice_side">Botão de falar</string>
     <string name="voice_side_left">Esquerda</string>
     <string name="voice_side_right">Direita</string>
+    <string name="voice_echo">Me ouvir como outro jogador</string>
     <string name="voice_setting">Falar com os moradores</string>
     <string name="voice_model_get">Baixar (%1$d MB)</string>
     <string name="voice_model_getting">Baixando… %1$d%%</string>

@@ -42,9 +42,28 @@ object NativeGame {
      * What the player said aloud to a survivor, as recorded ([pcm], mono, at
      * [rate]), for the survivors' ear (game/voice.c), which keeps only what
      * they learn of it; [tag] is the say it goes with
-     * ([BlocksSession.nextVoiceTag]). Heard only playing alone.
+     * ([BlocksSession.nextVoiceTag]). The survivors hear it only playing alone; played together, only its tune is taken.
      */
     @JvmStatic external fun hear(pcm: ShortArray, rate: Int, tag: Int)
+
+    /**
+     * The words of say [tag], as the app's recognizer heard them, and when
+     * each was said ([times]: start and end in ms from the recording's
+     * start, two a word; empty when it does not say): what the game makes
+     * the tune of the say from, for the other players (game/voice.c,
+     * voice_tones). Only the words and their tune cross the network, never
+     * the sound.
+     */
+    @JvmStatic external fun spoken(tag: Int, text: String, times: IntArray)
+
+    /**
+     * The oldest of the other players' says waiting to be said aloud
+     * (PlayerTune.read: its gain, then the words and their tune), or null.
+     */
+    @JvmStatic external fun playerSaid(): ByteArray?
+
+    /** Alone, the player's own says heard back as another player would hear them ([on]; the settings' "Me ouvir como outro jogador"). */
+    @JvmStatic external fun voiceEcho(on: Boolean)
 
     /**
      * The things the survivor last spoken to knows the word for by ear

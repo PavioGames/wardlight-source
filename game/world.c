@@ -74,6 +74,7 @@ enum { STICK = ITEM_BASE, FLINT, KNIFE, SAW, AXE, PICK, BERRIES, RAW_MEAT, COOKE
        CRYSTAL_SHARDS, /* what the Porteiro leaves when the light turns him (lab.c); beacons take them (wards.c) */
        COAL, /* carvão de pedra, from COAL_STONE: a fuel that lasts longer (its uses come later) */
        DRAFT_BOARD, /* the prancheta: held and used, it opens the build mode in a safe zone (build.c) */
+       ANTE_KEY,    /* used, it gives its holder one more Antessala, up to three (land.c) */
        ITEM_END };
 #define THING_TYPES 96 /* blocks and items: the size of the inventory */
 
@@ -83,7 +84,7 @@ static int gives_light(int b);
 /* What the player carries and builds with, in the order the app shows it
  * (must match BlocksPalette.kt): blocks first, then items. */
 /* Mods add their things after these (see mods.c), up to MAX_PALETTE in all. */
-#define BASE_PALETTE 54
+#define BASE_PALETTE 55
 #define MAX_PALETTE 64
 static int palette[MAX_PALETTE] = {PLANKS, STONE_BRICKS, BRICKS, GLASS, ROOF, PLASTER, LAMP,
                           WOOD, STONE, DIRT, SAND, LEAVES, SHADE, KILN, STOVE, CAMPFIRE,
@@ -91,7 +92,7 @@ static int palette[MAX_PALETTE] = {PLANKS, STONE_BRICKS, BRICKS, GLASS, ROOF, PL
                           FAT, HIDE, WOOL, COAT, CHEST, PORTAL_PARTS,
                           HALF_WOOD, HALF_PLANKS, HALF_STONE, HALF_STONE_BRICKS, HALF_BRICKS, HALF_GLASS, WORKBENCH,
                           HALF_ROOF, HALF_PLASTER, CHISEL, PORTAL, POCKET_KEY, LAMPPOST,
-                          CRYSTAL_SHARDS, CONCRETE, METAL, LIT_WINDOW, COT, SIGN, LUME, COAL, DRAFT_BOARD};
+                          CRYSTAL_SHARDS, CONCRETE, METAL, LIT_WINDOW, COT, SIGN, LUME, COAL, DRAFT_BOARD, ANTE_KEY};
 static int palette_size = BASE_PALETTE;
 #define PALETTE_SIZE palette_size
 
@@ -931,6 +932,45 @@ typedef struct {
     uint64_t hash;     /* bytes_hash of them */
 } Piece;
 
+/* The journal of a column of the world that is not in memory: the simple
+ * blocks put in it far from everyone (world_put_far, inventory.c), one
+ * entry a cell, the last one put. Nothing else changes a column that is
+ * not in memory, so laying it over the column as it waits gives the
+ * column as if each block had been put then: when the column wakes
+ * (column_wake) it is laid over it and let go, and whoever only looks
+ * (column_peek, forms_peek) reads it over what waits. The save keeps it
+ * beside the columns (version 34), so a column that only gained a journal
+ * is not written again. Only the world has journals; a column never made
+ * gets none (it is made once, on the first work). */
+typedef struct {
+    uint8_t xz;    /* x * CHUNK + z, inside the column */
+    uint8_t block; /* a simple one (journal_simple) */
+    uint16_t y;
+    uint8_t form; /* never a carved one */
+    uint8_t zero;
+} JournalEntry;
+typedef struct {
+    uint16_t count, most;
+    JournalEntry at[];
+} Journal;
+#define JOURNAL_COLUMN_MOST 512   /* entries a column: past it, the column wakes and is put away again */
+#define JOURNAL_WORLD_MOST 32768  /* in all the world (192 KB): past it, the fullest is laid over its column */
+static int journal_total;         /* entries in all of the world's journals */
+
+/* A block a journal may hold, put or taken: one with nothing kept beside
+ * it (no chest, Lamp-post, beacon, portal, laboratory machine, light,
+ * water, fire or workstation, no mod's block) and nothing for the light
+ * or the mist to follow. */
+static int journal_simple(int b) {
+    switch (b) {
+    case AIR: case GRASS: case DIRT: case STONE: case SAND: case WOOD: case LEAVES: case PLANKS: case STONE_BRICKS:
+    case BRICKS: case GLASS: case ROOF: case PLASTER: case CONCRETE: case METAL: case COAL_STONE:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
 /* What a place holds of one of its chunks. A chunk nobody has touched has
  * none of its own (slot_seen gives the place's default): fresh in a
  * seeded place, all air in another. */
@@ -948,6 +988,8 @@ typedef struct {
     /* The carvings of a column in memory, or NULL while it has none; one
      * put away keeps them in its packed bytes too. */
     Carvings* carvings;
+    /* The blocks put in it while it was not in memory (above), or NULL. */
+    Journal* journal;
     /* Where the world's save (save.c, saved_file) keeps this chunk, as the
      * last save or load left it (size 0: it keeps none). A chunk neither in
      * memory nor put away is read from there when something touches it. */
@@ -1066,6 +1108,72 @@ static SlotRegion* slot_region(const Dim* d, int k, int* ci0, int* cj0) {
 
 static void column_from_seed(int side, int ci, int cj, Column* out);
 
+/* ---- The journal of a column (above, Journal) --------------------------- */
+
+/* The entry of journal j (NULL: none) for cell lx, y, lz, or NULL. */
+static JournalEntry* journal_find(const Journal* j, int lx, int y, int lz) {
+    if (!j) return NULL;
+    uint8_t xz = (uint8_t)(lx * CHUNK + lz);
+    for (int k = 0; k < j->count; k++)
+        if (j->at[k].xz == xz && j->at[k].y == y) return (JournalEntry*)&j->at[k];
+    return NULL;
+}
+
+/* Whether any entry of j gives its block a form. */
+static int journal_has_forms(const Journal* j) {
+    for (int k = 0; j && k < j->count; k++)
+        if (j->at[k].form) return 1;
+    return 0;
+}
+
+/* Lays journal j over a column's cells and, when not NULL, its forms. */
+static void journal_lay(const Journal* j, Column* cells, Column* forms) {
+    for (int k = 0; j && k < j->count; k++) {
+        const JournalEntry* e = &j->at[k];
+        if (e->y >= cells->sections * SECTION) continue;
+        column_set(cells, e->xz / CHUNK, e->y, e->xz % CHUNK, e->block);
+        if (forms) column_set(forms, e->xz / CHUNK, e->y, e->xz % CHUNK, e->form);
+    }
+}
+
+/* Lets go of slot s's journal. */
+static void journal_drop(Slot* s) {
+    if (!s->journal) return;
+    journal_total -= s->journal->count;
+    free(s->journal);
+    s->journal = NULL;
+}
+
+/* Writes block b of [form] at cell lx, y, lz of chunk ci, cj of d into its
+ * journal: over the cell's entry, or as a new one. Returns 0, leaving it
+ * as it was, when the journal is full (JOURNAL_COLUMN_MOST) or memory ran
+ * out. */
+static int journal_note(Dim* d, int ci, int cj, int lx, int y, int lz, int b, int form) {
+    Slot* s = slot_for(d, ci, cj);
+    if (s == &slot_lost) return 0;
+    JournalEntry* e = journal_find(s->journal, lx, y, lz);
+    if (!e) {
+        Journal* j = s->journal;
+        int count = j ? j->count : 0;
+        if (count >= JOURNAL_COLUMN_MOST) return 0;
+        if (!j || count == j->most) {
+            int most = j ? j->most * 2 : 8;
+            most = most > JOURNAL_COLUMN_MOST ? JOURNAL_COLUMN_MOST : most;
+            Journal* more = realloc(j, sizeof *more + (size_t)most * sizeof(JournalEntry));
+            if (!more) return 0;
+            if (!j) more->count = 0;
+            more->most = (uint16_t)most;
+            s->journal = j = more;
+        }
+        e = &j->at[j->count++];
+        journal_total++;
+        *e = (JournalEntry){(uint8_t)(lx * CHUNK + lz), 0, (uint16_t)y, 0, 0};
+    }
+    e->block = (uint8_t)b;
+    e->form = (uint8_t)form;
+    return 1;
+}
+
 /* How many of column c's blocks give light. */
 static int column_lights(const Column* c) {
     int n = 0;
@@ -1094,7 +1202,7 @@ static Column* column_wake(Dim* d, int ci, int cj) {
     if (!c) {
         column_reset(&lost, sections, AIR);
         if (!was && had->fresh) column_from_seed(d->chunks, ci, cj, &lost);
-        return &lost;
+        return &lost; /* (its journal stays for when there is memory) */
     }
     if (had->packed || had->disk.size) { /* put away, or on the disk */
         int has_forms = 0;
@@ -1125,8 +1233,16 @@ static Column* column_wake(Dim* d, int ci, int cj) {
         uint32_t n = slot_seen(d, ci, cj)->lamps + column_lights(c);
         slot_for(d, ci, cj)->lamps = (uint16_t)(n > 65535 ? 65535 : n);
     }
-    slot_for(d, ci, cj)->fresh = 0;
-    slot_for(d, ci, cj)->column = c;
+    Slot* s = slot_for(d, ci, cj);
+    if (s->journal) { /* the blocks put while it waited, as if put then */
+        if (journal_has_forms(s->journal) && !s->forms) s->forms = column_new(sections); /* (out of memory: cubes) */
+        journal_lay(s->journal, c, s->forms);
+        journal_drop(s);
+        s->dirty = 2;
+        s->news = 1;
+    }
+    s->fresh = 0;
+    s->column = c;
     return c;
 }
 
@@ -1212,6 +1328,7 @@ static const Column* column_peek(const Dim* d, int ci, int cj) {
     } else if (slot_seen(d, ci, cj)->fresh) {
         column_from_seed(d->chunks, ci, cj, &seen);
     }
+    journal_lay(slot_seen(d, ci, cj)->journal, &seen, NULL);
     return &seen;
 }
 
@@ -1224,8 +1341,16 @@ static const Column* forms_peek(const Dim* d, int ci, int cj) {
     int has = 0;
     uint32_t size = 0;
     const uint8_t* bytes = slot_bytes(slot_seen(d, ci, cj), &size);
-    if (!bytes || !decode_column_forms(bytes, size, &cells, &seen, &has)) return NULL;
-    return has ? &seen : NULL;
+    const Journal* j = slot_seen(d, ci, cj)->journal;
+    if (!bytes || !decode_column_forms(bytes, size, &cells, &seen, &has)) has = 0;
+    if (!j) return has ? &seen : NULL;
+    if (!has) { /* only the journal's */
+        if (!journal_has_forms(j)) return NULL;
+        column_reset(&seen, d->height / SECTION, 0);
+    }
+    column_reset(&cells, d->height / SECTION, AIR); /* (only its forms are laid) */
+    journal_lay(j, &cells, &seen);
+    return &seen;
 }
 
 /* The carvings of column ci, cj of d as they are, for whoever only looks:
@@ -1431,7 +1556,8 @@ static int cell_span(int x, int y, int z, float lx0, float lz0, float lx1, float
 
 /* Column ci, cj of d encoded, without bringing it into memory when it is
  * put away: the bytes are d's own then, else they are written to buf
- * (COLUMN_ENCODED_MAX bytes). */
+ * (COLUMN_ENCODED_MAX bytes). Without its journal: the save keeps that
+ * beside it, and whoever sends it brings it into memory first. */
 static const uint8_t* column_encoded(const Dim* d, int ci, int cj, uint8_t* buf, size_t* size) {
     const Slot* s = slot_seen(d, ci, cj);
     uint32_t waits = 0;
@@ -1483,6 +1609,7 @@ static int column_to_disk(Dim* d, int ci, int cj) {
 /* Lets go of what slot s holds of a column (in memory, put away, its forms
  * and carvings). */
 static void slot_let_go(Slot* s) {
+    journal_drop(s);
     column_free(s->column);
     free(s->packed);
     column_free(s->forms);
@@ -1561,6 +1688,7 @@ static size_t dim_block_bytes(const Dim* d) {
         if (s->forms) n += column_bytes(s->forms);
         if (s->carvings) n += sizeof(Carvings);
         if (s->packed) n += s->packed_size;
+        if (s->journal) n += sizeof(Journal) + s->journal->most * sizeof(JournalEntry);
     }
     return n;
 }

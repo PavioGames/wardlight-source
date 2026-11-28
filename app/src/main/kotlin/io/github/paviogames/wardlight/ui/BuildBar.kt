@@ -53,6 +53,7 @@ private val TOOLS = listOf(
     BuildView.TOOL_PASTE to R.string.blocks_build_tool_paste,
     BuildView.TOOL_TOP to R.string.blocks_build_tool_top,
     BuildView.TOOL_FOOT to R.string.blocks_build_tool_foot,
+    BuildView.TOOL_BUILD to R.string.blocks_build_tool_build,
 )
 
 /** What a notice of the build mode says ([BuildView] SAID_*), or 0. */
@@ -69,6 +70,11 @@ private fun saidText(said: Int): Int = when (said) {
     BuildView.SAID_BUSY -> R.string.blocks_build_said_busy
     BuildView.SAID_NOTHING -> R.string.blocks_build_said_nothing
     BuildView.SAID_NO_PASTE -> R.string.blocks_build_said_no_paste
+    BuildView.SAID_BUILT -> R.string.blocks_build_said_built
+    BuildView.SAID_LACKS -> R.string.blocks_build_said_lacks
+    BuildView.SAID_NO_SAW -> R.string.blocks_build_said_no_saw
+    BuildView.SAID_NO_CHISEL -> R.string.blocks_build_said_no_chisel
+    BuildView.SAID_IN_WAY -> R.string.blocks_build_said_in_way
     else -> 0
 }
 
@@ -174,6 +180,7 @@ fun BuildBar(
         ) {
             for ((id, name) in TOOLS) {
                 if ((id == BuildView.TOOL_TOP || id == BuildView.TOOL_FOOT) && !view.selected) continue
+                if (id == BuildView.TOOL_BUILD && !view.survival) continue // in creative what is drawn is built at once
                 BarButton(name, chosen = tool == id) { onTool(id) }
             }
             BarButton(R.string.blocks_build_erase, chosen = erase) { onErase(!erase) }

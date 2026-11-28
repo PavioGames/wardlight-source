@@ -70,7 +70,7 @@ int main(void) {
         double start = 1e9, worst = 0;
         for (int run = 0; run < 5; run++) {
             double t = now_ms();
-            voice_ear_start(pcm, n, 48000, run + 1);
+            voice_ear_start(pcm, n, 48000, run + 1, 0);
             double took = now_ms() - t;
             if (took < start) start = took;
             frames = 0;
@@ -124,6 +124,43 @@ int main(void) {
         }
         printf("voice-bench: a word of %d frames against %s's %d moulds: %.2f ms (%.3f a mould)\n", w.frames, o % 2 ? "a survivor" : "the player",
                kept[o % 2], least, kept[o % 2] ? least / kept[o % 2] : 0);
+    }
+    /* The band around the diagonal (voice_apart_within, VOICE_BAND): what it
+     * saves, and whether it changes anything heard. Every made-up word is
+     * set against every mould, with the band and without; each pair is
+     * known (closer than VOICE_KNOWN) or not, and should stay so. */
+    {
+        static VoiceWord words[VOICE_PHRASES_EACH + VOICE_WORDS_EACH];
+        int count = 0;
+        for (int k = 0; k < VOICE_PHRASES_EACH + VOICE_WORDS_EACH; k++) {
+            int n = speech(pcm, 16000, 0.4 + 0.2 * (k % 9));
+            for (int i = 0; i < n; i++) pcm[i] = (int16_t)(pcm[i] * (0.6 + 0.4 * sin(i * (0.0002 + 0.00003 * k))));
+            int frames = voice_describe(pcm, n, 16000, voice_ear.frame);
+            int pieces = voice_pieces(voice_ear.frame, frames, voice_ear.piece);
+            if (voice_word(voice_ear.frame, voice_ear.piece, pieces, &words[count])) count++;
+        }
+        int pairs = 0, changed = 0, known = 0;
+        double most = 0, sum = 0, t_band = 0, t_full = 0;
+        for (int a = 0; a < count; a++)
+            for (int m = 0; m < VOICE_MOULDS_MOST; m++) {
+                if (!moulds[m].owner) continue;
+                double t = now_ms();
+                float full = voice_apart_within(&words[a], &moulds[m], 100);
+                t_full += now_ms() - t;
+                t = now_ms();
+                float band = voice_apart_within(&words[a], &moulds[m], VOICE_BAND);
+                t_band += now_ms() - t;
+                if (full > 1e8f) continue;
+                pairs++;
+                known += full < VOICE_KNOWN;
+                changed += (full < VOICE_KNOWN) != (band < VOICE_KNOWN);
+                double d = fabs((double)band - full);
+                sum += d;
+                if (d > most) most = d;
+            }
+        printf("voice-bench: the band of %d%%: %d pairs (%d known), %d heard otherwise; apart by %.4f on average, %.4f at most; %.2f ms "
+               "against %.2f without\n",
+               VOICE_BAND, pairs, known, changed, pairs ? sum / pairs : 0, most, t_band, t_full);
     }
     (void)made_player, (void)made_survivor;
     return 0;

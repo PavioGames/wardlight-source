@@ -33,6 +33,7 @@ data class BuildView(
     val busy: Boolean get() = flags and BUSY != 0
     val corner: Boolean get() = flags and CORNER != 0
     val profile: Boolean get() = flags and PROFILE != 0
+    val survival: Boolean get() = flags and SURVIVAL != 0
 
     /** The plans in [tab] under [tag] (itself or deeper), in the notebook's order. */
     fun plansIn(tab: Int, tag: String): List<Plan> = plans.filter { it.tab == tab && under(it.tag, tag) }
@@ -52,6 +53,7 @@ data class BuildView(
         private const val BUSY = 8
         private const val CORNER = 16
         private const val PROFILE = 32
+        private const val SURVIVAL = 64
 
         /** The notebook's tabs (NOTEBOOK_* in game/plans.c). */
         const val TAB_BUILDINGS = 0
@@ -73,6 +75,7 @@ data class BuildView(
         const val TOOL_PASTE = 5
         const val TOOL_TOP = 6
         const val TOOL_FOOT = 7
+        const val TOOL_BUILD = 8
 
         /** The bar's buttons, held bits of SharedIo 1012 (BUILD_ASK_* in game/shared_io.h). */
         const val ASK_UNDO = 1
@@ -97,6 +100,11 @@ data class BuildView(
         const val SAID_BUSY = 10
         const val SAID_NOTHING = 11
         const val SAID_NO_PASTE = 12
+        const val SAID_BUILT = 13
+        const val SAID_LACKS = 14
+        const val SAID_NO_SAW = 15
+        const val SAID_NO_CHISEL = 16
+        const val SAID_IN_WAY = 17
 
         /** What the notebook is told (build_notebook_said in game/drafts.c), sent with [NativeGame.SAY_PLAN]. */
         fun keep(name: String) = "s$name"

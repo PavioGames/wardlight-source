@@ -394,6 +394,7 @@ static long net_mended; /* numbers from the host brought back inside their limit
  * waits, without coming into memory. Returns the size. */
 static size_t net_encode_chunk(int ci, int cj, uint8_t* out) {
     size_t size = 0;
+    if (slot_seen(this_dim, ci, cj)->journal) world_column(ci, cj); /* the blocks put while it waited (world.c, Journal) */
     const uint8_t* bytes = column_encoded(this_dim, ci, cj, out, &size);
     if (bytes != out) memcpy(out, bytes, size);
     return size;
@@ -3053,7 +3054,7 @@ static void mend_creature(Creature* c) {
     MEND_FLOATS(c->speed, -1e4f, 1e4f, 0); MEND_FLOATS(c->timer, -1e6f, 1e6f, 0); MEND_FLOATS(c->phase, -1e6f, 1e6f, 0);
     MEND_FLOATS(c->hp, -1e6f, 1e6f, 0); MEND_FLOATS(c->flee, -1e6f, 1e6f, 0); MEND_FLOATS(c->cooldown, -1e6f, 1e6f, 0);
     MEND_FLOATS(c->check, -1e6f, 1e6f, 0); MEND_FLOATS(c->stun, -1e6f, 1e6f, 0);
-    MEND_INT(c->pack, 0, MAX_NIGHT, 0); MEND_INT(c->slot, 0, COLETOR_PACK_MOST - 1, 0); MEND_FLOATS(c->warn, 0, COLETOR_STALK, 0);
+    MEND_INT(c->pack, 0, MAX_NIGHT, 0); MEND_INT(c->slot, 0, COLETOR_PACK_MOST - 1, 0); MEND_FLOATS(c->warn, 0, COLETOR_STALK, 0); MEND_INT(c->startled, 0, COLETOR_STARTLES, 0);
     MEND_INT(c->color, 0, (int)(sizeof creature_colors / sizeof creature_colors[0]) - 1, 0);
     MEND_INT(c->kind, KIND_PEACEFUL, KIND_NIGHT, KIND_PEACEFUL);
     c->on_ground = c->on_ground != 0;
@@ -3259,6 +3260,7 @@ static void net_mend_state(Game* gm) {
     net_mended += lab_sane(&lab);
     /* An Antessala's owner, and the players' portals (portals.c). */
     if (ante.built != 0 && ante.built != 1) ante.built = 0, net_mended++;
+    if (ante.number < 0 || ante.number >= ANTESSALAS_MOST || ante.spare) ante.number = ante.spare = 0, net_mended++;
     net_mended += portals_sane(portals);
     if (station_y != -1 && (station_x < 0 || station_x >= MAX_W || station_z < 0 || station_z >= MAX_W || station_y < 0 || station_y >= WY)) {
         station_x = station_z = 0;

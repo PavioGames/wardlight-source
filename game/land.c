@@ -128,6 +128,8 @@ enum {
     LAND_SAID_VIOLATED, /* a: who, b: where it was (the owner's), n: the right; under law */
     LAND_SAID_USAGE,    /* how the commands go */
     LAND_SAID_OFF,      /* land is not kept here (alone, or away from the world) */
+    LAND_SAID_FRIENDS,  /* b: their friends' names, n: how many */
+    LAND_SAID_ANTE,     /* n: who comes into their Antessala, then whether friends open chests and build, then how many they have */
     LAND_SAIDS
 };
 static void (*land_tell)(Seat* to, int said, const char* a, const char* b, int n);
@@ -142,11 +144,165 @@ static const char* const land_said_log[LAND_SAIDS] = {
     "blocks:   limit area|claims|realms|found|law|absent|lamppost <n> | lands |\n"
     "blocks:   society ask suggest|bargain|command | society expand yes|no |\n"
     "blocks:   society village people|election|lots|villages|worldlots <n>",
-    "land is only kept in the world, played together"};
+    "land is only kept in the world, played together", "friends:", "Antessala (who, chests, build, how many):"};
 
 static void land_say(Seat* to, int said, const char* a, const char* b, int n) {
     if (to && land_tell) land_tell(to, said, a ? a : "", b ? b : "", n);
     else if (!to && said >= 0 && said < LAND_SAIDS) printf("blocks: land: %s %s %s %d\n", land_said_log[said], a ? a : "", b ? b : "", n);
+}
+
+/* ---- Each person's friends, and who may come into their Antessala ---- */
+
+/* What a person keeps of their own in the world, played together: up to
+ * LAND_FRIENDS friends (by id, never by name: one list for their land and
+ * their Antessala), who may come into their Antessala (ANTE_ENTER_*:
+ * as each portal lets, which is how it always was, or one choice for
+ * all), whether a friend may open the chests there and build there, and
+ * how many Antessalas they have. A person with none of it has no record
+ * (land_person_default). Kept from version 35 of the save. */
+#define LAND_FRIENDS 16
+#define LAND_PERSONS 128
+enum { ANTE_ENTER_PORTALS, ANTE_ENTER_OWNER, ANTE_ENTER_GROUP, ANTE_ENTER_FRIENDS, ANTE_ENTER_ALL, ANTE_ENTERS };
+typedef struct {
+    uint64_t id; /* 0: a free record */
+    uint64_t friends[LAND_FRIENDS];
+    uint8_t ante_enter, friends_chests, friends_build, antessalas;
+    uint8_t unused[4];
+} LandPerson;
+static LandPerson land_persons[LAND_PERSONS];
+static const LandPerson land_person_default = {0, {0}, ANTE_ENTER_PORTALS, 1, 0, 1, {0}};
+
+static const LandPerson* land_person_of(uint64_t id) {
+    for (int i = 0; id && i < LAND_PERSONS; i++)
+        if (land_persons[i].id == id) return &land_persons[i];
+    return &land_person_default;
+}
+
+/* id's record, made from the default when there is room; NULL when not. */
+static LandPerson* land_person_make(uint64_t id) {
+    LandPerson* free_one = NULL;
+    for (int i = 0; id && i < LAND_PERSONS; i++) {
+        if (land_persons[i].id == id) return &land_persons[i];
+        if (!land_persons[i].id && !free_one) free_one = &land_persons[i];
+    }
+    if (!id || !free_one) return NULL;
+    *free_one = land_person_default;
+    free_one->id = id;
+    return free_one;
+}
+
+/* Whether who is one of owner's friends (one way: owner chose them). */
+static int land_friend_of(uint64_t owner, uint64_t who) {
+    const LandPerson* p = land_person_of(owner);
+    for (int k = 0; who && k < LAND_FRIENDS; k++)
+        if (p->friends[k] == who) return 1;
+    return 0;
+}
+
+/* Whether the thing in hand is the Antessala key (and there is one). */
+static int ante_key_in_hand(const SharedIo* io) {
+    return io->selected >= 0 && io->selected < PALETTE_SIZE && palette[io->selected] == ANTE_KEY &&
+           (creative || me->inventory[ANTE_KEY] > 0);
+}
+
+/* The player the rules act for uses the Antessala key: one more
+ * Antessala, up to ANTESSALAS_MOST, the key gone; their screen says how
+ * many they have, or that they have them all (and keep the key). */
+static void ante_key_use(void) {
+    LandPerson* p = me->id && land_person_of(me->id)->antessalas < ANTESSALAS_MOST ? land_person_make(me->id) : NULL;
+    if (!p) {
+        portal_tell(me, PORTAL_SAID_ANTE_KEY, 0);
+        return;
+    }
+    p->antessalas++;
+    if (!creative) me->inventory[ANTE_KEY]--;
+    world_changed = 1;
+    portal_tell(me, PORTAL_SAID_ANTE_KEY, p->antessalas);
+    printf("blocks: %s has %d Antessalas now\n", me->name, p->antessalas);
+}
+
+/* How many Antessalas owner has (the first, and those the Antessala key gave). */
+static int ante_count(uint64_t owner) { return land_person_of(owner)->antessalas; }
+
+/* Whether who, a friend of owner, may build (build) or open chests in
+ * owner's Antessala; only played together. */
+static int ante_friend_may(uint64_t owner, uint64_t who, int build) {
+    if (!shared_world || !land_friend_of(owner, who)) return 0;
+    const LandPerson* p = land_person_of(owner);
+    return build ? p->friends_build : p->friends_chests;
+}
+
+/* Whether player s may come into owner's Antessala, by the owner's one
+ * choice for all its ways in (ANTE_ENTER_PORTALS: as each portal lets,
+ * so yes here). Their group counts while the owner plays. */
+static int ante_enter_lets(const Seat* s, uint64_t owner) {
+    if (!shared_world || s->id == owner) return 1;
+    switch (land_person_of(owner)->ante_enter) {
+    case ANTE_ENTER_OWNER: return 0;
+    case ANTE_ENTER_FRIENDS: return land_friend_of(owner, s->id);
+    case ANTE_ENTER_GROUP:
+        for (int k = 0; s->group && k < MAX_PLAYERS; k++)
+            if (seats[k].used && seats[k].id == owner && seats[k].group == s->group) return 1;
+        return 0;
+    default: return 1;
+    }
+}
+
+/* A record back as it may be (from a save): its numbers in range, no
+ * friend twice nor themselves. Returns 0 for one that is no one's. */
+static int land_person_mend(LandPerson* p) {
+    if (!p->id) return 0;
+    if (p->ante_enter >= ANTE_ENTERS) p->ante_enter = ANTE_ENTER_PORTALS;
+    p->friends_chests = p->friends_chests != 0, p->friends_build = p->friends_build != 0;
+    if (p->antessalas < 1 || p->antessalas > ANTESSALAS_MOST) p->antessalas = 1;
+    for (int k = 0; k < LAND_FRIENDS; k++)
+        for (int j = 0; j < k && p->friends[k]; j++)
+            if (p->friends[j] == p->friends[k]) p->friends[k] = 0;
+    for (int k = 0; k < LAND_FRIENDS; k++)
+        if (p->friends[k] == p->id) p->friends[k] = 0;
+    memset(p->unused, 0, sizeof p->unused);
+    return 1;
+}
+
+/* Whether record p says anything the default does not (only those are kept). */
+static int land_person_says(const LandPerson* p) {
+    LandPerson d = land_person_default;
+    d.id = p->id;
+    return p->id && memcmp(p, &d, sizeof d) != 0;
+}
+
+/* The records as bytes, for the save (version 35), into out (NULL: only
+ * how many): the size of one, how many, then each. */
+static size_t land_persons_encode(uint8_t* out) {
+    uint32_t head[2] = {sizeof(LandPerson), 0};
+    for (int i = 0; i < LAND_PERSONS; i++) head[1] += land_person_says(&land_persons[i]);
+    if (out) {
+        memcpy(out, head, sizeof head);
+        uint8_t* at = out + sizeof head;
+        for (int i = 0; i < LAND_PERSONS; i++)
+            if (land_person_says(&land_persons[i])) memcpy(at, &land_persons[i], sizeof land_persons[i]), at += sizeof land_persons[i];
+    }
+    return sizeof head + head[1] * sizeof(LandPerson);
+}
+
+/* Back from those bytes (a record of a later game: what this one knows of
+ * it); what makes no sense is left out. Returns 0 when anything was. */
+static int land_persons_decode(const uint8_t* data, size_t size) {
+    memset(land_persons, 0, sizeof land_persons);
+    uint32_t head[2];
+    if (size < sizeof head) return size == 0;
+    memcpy(head, data, sizeof head);
+    if (head[0] < 8 + 8 * LAND_FRIENDS || head[0] > 4096 || head[1] > LAND_PERSONS || sizeof head + (size_t)head[0] * head[1] != size) return 0;
+    int whole = 1, n = 0;
+    for (uint32_t i = 0; i < head[1]; i++) {
+        LandPerson p = land_person_default;
+        memcpy(&p, data + sizeof head + (size_t)i * head[0], head[0] < sizeof p ? head[0] : sizeof p);
+        int twice = 0;
+        for (int k = 0; k < n; k++) twice |= land_persons[k].id == p.id;
+        if (!land_person_mend(&p) || twice) whole = 0;
+        else land_persons[n++] = p;
+    }
+    return whole;
 }
 
 static void society_land_changed(void); /* society.c: the land a sanctuary has is counted again */
@@ -159,6 +315,7 @@ static void reset_land(void) {
     land_violation_count = 0;
     land_claim_count = 0;
     land_config = land_defaults;
+    memset(land_persons, 0, sizeof land_persons);
 }
 
 /* ---- Parties ---- */
@@ -473,7 +630,7 @@ static int land_may(int i, uint64_t id, int right) {
     if (level == LAND_ANYONE || land_speaks_for(id, c->owner)) return 1;
     for (int k = 0; k < c->grants; k++)
         if ((c->grant[k].rights >> right & 1) && land_belongs(id, c->grant[k].to)) return 1;
-    return level == LAND_PEOPLE && land_belongs(id, c->owner);
+    return level == LAND_PEOPLE && (land_belongs(id, c->owner) || (c->owner.kind == LP_PERSON && land_friend_of(c->owner.person, id)));
 }
 
 /* Whether claim i is under law (the change happens and is kept as a violation) rather than locked. */
@@ -847,6 +1004,68 @@ static int land_set(const char* what, int n) {
  * command if it starts with one of their words. Returns 0 when it is not
  * one (it is said as words). s NULL: the server, at x, z. */
 static void society_command(Seat* s, const char* line, int x, int z); /* society.c */
+/* "/amigo <who> [tirar]" (friend <who> [no]) adds or takes a friend;
+ * "/amigos" (friends) lists them. A player's own, anywhere. */
+static void land_command_friend(Seat* s, int list, const char* line) {
+    char arg[LAND_NAME], no[8];
+    if (list || !land_word(&line, arg, sizeof arg)) {
+        const LandPerson* p = land_person_of(s->id);
+        char names[120] = ""; /* a line of chat */
+        int n = 0;
+        for (int k = 0; k < LAND_FRIENDS; k++) {
+            if (!p->friends[k]) continue;
+            size_t at = strlen(names);
+            snprintf(names + at, sizeof names - at, "%s%s", n ? ", " : "", land_person_name(p->friends[k]));
+            n++;
+        }
+        land_say(s, LAND_SAID_FRIENDS, NULL, names, n);
+        return;
+    }
+    uint64_t who = land_person_named(arg);
+    if (!who || who == s->id) {
+        land_say(s, LAND_SAID_NO_ONE, arg, NULL, 0);
+        return;
+    }
+    int off = land_word(&line, no, sizeof no) && land_is(no, "tirar", "no");
+    LandPerson* p = off ? (LandPerson*)land_person_of(s->id) : land_person_make(s->id);
+    int done = 0, at = -1;
+    for (int k = 0; p && p->id && k < LAND_FRIENDS && !done; k++) {
+        if (p->friends[k] == who) {
+            if (off) p->friends[k] = 0;
+            done = 1;
+        } else if (!p->friends[k] && at < 0) {
+            at = k;
+        }
+    }
+    if (!done && !off && p && at >= 0) p->friends[at] = who, done = 1;
+    land_say(s, done || off ? LAND_SAID_DONE : LAND_SAID_TOO_MUCH, NULL, NULL, 0);
+}
+
+/* "/antessala" (alone: how it is now); "/antessala entra eu|grupo|amigos|
+ * todos|portais" (enter me|group|friends|all|portals: who may come in,
+ * or as each portal lets); "/antessala amigos baus|constroem sim|nao"
+ * (friends chests|build yes|no). The player's own. */
+static void land_command_ante(Seat* s, const char* line) {
+    static const char* const enter_pt[ANTE_ENTERS] = {"portais", "eu", "grupo", "amigos", "todos"};
+    static const char* const enter_en[ANTE_ENTERS] = {"portals", "me", "group", "friends", "all"};
+    char w[16], a[16], b[16];
+    const LandPerson* now = land_person_of(s->id);
+    if (!land_word(&line, w, sizeof w)) {
+        land_say(s, LAND_SAID_ANTE, NULL, NULL, now->ante_enter * 1000 + now->friends_chests * 100 + now->friends_build * 10 + now->antessalas);
+        return;
+    }
+    LandPerson* p = NULL;
+    if (land_is(w, "entra", "enter") && land_word(&line, a, sizeof a)) {
+        for (int k = 0; k < ANTE_ENTERS; k++)
+            if (land_is(a, enter_pt[k], enter_en[k]) && (p = land_person_make(s->id))) p->ante_enter = (uint8_t)k;
+    } else if (land_is(w, "amigos", "friends") && land_word(&line, a, sizeof a) && land_word(&line, b, sizeof b)) {
+        int yes = land_is(b, "sim", "yes"), no = land_is(b, "nao", "no") || land_same_name(b, "não");
+        if ((yes || no) && land_is(a, "baus", "chests") && (p = land_person_make(s->id))) p->friends_chests = (uint8_t)yes;
+        else if ((yes || no) && land_is(a, "constroem", "build") && (p = land_person_make(s->id))) p->friends_build = (uint8_t)yes;
+    }
+    land_say(s, p ? LAND_SAID_DONE : LAND_SAID_USAGE, NULL, NULL, 0);
+}
+
 static int land_command(Seat* s, const char* text, int x, int z) {
     const char* line = text;
     char w[16];
@@ -856,6 +1075,14 @@ static int land_command(Seat* s, const char* text, int x, int z) {
     int claim = land_is(w, "terreno", "land"), realm = land_is(w, "pais", "realm") || land_same_name(w, "país");
     int admin = land_is(w, "admin", "admin"), limit = land_is(w, "limite", "limit");
     int society = land_is(w, "sociedade", "society");
+    int friend = land_is(w, "amigo", "friend"), friends = land_is(w, "amigos", "friends"), own_ante = land_is(w, "antessala", "antessala");
+    if (friend || friends || own_ante) { /* a player's own, wherever they are; played together */
+        if (!s) return 0; /* the server's console has no friends */
+        if (!shared_world) land_say(s, LAND_SAID_OFF, NULL, NULL, 0);
+        else if (own_ante) land_command_ante(s, line);
+        else land_command_friend(s, friends, line);
+        return 1;
+    }
     if (!claim && !realm && !admin && !limit && !society) return 0;
     /* The world's land only; the society's choices also playing alone. */
     if ((!shared_world && !society) || (s && s->dim != 0)) {

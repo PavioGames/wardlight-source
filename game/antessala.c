@@ -21,17 +21,19 @@
 typedef struct {
     int built;      /* made by ante_open (or brought back by ante_restore): the room below is its structure */
     uint64_t owner; /* the player whose it is (Seat.id) */
+    int number;     /* which of the owner's: 0, the first, to ANTESSALAS_MOST - 1 */
+    int spare;
 } Ante;
 static Ante antes_in[MAX_DIMS];
 #define ante (antes_in[here_i])
 
 static void ante_clear(int d) { memset(&antes_in[d], 0, sizeof antes_in[d]); }
 
-/* The id of the place of [owner]'s Antessala, the k-th tried: an owner's
- * id folded into the ids places have, and the next ones when another
- * owner's folds to the same. */
-static int ante_id(uint64_t owner, int k) {
-    uint64_t h = owner * 0x9E3779B97F4A7C15ull;
+/* The id of the place of [owner]'s Antessala number n, the k-th tried: an
+ * owner's id (and n) folded into the ids places have, and the next ones
+ * when another's folds to the same. The first's is what it always was. */
+static int ante_id(uint64_t owner, int n, int k) {
+    uint64_t h = (owner + (uint64_t)n * 0x632BE59BD9B4E019ull) * 0x9E3779B97F4A7C15ull;
     return (int)((h >> 33) & 0x3fffffff) + k;
 }
 
@@ -45,18 +47,25 @@ static int ante_holds(int x, int y, int z) {
     return !inside;
 }
 
+/* What the owner of an Antessala lets their friends do there (land.c,
+ * played together): open its chests, build in it. */
+static int ante_friend_may(uint64_t owner, uint64_t who, int build); /* land.c */
+
 /* Whether the player the rules act for may change the block at x, y, z of
- * the Antessala the rules are acting in (anywhere else: yes): only its
- * owner, and never its structure. */
+ * the Antessala the rules are acting in (anywhere else: yes): its owner,
+ * or a friend of theirs whom they let build, and never its structure. */
 static int ante_lets(int x, int y, int z) {
     if (!in_ante || !ante.built) return 1;
-    return !ante_holds(x, y, z) && me && me->id == ante.owner;
+    return !ante_holds(x, y, z) && me && (me->id == ante.owner || ante_friend_may(ante.owner, me->id, 1));
 }
 
 /* Whether the player the rules act for may open a chest where the rules
- * act: in an Antessala, only its owner (a visitor looks, and takes
- * nothing); anywhere else, as land lets (land.c). */
-static int ante_chests_let(void) { return !in_ante || !ante.built || (me && me->id == ante.owner); }
+ * act: in an Antessala, its owner, or a friend of theirs whom they let
+ * (another visitor looks, and takes nothing); anywhere else, as land lets
+ * (land.c). */
+static int ante_chests_let(void) {
+    return !in_ante || !ante.built || (me && (me->id == ante.owner || ante_friend_may(ante.owner, me->id, 0)));
+}
 
 /* Makes its blocks (where the rules are acting, a place just made): the
  * stone all through, the room cut out of it with a laid floor, lamps in
@@ -74,15 +83,18 @@ static void ante_generate(void) {
 }
 
 /* What the save keeps of an Antessala of its own (a SaveKeeper, save.c),
- * its blocks aside: whose it is. Later games add to the end. */
+ * its blocks aside: whose it is, and which of theirs (0 in one kept
+ * before there could be more). Later games add to the end. */
 typedef struct {
     uint32_t size;
     uint32_t zero;
     uint64_t owner;
+    int32_t number;
+    int32_t spare;
 } AnteSave;
 
 static void ante_keep(Bytes* out) {
-    AnteSave as = {sizeof as, 0, ante.owner};
+    AnteSave as = {sizeof as, 0, ante.owner, ante.number, 0};
     bytes_put(out, &as, sizeof as);
 }
 
@@ -95,19 +107,22 @@ static int ante_restore(Cursor* in) {
     cursor_skip(in, size - sizeof as);
     ante.built = 1;
     ante.owner = as.owner;
+    ante.number = as.number >= 0 && as.number < ANTESSALAS_MOST ? as.number : 0;
     return 1;
 }
 
 static void ante_sync_doors(int d); /* its doors, one for each of the owner's portals (portals.c) */
 
-/* The Antessala of [owner] as it is now: brought back from where it
- * waited, or made, with a door for each of the owner's portals. Returns
- * its dimension, or -1 when there is no room for it now. */
-static int ante_open(uint64_t owner) {
+/* The Antessala number n of [owner] as it is now: brought back from where
+ * it waited, or made, with a door for each of the owner's portals that
+ * leads there. Returns its dimension, or -1 when there is no room for it
+ * now. */
+static int ante_open_n(uint64_t owner, int n) {
+    if (n < 0 || n >= ANTESSALAS_MOST) n = 0;
     for (int k = 0; k < ANTE_PROBES; k++) {
-        int id = ante_id(owner, k), d = dim_open(DIM_ANTE, id);
+        int id = ante_id(owner, n, k), d = dim_open(DIM_ANTE, id);
         if (d >= 0) {
-            if (antes_in[d].owner != owner) continue; /* another owner's, whose id folded to this one */
+            if (antes_in[d].owner != owner || antes_in[d].number != n) continue; /* another's, whose id folded to this one */
             ante_sync_doors(d);
             return d;
         }
@@ -118,6 +133,7 @@ static int ante_open(uint64_t owner) {
         ante_generate();
         ante.built = 1;
         ante.owner = owner;
+        ante.number = n;
         count_lamps();
         mark_all_dirty();
         act_in(was);
@@ -126,6 +142,9 @@ static int ante_open(uint64_t owner) {
     }
     return -1;
 }
+
+/* The first Antessala of [owner], where the pocket key leads. */
+static int ante_open(uint64_t owner) { return ante_open_n(owner, 0); }
 
 /* Where a player stands on arriving: the middle of the room, the k-th of
  * those who come together a step aside. */

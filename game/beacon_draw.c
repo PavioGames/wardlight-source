@@ -85,3 +85,60 @@ static int beacons_far(float (*out)[INSTANCE_FLOATS], int n, const float* e, flo
     }
     return n;
 }
+
+/* ---- The beam ------------------------------------------------------------- */
+
+/* For the finest graphics, at night: from each lit beacon's lamp room, two
+ * beams of light turning together (BEAM_TURN seconds a turn), each a long
+ * quad that faces the eye along its length, widening from the lamp and
+ * fading out along it and to its sides; added to the picture (what is
+ * behind shows through, brighter), with the world's depth in front. A
+ * beacon past the view's reach has its beam pulled in with its silhouette.
+ * A few quads: its cost is the pixels it covers. */
+#define BEAM_TURN 12.0f    /* seconds a turn */
+#define BEAM_LONG 44.0f    /* blocks, from the lamp */
+#define BEAM_FLOATS 5      /* a vertex: x, y, z, how far along (0 to 1), across (-1 to 1) */
+#define BEAM_VERTICES (BEACONS * 2 * 6)
+
+/* One beam from p (the lamp) along the flat direction dx, dz, long, its
+ * half width w0 at the lamp and w1 at its end, facing the eye e. */
+static int beam_quad(float (*out)[BEAM_FLOATS], int n, const float* e, const float* p, float dx, float dz, float lng, float w0, float w1) {
+    float q[3] = {p[0] + dx * lng, p[1], p[2] + dz * lng}, side[2][3];
+    const float* at[2] = {p, q};
+    for (int k = 0; k < 2; k++) { /* across the beam, square to it and to the line from the eye */
+        float tx = at[k][0] - e[0], ty = at[k][1] - e[1], tz = at[k][2] - e[2];
+        float sx = -dz * ty, sy = dz * tx - dx * tz, sz = dx * ty; /* (dx, 0, dz) x (tx, ty, tz) */
+        float len = sqrtf(sx * sx + sy * sy + sz * sz);
+        if (len < 1e-4f) sx = -dz, sy = 0, sz = dx, len = 1;
+        float w = k ? w1 : w0;
+        side[k][0] = sx / len * w, side[k][1] = sy / len * w, side[k][2] = sz / len * w;
+    }
+    const float corner[6][2] = {{0, -1}, {1, -1}, {1, 1}, {0, -1}, {1, 1}, {0, 1}};
+    for (int v = 0; v < 6; v++) {
+        int k = (int)corner[v][0];
+        float s = corner[v][1], *o = out[n + v];
+        for (int a = 0; a < 3; a++) o[a] = at[k][a] + side[k][a] * s;
+        o[3] = (float)k, o[4] = s;
+    }
+    return n + 6;
+}
+
+/* The beams of the place's lit beacons into out (BEAM_VERTICES), turned to
+ * [t] seconds, for the eye e and the view's reach [far]. Returns the
+ * vertices. */
+static int beacon_beams(float (*out)[BEAM_FLOATS], const float* e, float far, float t) {
+    int n = 0;
+    for (int k = 0; k < BEACONS; k++) {
+        if (beacon_y[k] < 0 || beacon_block(beacon_x[k], beacon_y[k], beacon_z[k]) != BEACON_ON) continue;
+        float lamp[3] = {beacon_x[k] + 0.5f, beacon_y[k] + 1.0f, beacon_z[k] + 0.5f};
+        float dx = lamp[0] - e[0], dz = lamp[2] - e[2], d = sqrtf(dx * dx + dz * dz);
+        float s = d > far * 0.9f ? far * 0.9f / d : 1.0f; /* pulled in, as its silhouette */
+        float p[3] = {e[0] + (lamp[0] - e[0]) * s, e[1] + (lamp[1] - e[1]) * s, e[2] + (lamp[2] - e[2]) * s};
+        float a = t * (6.2831853f / BEAM_TURN) + k * 1.3f;
+        for (int side = 0; side < 2; side++) {
+            float ax = sinf(a + side * 3.14159265f), az = -cosf(a + side * 3.14159265f);
+            n = beam_quad(out, n, e, p, ax, az, BEAM_LONG * s, 0.45f * s, 3.2f * s);
+        }
+    }
+    return n;
+}

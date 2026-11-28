@@ -350,6 +350,99 @@ JNIEXPORT void JNICALL Java_io_github_paviogames_wardlight_NativeGame_hear(JNIEn
     pthread_mutex_unlock(&lock);
 }
 
+/* The words of that same say, as the app's recognizer heard them, and when
+ * each was said (ms from the recording's start, two a word): for its tune,
+ * to the other players (voice.c, voice_spoken_put). */
+#define SPOKEN_TEXT 121
+#define SPOKEN_WORDS 24
+static char spoken_waiting[SPOKEN_TEXT];
+static int spoken_times[2 * SPOKEN_WORDS], spoken_pairs, spoken_tag, spoken_has;
+
+JNIEXPORT void JNICALL Java_io_github_paviogames_wardlight_NativeGame_spoken(JNIEnv* env, jclass cls, jint tag, jstring text,
+                                                                              jintArray times) {
+    (void)cls;
+    if (!text) return;
+    const char* chars = (*env)->GetStringUTFChars(env, text, NULL);
+    if (!chars) return;
+    jsize n = times ? (*env)->GetArrayLength(env, times) / 2 : 0;
+    if (n > SPOKEN_WORDS) n = SPOKEN_WORDS;
+    pthread_mutex_lock(&lock);
+    snprintf(spoken_waiting, sizeof spoken_waiting, "%s", chars);
+    if (n > 0) (*env)->GetIntArrayRegion(env, times, 0, 2 * n, spoken_times);
+    spoken_pairs = n;
+    spoken_tag = tag;
+    spoken_has = 1;
+    pthread_mutex_unlock(&lock);
+    (*env)->ReleaseStringUTFChars(env, text, chars);
+}
+
+static int take_spoken(int* tag, char* text, int size, int* times, int most, int* pairs) {
+    pthread_mutex_lock(&lock);
+    int has = spoken_has;
+    if (has) {
+        snprintf(text, (size_t)size, "%s", spoken_waiting);
+        int n = spoken_pairs < most ? spoken_pairs : most;
+        memcpy(times, spoken_times, (size_t)(2 * n) * sizeof *times);
+        *pairs = n;
+        *tag = spoken_tag;
+        spoken_has = 0;
+        memset(spoken_waiting, 0, sizeof spoken_waiting); /* the words are not kept here either */
+    }
+    pthread_mutex_unlock(&lock);
+    return has;
+}
+
+/* Other players' says, waiting for the app to say them aloud
+ * (NativeGame.playerSaid, PlayerVoice.kt): the gain and the say as it
+ * crossed (voice.c, VoiceSaid), a few at most. */
+#define PLAYER_SAID_BYTES 249
+#define PLAYER_SAID_WAITING 4
+static uint8_t player_said_waiting[PLAYER_SAID_WAITING][PLAYER_SAID_BYTES];
+static int player_said_count;
+static int voice_echo_on;
+
+static void player_said(const uint8_t* bytes, int size) {
+    if (size != PLAYER_SAID_BYTES) return;
+    pthread_mutex_lock(&lock);
+    if (player_said_count == PLAYER_SAID_WAITING) { /* the oldest goes */
+        memmove(player_said_waiting[0], player_said_waiting[1], sizeof player_said_waiting[0] * (PLAYER_SAID_WAITING - 1));
+        player_said_count--;
+    }
+    memcpy(player_said_waiting[player_said_count++], bytes, PLAYER_SAID_BYTES);
+    pthread_mutex_unlock(&lock);
+}
+
+JNIEXPORT jbyteArray JNICALL Java_io_github_paviogames_wardlight_NativeGame_playerSaid(JNIEnv* env, jclass cls) {
+    (void)cls;
+    uint8_t copy[PLAYER_SAID_BYTES];
+    pthread_mutex_lock(&lock);
+    int has = player_said_count > 0;
+    if (has) {
+        memcpy(copy, player_said_waiting[0], sizeof copy);
+        memmove(player_said_waiting[0], player_said_waiting[1], sizeof player_said_waiting[0] * (PLAYER_SAID_WAITING - 1));
+        player_said_count--;
+    }
+    pthread_mutex_unlock(&lock);
+    if (!has) return NULL;
+    jbyteArray out = (*env)->NewByteArray(env, PLAYER_SAID_BYTES);
+    if (out) (*env)->SetByteArrayRegion(env, out, 0, PLAYER_SAID_BYTES, (const jbyte*)copy);
+    return out;
+}
+
+JNIEXPORT void JNICALL Java_io_github_paviogames_wardlight_NativeGame_voiceEcho(JNIEnv* env, jclass cls, jboolean on) {
+    (void)env, (void)cls;
+    pthread_mutex_lock(&lock);
+    voice_echo_on = on ? 1 : 0;
+    pthread_mutex_unlock(&lock);
+}
+
+static int voice_echo(void) {
+    pthread_mutex_lock(&lock);
+    int on = voice_echo_on;
+    pthread_mutex_unlock(&lock);
+    return on;
+}
+
 /* The things the survivor last spoken to knows the word for (voice.c), for
  * the app's recognizer (VoiceGrammar): palette index + 1 each. */
 static uint8_t voice_told[64];
@@ -562,6 +655,9 @@ JNIEXPORT jint JNICALL Java_io_github_paviogames_wardlight_NativeGame_run(JNIEnv
     platform.build_view = build_view;
     platform.take_said = take_said;
     platform.take_heard = take_heard;
+    platform.take_spoken = take_spoken;
+    platform.player_said = player_said;
+    platform.voice_echo = voice_echo;
     platform.voice_view = voice_view;
     platform.voice_memory = voice_memory;
     /* The game's own screens, with touch controls, instead of the app's. */

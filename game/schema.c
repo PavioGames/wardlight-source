@@ -92,7 +92,7 @@ static const NetField fields_creature[] = {
     NF(Creature, speed), NF(Creature, timer), NF(Creature, phase), NF(Creature, on_ground), NF(Creature, color),
     NF(Creature, kind), NF(Creature, alive), NF(Creature, hp), NF(Creature, flee), NF(Creature, cooldown),
     NF(Creature, check), NF(Creature, stun), NF(Creature, hunting), NF(Creature, prey), NF(Creature, pack), NF(Creature, slot),
-    NF(Creature, warn),
+    NF(Creature, warn), NF(Creature, startled),
 };
 
 static const NetField fields_survivor[] = {
@@ -101,7 +101,7 @@ static const NetField fields_survivor[] = {
     NF(Survivor, body.on_ground), NF(Survivor, body.color), NF(Survivor, body.kind), NF(Survivor, body.alive),
     NF(Survivor, body.hp), NF(Survivor, body.flee), NF(Survivor, body.cooldown), NF(Survivor, body.check),
     NF(Survivor, body.stun), NF(Survivor, body.hunting), NF(Survivor, body.prey), NF(Survivor, body.pack), NF(Survivor, body.slot),
-    NF(Survivor, body.warn), NF(Survivor, who), NF(Survivor, beacon),
+    NF(Survivor, body.warn), NF(Survivor, body.startled), NF(Survivor, who), NF(Survivor, beacon),
     NF(Survivor, slot), NF(Survivor, name), NF(Survivor, trade), NF(Survivor, temper), NF(Survivor, belief),
     NF(Survivor, child), NF(Survivor, arriving), NF(Survivor, greeted), NF(Survivor, seen_lit), NF(Survivor, talks),
     NF(Survivor, pause), NF(Survivor, tx), NF(Survivor, tz), NF(Survivor, face), NF(Survivor, talk_hold),
@@ -129,12 +129,12 @@ static const NetField fields_lab[] = {
 };
 
 static const NetField fields_ante[] = {
-    NF(Ante, built), NF(Ante, owner),
+    NF(Ante, built), NF(Ante, owner), NF(Ante, number), NF(Ante, spare),
 };
 
 static const NetField fields_portal[] = {
     NF(Portal, used), NF(Portal, x), NF(Portal, y), NF(Portal, z), NF(Portal, face), NF(Portal, colour), NF(Portal, access),
-    NF(Portal, door), NF(Portal, owner), NF(Portal, name), NF(Portal, target),
+    NF(Portal, door), NF(Portal, owner), NF(Portal, name), NF(Portal, target), NF(Portal, antessala), NF(Portal, spare),
 };
 
 static const NetField fields_shown[] = {

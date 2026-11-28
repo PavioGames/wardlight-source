@@ -10,8 +10,12 @@
  * - in creative, into the world itself, a few blocks a step (the host's
  *   DRAFT_STEP_MOST, all players together), each asking build_may;
  * - in survival, into the player's draft: a plan put in the world for them
- *   (plan_place), its ghosts what is still to build. Building it from the
- *   bag and the base's chests is stage 4.
+ *   (plan_place), its ghosts what is still to build. With the tool Build
+ *   (stage 4) the player builds it by hand, a block at a time from the
+ *   bottom up, from the bag and the base's chests: a shape asks for the
+ *   saw (the halves it cuts off come back, as the saw gives them), a
+ *   carving for the chisel and longer; what another block already stands
+ *   in is left (draft_fill).
  * Either way, nothing is drawn where build_may says no: outside the zone,
  * a laboratory's structure, land that is not theirs to build in.
  *
@@ -35,9 +39,13 @@
 #define DRAFT_REACH 192.0f          /* how far the finger reaches, in blocks */
 #define DRAFT_TOUCH_UNIT 8192.0f    /* build_touch_x/y: this is half the screen's height */
 #define DRAFT_NO_CARVING 0xFFFF
+#define FILL_SECONDS 0.3f        /* a block put by hand (survival, the tool Build) */
+#define FILL_CUT_SECONDS 0.3f    /* and more for one cut into a shape with the saw */
+#define FILL_CARVE_SECONDS 1.5f  /* or for one carved with the chisel */
+#define FILL_LOOK 1024           /* cells of the draft looked at a step for the next to build */
 
 /* The tools (SharedIo.build_tool). */
-enum { DRAW_BLOCK, DRAW_LINE, DRAW_FLOOR, DRAW_WALL, DRAW_SELECT, DRAW_PASTE, DRAW_TOP, DRAW_FOOT, DRAW_TOOLS };
+enum { DRAW_BLOCK, DRAW_LINE, DRAW_FLOOR, DRAW_WALL, DRAW_SELECT, DRAW_PASTE, DRAW_TOP, DRAW_FOOT, DRAW_BUILD, DRAW_TOOLS };
 
 
 /* A cell as drawn: a block, its form (form_known) or its carving in the
@@ -75,6 +83,11 @@ typedef struct {
      * order from queue_at to queue_end, put as now (or as was, undoing). */
     int queue_at, queue_end, queue_undo;
     Plan copy; /* the copy, to paste (copy.sx 0: none) */
+    /* Survival, the tool Build: the draft's cell it looks at next, the
+     * seconds the hands still take, and the last notice it gave. */
+    int fill_at, fill_seen, fill_missing, fill_why; /* and since the last one built: cells looked at, still to build, why not */
+    float fill_wait;
+    int fill_said;
 } Drafting;
 static Drafting drafting[MAX_PLAYERS];
 static int draft_step_left; /* blocks the host may still put this step */
@@ -628,6 +641,98 @@ static int build_notebook_said(Seat* s, const char* text) {
     return ok;
 }
 
+/* ---- Building the draft by hand (survival, stage 4) ------------------------ */
+
+/* Whether the world at x, y, z is what c draws: the block, and its form or
+ * its carving. */
+static int draft_built(const Drafting* d, int x, int y, int z, DraftCell c) {
+    static uint8_t bits[CARVING_BYTES_MOST];
+    int res;
+    if (block_at(x, y, z) != c.block) return 0;
+    int carved = carving_at(x, y, z, &res, bits);
+    if (c.carving != DRAFT_NO_CARVING && c.carving < d->table.carving_count)
+        return carved && res == d->table.carving_res[c.carving] &&
+               !memcmp(bits, d->table.bits + d->table.carving_at[c.carving], carving_size(res));
+    return !carved && form_at(x, y, z) == c.form;
+}
+
+/* The fill gives a notice once, until it has another to give. */
+static void draft_fill_tell(Drafting* d, int said) {
+    if (d->fill_said == said) return;
+    d->fill_said = said;
+    draft_tell(said);
+}
+
+/* Builds cell c at x, y, z by hand, if the player has what it takes: the
+ * block (or, for a half, a half block) from the bag and the base's chests,
+ * the saw for a shape and the chisel for a carving. Returns the seconds it
+ * took, 0 when it was not built (*why the notice: BUILD_SAID_*), or -1
+ * when another block stands there. */
+static float draft_fill_cell(Drafting* d, int x, int y, int z, DraftCell c, int* why) {
+    float px = me->body.x, py = me->body.y, pz = me->body.z;
+    int was = block_at(x, y, z), was_form = form_at(x, y, z);
+    int carving = c.carving != DRAFT_NO_CARVING && c.carving < d->table.carving_count;
+    int shaped = !carving && FORM_SHAPE(c.form) != SHAPE_CUBE && half_of(c.block);
+    int in_place = was == c.block && was_form == 0 && (shaped || carving); /* a whole one of it there: cut or carved where it stands */
+    *why = 0;
+    if (!in_place && was != AIR && was != WATER) return -1;
+    if (!build_may(x, y, z, LAND_BUILD)) return -1;
+    int half = shaped && !in_place && FORM_SHAPE(c.form) == SHAPE_HALF && base_count(half_of(c.block), px, py, pz) > 0;
+    int thing = half ? half_of(c.block) : c.block;
+    if (!in_place && base_count(thing, px, py, pz) <= 0) return *why = BUILD_SAID_LACKS, 0;
+    if (carving && base_count(CHISEL, px, py, pz) <= 0) return *why = BUILD_SAID_NO_CHISEL, 0;
+    if (shaped && !half && base_count(SAW, px, py, pz) <= 0) return *why = BUILD_SAID_NO_SAW, 0;
+    if (!in_place) set_block(x, y, z, c.block);
+    if (carving) carve_block(x, y, z, d->table.carving_res[c.carving], d->table.bits + d->table.carving_at[c.carving]);
+    else set_form(x, y, z, c.form);
+    for (int i = 0; i < MAX_PLAYERS; i++) /* never into someone */
+        if (seat_here(&seats[i]) && collides(seats[i].body.x, seats[i].body.y, seats[i].body.z)) {
+            set_block(x, y, z, was);
+            set_form(x, y, z, was_form);
+            return -1;
+        }
+    if (!in_place) take_from_base(thing, 1, px, py, pz);
+    if (shaped && !half) { /* what the saw cuts off comes back, as whole halves */
+        int back = 2 - form_halves(c.form);
+        if (back > 0) yield_thing(half_of(c.block), back, x, y, z);
+    }
+    play_at(SND_PLACE, &me->body, x + 0.5f, y + 0.5f, z + 0.5f, 1.0f);
+    scripts_block("on_place", x, y, z, c.block);
+    return FILL_SECONDS + (carving ? FILL_CARVE_SECONDS : shaped && !half ? FILL_CUT_SECONDS : 0);
+}
+
+/* The tool Build, each step: the hands build the next cell of the draft
+ * still to build, from the bottom up, as fast as hands do; when nothing is
+ * left, or nothing more can be built, the player is told so once. */
+static void draft_fill(Drafting* d, float dt) {
+    if (d->creative || !d->count) return;
+    if (d->fill_wait > 0 && (d->fill_wait -= dt) > 0) return;
+    d->fill_wait = 0;
+    for (int looked = 0; looked < FILL_LOOK && looked < d->count; looked++) {
+        if (d->fill_at >= d->count) d->fill_at = 0;
+        int i = d->fill_at;
+        int rx = (int)(d->keys[i] % PLAN_SIDE_MOST), rz = (int)(d->keys[i] / PLAN_SIDE_MOST % PLAN_SIDE_MOST),
+            y = (int)(d->keys[i] / (PLAN_SIDE_MOST * PLAN_SIDE_MOST)), x = d->ox + rx, z = d->oz + rz;
+        DraftCell c = d->cells[i];
+        if (c.block != AIR && !draft_built(d, x, y, z, c)) {
+            int said;
+            float took = draft_fill_cell(d, x, y, z, c, &said);
+            if (took > 0) { /* built: this one is looked at again next, and the count starts over */
+                d->fill_wait = took;
+                d->fill_said = d->fill_seen = d->fill_missing = d->fill_why = 0;
+                return;
+            }
+            d->fill_missing++;
+            if (!d->fill_why) d->fill_why = said ? said : BUILD_SAID_IN_WAY;
+        }
+        d->fill_at++;
+        if (++d->fill_seen >= d->count) { /* all of it looked at, nothing built: say why */
+            draft_fill_tell(d, d->fill_missing ? d->fill_why : BUILD_SAID_BUILT);
+            d->fill_seen = d->fill_missing = d->fill_why = 0;
+        }
+    }
+}
+
 /* ---- Each step ----------------------------------------------------------------- */
 
 /* Opening the mode: what the player draws starts from their plan put in
@@ -661,7 +766,7 @@ static void draft_close(void) {
 /* The tools, for the player the rules act for, in the mode: [pressed] the
  * asks that came this step (BUILD_ASK_*), acts and takes the presses of
  * place and break. */
-static void draft_step(SharedIo* io, int pressed, int acts, int takes) {
+static void draft_step(SharedIo* io, int pressed, int acts, int takes, float dt) {
     Drafting* d = draft_of(me);
     if (!d->on || d->owner != me->id) {
         BuildZone zn = build_zone_of(me);
@@ -691,6 +796,7 @@ static void draft_step(SharedIo* io, int pressed, int acts, int takes) {
             draft_tell(BUILD_SAID_BUSY);
             continue;
         }
+        if (tool == DRAW_BUILD) continue; /* it builds by itself, each step */
         if (tool == DRAW_TOP || tool == DRAW_FOOT) { /* the box's handles: a block up (place) or down (break) */
             if (!me->build_sel) continue;
             int* y = tool == DRAW_TOP ? &me->build_sel_hi[1] : &me->build_sel_lo[1];
@@ -748,6 +854,8 @@ static void draft_step(SharedIo* io, int pressed, int acts, int takes) {
         draft_edit_end(d, draft_shape(d, tool, me->build_corner, cell, c));
     }
     if (d->creative && draft_busy(d)) draft_step_left -= draft_queue_step(d, draft_step_left);
+    if (tool == DRAW_BUILD) draft_fill(d, dt);
+    else d->fill_said = 0;
     draft_place(d);
     me->build_undos = d->done;
     me->build_copy_size[0] = d->copy.sx, me->build_copy_size[1] = d->copy.sy, me->build_copy_size[2] = d->copy.sz;

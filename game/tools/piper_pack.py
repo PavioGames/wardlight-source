@@ -16,7 +16,12 @@ the app gets once, like the recognizer's model (PiperVoice.kt), with
 
 Everything is taken at a fixed revision and checked by its SHA-256; the zip
 has its entries in order with a fixed date, so the same inputs make the same
-file. Needs python3 with onnx and onnxruntime (pip install onnx onnxruntime).
+file. The 8-bit weights depend on the onnx and onnxruntime used (another
+onnxruntime makes a zip a byte off), so the script runs
+only with the versions that made the published package, 13928374 bytes,
+SHA-256 97e1d0a2... (checked again on 29/11):
+
+    pip install onnx==1.23.2 onnxruntime==1.29.0
 
     python3 game/tools/piper_pack.py <out.zip>
 """
@@ -29,6 +34,8 @@ import tempfile
 import urllib.request
 import zipfile
 
+# What made the published package (PiperVoice.kt checks its SHA-256).
+NEEDS = {"onnx": "1.23.2", "onnxruntime": "1.29.0"}
 VOICES = "https://huggingface.co/rhasspy/piper-voices/resolve/5ec43b186ef915a195d3ddbcfd9916e76c503c3f/pt/pt_BR/cadu/medium/"
 ESPEAK = "https://huggingface.co/csukuangfj/vits-piper-pt_BR-cadu-medium-int8/resolve/90ea5dc199ea454ea65a559be89d734672c479a9/"
 INPUTS = {
@@ -77,7 +84,12 @@ def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     import onnx
+    import onnxruntime
     from onnxruntime.quantization import QuantType, quantize_dynamic
+
+    have = {"onnx": onnx.__version__, "onnxruntime": onnxruntime.__version__}
+    if have != NEEDS:
+        sys.exit(f"needs {NEEDS}, has {have}: pip install " + " ".join(f"{k}=={v}" for k, v in NEEDS.items()))
 
     files = {}
     model, config, card = (fetch(url, sha) for url, sha in INPUTS.items())

@@ -102,17 +102,27 @@ fun PortalPanel(view: PortalView, portal: PortalView.Portal, onAsk: (Int, Int) -
             }
             // Who goes through.
             Label(R.string.blocks_portal_access)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(
                     PortalView.ACCESS_OWNER to R.string.blocks_portal_access_owner,
                     PortalView.ACCESS_GROUP to R.string.blocks_portal_access_group,
+                    PortalView.ACCESS_FRIENDS to R.string.blocks_portal_access_friends,
                     PortalView.ACCESS_ALL to R.string.blocks_portal_access_all,
                 ).forEach { (access, text) -> Choice(stringResource(text), portal.access == access) { onAsk(PortalView.ASK_ACCESS, access) } }
             }
             // Where it leads: the Antessala, or straight to another of the player's portals.
             Label(R.string.blocks_portal_target)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Choice(stringResource(R.string.blocks_portal_target_ante), portal.target.isEmpty()) { onAsk(PortalView.ASK_TARGET, 0) }
+                if (portal.antessalas <= 1) {
+                    Choice(stringResource(R.string.blocks_portal_target_ante), portal.target.isEmpty()) { onAsk(PortalView.ASK_TARGET, 0) }
+                } else {
+                    // Which of the owner's Antessalas (PORTAL_ASK_ANTE_AT in game/portals.c).
+                    for (n in 0 until portal.antessalas) {
+                        Choice(stringResource(R.string.blocks_portal_target_ante_n, n + 1), portal.target.isEmpty() && portal.ante == n) {
+                            onAsk(PortalView.ASK_TARGET, PortalView.ASK_ANTE_AT + n)
+                        }
+                    }
+                }
                 view.portals.filter { it.mine && it.index != portal.index }.forEach { other ->
                     Choice(other.name, portal.target == other.name) { onAsk(PortalView.ASK_TARGET, other.index + 1) }
                 }
@@ -196,6 +206,8 @@ fun PortalNotice(opens: Int, view: PortalView) {
             PortalView.SAID_BEACON_TOP -> context.getString(if (lamp) R.string.blocks_lamppost_top else R.string.blocks_beacon_top)
             PortalView.SAID_HOME ->
                 context.getString(if (index == PortalView.LIVES_LAB) R.string.blocks_home_lab else R.string.blocks_home_start)
+            PortalView.SAID_ANTE_KEY ->
+                if (index <= 0) context.getString(R.string.blocks_ante_key_all) else context.getString(R.string.blocks_ante_key_new, index)
             else -> null
         } ?: return@LaunchedEffect
         delay(5000)

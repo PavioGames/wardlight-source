@@ -152,6 +152,7 @@ object BlocksRecipes {
         Recipe(listOf(BuildBlock.STICK to 1, BuildBlock.FLINT to 2), BuildBlock.CHISEL, 1, station = BuildBlock.WORKBENCH),
         // The drafting board: a board of planks and a stick of charcoal to draw with (game/build.c).
         Recipe(listOf(BuildBlock.PLANKS to 2, BuildBlock.STICK to 1), BuildBlock.DRAFT_BOARD, 1, station = BuildBlock.WORKBENCH),
+        Recipe(listOf(BuildBlock.PORTAL_PARTS to 2, BuildBlock.METAL to 2), BuildBlock.ANTE_KEY, 1, station = BuildBlock.WORKBENCH),
         // Workstations, building and clothes.
         Recipe(listOf(BuildBlock.STONE to 6, BuildBlock.DIRT to 2), BuildBlock.KILN, 1, station = BuildBlock.WORKBENCH),
         Recipe(listOf(BuildBlock.STONE_BRICKS to 4, BuildBlock.BRICKS to 2), BuildBlock.STOVE, 1, station = BuildBlock.WORKBENCH),

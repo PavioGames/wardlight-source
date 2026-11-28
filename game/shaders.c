@@ -151,6 +151,30 @@ static const char* ghost_fs =
     "    color = vec4(mix(c * 0.8, c, line), mix(fill, lines, line));\n"
     "}\n";
 
+/* A beacon's turning beam (beacon_draw.c): bright at the lamp, fading out
+ * along it and to its sides, added to the picture. */
+static const char* beam_vs =
+    "#version 330 core\n"
+    "layout(location = 0) in vec3 pos;\n"
+    "layout(location = 1) in vec2 along_across;\n"
+    "uniform mat4 view_proj;\n"
+    "out vec2 at;\n"
+    "void main() {\n"
+    "    gl_Position = view_proj * vec4(pos, 1.0);\n"
+    "    at = along_across;\n"
+    "}\n";
+
+static const char* beam_fs =
+    "#version 330 core\n"
+    "uniform float strength;\n" /* how dark the night is, 0 to 1 */
+    "in vec2 at;\n"
+    "out vec4 color;\n"
+    "void main() {\n"
+    "    float along = 1.0 - at.x, across = 1.0 - at.y * at.y;\n"
+    "    float a = strength * 0.6 * pow(along, 1.5) * across * across;\n"
+    "    color = vec4(vec3(1.0, 0.86, 0.6) * a, 1.0);\n" /* added (GL_ONE, GL_ONE) */
+    "}\n";
+
 /* The land's edges (land_draw.c): a low band round the player's height,
  * green where they may build, amber where they may not, with a post at
  * every block; it fades with the distance from the player and toward its

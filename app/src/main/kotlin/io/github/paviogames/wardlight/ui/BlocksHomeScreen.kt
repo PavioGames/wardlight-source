@@ -537,6 +537,8 @@ private fun NewWorldDialog(onCreate: (String, Int, Boolean, Boolean, String, Boo
     var villagePeople by rememberSaveable { mutableIntStateOf(12) }
     var electionDays by rememberSaveable { mutableIntStateOf(20) }
     var lots by rememberSaveable { mutableIntStateOf(8) }
+    // Works far from every player (game/works.c, SOC_WORKS_FAR_*): the game's choice, wait for a player, or put even far.
+    var worksFar by rememberSaveable { mutableIntStateOf(0) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.blocks_new_world)) },
@@ -609,13 +611,15 @@ private fun NewWorldDialog(onCreate: (String, Int, Boolean, Boolean, String, Boo
                         ChoiceRow(R.string.blocks_society_lots, listOf(4 to R.string.blocks_society_lots_4,
                             8 to R.string.blocks_society_lots_8, 16 to R.string.blocks_society_lots_16), lots) { lots = it }
                     }
+                    ChoiceRow(R.string.blocks_society_works_far, listOf(0 to R.string.blocks_society_works_far_game,
+                        1 to R.string.blocks_society_works_far_wait, 2 to R.string.blocks_society_works_far_put), worksFar) { worksFar = it }
                     Text(stringResource(R.string.blocks_society_hint), style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
         confirmButton = {
             TextButton(onClick = { onCreate(name, chunks, creative, peaceful && !creative, cold, fireSpreads && !creative,
-                if (creative) "" else "ask=$asking people=$villagePeople election=$electionDays lots=$lots") }) {
+                if (creative) "" else "ask=$asking people=$villagePeople election=$electionDays lots=$lots far=$worksFar") }) {
                 Text(stringResource(R.string.blocks_create))
             }
         },

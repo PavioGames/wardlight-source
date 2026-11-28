@@ -101,6 +101,7 @@ import io.github.paviogames.wardlight.DayMode
 import io.github.paviogames.wardlight.BlocksGroup
 import io.github.paviogames.wardlight.BlocksPacks
 import io.github.paviogames.wardlight.NativeGame
+import io.github.paviogames.wardlight.PlayerTune
 import io.github.paviogames.wardlight.PortalView
 import io.github.paviogames.wardlight.BuildView
 import io.github.paviogames.wardlight.R
@@ -709,6 +710,14 @@ private fun BlocksScreen(
     DisposableEffect(voiceChat) { onDispose { voiceChat.talk.close() } }
     val voiceRes = LocalResources.current
     LaunchedEffect(stats.memoryCut >= VoiceTalk.MEMORY_CUT_VOICE) { voiceChat.talk.prepare(stats.memoryCut) } // the models open ahead
+    // Other players' says (game/voice.c), and alone the player's own if asked: said aloud in the residents' voice.
+    LaunchedEffect(settings.voiceEcho) { runCatching { NativeGame.voiceEcho(settings.voiceEcho) } }
+    LaunchedEffect(voiceChat) {
+        while (true) {
+            PlayerTune.read(runCatching { NativeGame.playerSaid() }.getOrNull())?.let { voiceChat.talk.sayPlayer(it) }
+            delay(150)
+        }
+    }
     fun voiceNames() = voiceRes.getStringArray(R.array.surv_cast_names).toList() to voiceRes.getStringArray(R.array.surv_names).toList()
     // What the game's own recognizer listens for besides the intentions: the names, the words the last one spoken to knows, the thing in hand.
     fun voiceWords(): List<String> {
@@ -716,9 +725,12 @@ private fun BlocksScreen(
         val known = runCatching { NativeGame.voiceView() }.getOrDefault(ByteArray(0)).map { (it.toInt() and 0xff) - 1 }
         return cast + drawn + (known + session.selected()).filter { it >= 0 }.map { Things.label(voiceRes, it) }
     }
-    fun voiceSay(to: Int, intent: Int, pcm: ShortArray?) {
-        // The recording first, for the ear (game/voice.c), tagged with the say it goes with.
-        if (pcm != null) NativeGame.hear(pcm, Recording.RATE, session.nextVoiceTag())
+    fun voiceSay(to: Int, intent: Int, pcm: ShortArray?, text: String?, times: IntArray?) {
+        // The recording first, for the ear (game/voice.c), tagged with the say it goes with;
+        // then its words and when each was said, for the tune that goes with them to the other players.
+        val tag = session.nextVoiceTag()
+        if (pcm != null) NativeGame.hear(pcm, Recording.RATE, tag)
+        if (!text.isNullOrBlank()) NativeGame.spoken(tag, text, times ?: IntArray(0))
         session.say(to, intent)
     }
 
@@ -915,7 +927,7 @@ private fun BlocksScreen(
                     WorldVoice(
                         voiceChat, settings.voiceRight, words = { voiceWords() }, names = { voiceNames() },
                         onListening = { session.duck(it) }, // the game's own sound low while the player speaks
-                        onSay = { to, intent, pcm -> voiceSay(to, intent, pcm) },
+                        onSay = { to, intent, pcm, text, times -> voiceSay(to, intent, pcm, text, times) },
                         modifier = Modifier.align(if (settings.voiceRight) Alignment.CenterEnd else Alignment.CenterStart)
                             .padding(horizontal = 16.dp),
                     )

@@ -23,7 +23,7 @@ data class BlocksWorld(
     val cold: String = BlocksWorlds.COLD_SIMPLE,
     /** Fire spreads through what burns (laws.c). */
     val fireSpreads: Boolean = false,
-    /** The society's choices for a new world (society.c, WARDLIGHT_SOCIETY): "ask=0 people=12 election=20 lots=8". */
+    /** The society's choices for a new world (society.c, WARDLIGHT_SOCIETY): "ask=0 people=12 election=20 lots=8 far=0". */
     val society: String = "",
     /** The hotbar's blocks, as indices into the building palette; empty for the default. */
     val hotbar: List<Int> = emptyList(),

@@ -4,6 +4,7 @@ import android.content.Context
 import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import kotlin.math.pow
 
 /**
  * The residents' own voice: Piper, a neural speech synthesizer that runs
@@ -143,15 +144,28 @@ class PiperSpeaker(private val context: Context) {
      * is not there (then the phone's voice should say it).
      */
     fun say(text: String, who: Int, name: Int): Boolean {
+        val (pitch, pace) = PiperVoices.voiceOf(who, name)
+        return say(PiperVoices.parts(text).map { PlayerTune.Part(it) }, pitch, pace, 1f)
+    }
+
+    /**
+     * Says [parts] in the voice at [pitch] and [pace] (1 its own), each part
+     * with its own pace, pitch and loudness over those ([PlayerTune.parts]:
+     * another player's say, as they said it), all at [gain] (1 as loud as
+     * the residents), dropping what it was saying. Returns false when the
+     * voice is not there.
+     */
+    fun say(parts: List<PlayerTune.Part>, pitch: Float, pace: Float, gain: Float): Boolean {
         if (PiperVoices.ready(context) == null) return false
         val mine = ++line
         stopPlaying()
-        val (pitch, pace) = PiperVoices.voiceOf(who, name)
-        for (part in PiperVoices.parts(text)) {
+        for (part in parts) {
             worker.execute {
                 if (mine != line) return@execute // another line came first
                 val t = open() ?: return@execute
-                val audio = runCatching { t.generate(part, 0, pace / pitch) }.getOrNull() ?: return@execute
+                // The part's pitch is made by playing it faster (resampled below), so it is made that much slower.
+                val shift = 2f.pow(part.semitones / 12f)
+                val audio = runCatching { t.generate(part.text, 0, pace * part.speed / (pitch * shift)) }.getOrNull() ?: return@execute
                 if (audio.samples.isEmpty() || audio.sampleRate <= 0) return@execute
                 val seconds = audio.samples.size.toFloat() / audio.sampleRate
                 if (seconds > longest) {
@@ -159,12 +173,24 @@ class PiperSpeaker(private val context: Context) {
                     VoiceMemory.piper = VoiceMemory.piperHolds(longest)
                 }
                 if (mine != line) return@execute
-                val samples = audio.samples
+                val samples = shaped(audio.samples, shift, gain * 10f.pow(part.gainDb / 20f))
                 val rate = (audio.sampleRate * pitch).toInt()
                 player.execute { if (mine == line) play(mine, samples, rate) }
             }
         }
         return true
+    }
+
+    /** [samples] played [shift] times as fast (linearly between samples) and [gain] times as loud, never past full scale. */
+    private fun shaped(samples: FloatArray, shift: Float, gain: Float): FloatArray {
+        if (shift == 1f && gain == 1f) return samples
+        val n = (samples.size / shift).toInt().coerceAtLeast(1)
+        return FloatArray(n) { i ->
+            val at = i * shift
+            val j = at.toInt().coerceAtMost(samples.size - 1)
+            val k = (j + 1).coerceAtMost(samples.size - 1)
+            ((samples[j] + (samples[k] - samples[j]) * (at - j)) * gain).coerceIn(-1f, 1f)
+        }
     }
 
     /** One part of line [mine], after the parts before it (on the player's thread). */

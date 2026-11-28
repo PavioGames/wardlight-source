@@ -13,6 +13,9 @@
 # TIMES="day" and LOOKS="ground cave" measure only those. CAVES="test"
 # (the default) digs caves under the start for the test; "real" takes the
 # world's own caves, as the seed makes them; "none", no caves dug.
+# WARDLIGHT_BENCH_COLETORS=4 puts a pack of Coletors in front of the camera
+# (two running); WARDLIGHT_BENCH_TOWER=100 a lit beacon tower 100 blocks
+# along +x (drawn from afar past the view's reach).
 #
 # Prints one table line per view; the pictures go in <out dir> as PNG
 # (ImageMagick's convert) or PPM (always with KEEP_PPM=1).

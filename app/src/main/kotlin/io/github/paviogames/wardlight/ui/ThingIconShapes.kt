@@ -372,6 +372,14 @@ object ThingIconShapes {
             path base M 0.22 0.70 L 0.34 0.40 L 0.58 0.30 L 0.78 0.48 L 0.72 0.74 L 0.44 0.82 Z
             path accent M 0.36 0.46 L 0.56 0.38 L 0.64 0.50 L 0.46 0.56 Z
         """,
+        BuildBlock.ANTE_KEY to """
+            line base 0.44 0.46 0.86 0.84 0.12 round
+            line base 0.66 0.64 0.54 0.76 0.09
+            line base 0.78 0.75 0.66 0.87 0.09
+            line base 0.86 0.84 0.76 0.94 0.09
+            circle base 0.32 0.32 0.24
+            circle accent 0.32 0.32 0.12
+        """,
         BuildBlock.DRAFT_BOARD to """
             rrect base 0.12 0.16 0.76 0.68 0.06 rot -8 0.5 0.5
             rect accent 0.2 0.24 0.6 0.5

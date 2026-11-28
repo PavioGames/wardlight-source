@@ -97,7 +97,7 @@ class BlocksRecipesTest {
             BuildBlock.entries.filter { it.usable }
                 .all {
                     it.kind == BuildBlock.Kind.BLOCK || it.kind == BuildBlock.Kind.FOOD || it == BuildBlock.SAW || it == BuildBlock.CHISEL ||
-                        it == BuildBlock.POCKET_KEY || it == BuildBlock.DRAFT_BOARD
+                        it == BuildBlock.POCKET_KEY || it == BuildBlock.DRAFT_BOARD || it == BuildBlock.ANTE_KEY
                 },
         )
         assertTrue(BuildBlock.SAW.usable) // it cuts blocks where they stand: it is held

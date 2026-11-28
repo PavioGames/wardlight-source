@@ -1,0 +1,563 @@
+/* Wardlight: the society's works by plan. The Sociedade session's part; the
+ * plans are the C's (plans.c), in the same format.
+ *
+ * A sanctuary's houses are its account's (society.c: wood goes into the
+ * house going up, a house is done at SOC_HOUSE_WOOD). Here they become
+ * blocks: each of the first SOC_WORKS_EACH houses gets a site of 5 by 5
+ * (its resident's lot in a village) and a small plan of the game's, drawn
+ * from the seed (wood or stone, its windows, its roof, the door towards
+ * the sanctuary's middle). A house done in the account is done in the
+ * world; the one going up has as many of its blocks as the wood put into
+ * it pays for.
+ *
+ * Blocks go into the world only where a player is near (SOC_WORK_NEAR),
+ * through soc_work_put: what went up while nobody was there appears at
+ * once when someone comes; while someone watches, a builder of the
+ * sanctuary walks to it and puts the blocks one by one. Later soc_work_put
+ * goes through the B's journal of the column (world_put_far, perguntas-
+ * fable 97), and the far blocks go in too.
+ *
+ * What the stock makes (planks and logs of its wood, stone bricks of its
+ * stone) the account pays for; what it does not (the glass of a window) is
+ * left waiting, and a builder asks a player for it (NEED_WORK): given, it
+ * goes in. Kept in the save: each work's site, plan and how far it went,
+ * at the end of the society's section. Part of the rules (sim.c): no
+ * drawing here. */
+
+#define WORK_SX 5
+#define WORK_SY 6
+#define WORK_SZ 5
+#define WORK_CELLS (WORK_SX * WORK_SY * WORK_SZ)
+#define SOC_WORKS_EACH 8      /* houses of a sanctuary that are blocks; the rest are only its account's */
+#define SOC_WORKS_MOST 256    /* in the world */
+#define SOC_WORK_NEAR 48.0f   /* a player this near a work: its blocks go into the world */
+#define SOC_WORK_EVERY 1.2f   /* seconds between two blocks a builder puts */
+#define SOC_WORK_BATCH 48     /* blocks a step puts of what went up while nobody saw */
+#define SOC_WORK_FROM 7.0f    /* how far from the sanctuary's middle a house may stand, at least */
+#define SOC_WORK_BUILDER 4.5f /* a builder this near the house's door puts its blocks */
+#define SOC_WORK_TEND 2.0f    /* seconds between two looks for a new site */
+#define SOC_WORK_FAR_STEP 16  /* blocks a step puts far from every player, when the world says so */
+
+/* Whether works far from every player go on putting their blocks: the
+ * world's choice (society.c, SOC_WORKS_FAR_*). The game's own is to wait
+ * until the world has the column's journal; then
+ * soc_work_put goes through it and this says yes for the game's too. */
+static int soc_works_go_far(void) { return soc_works_far == SOC_WORKS_FAR_PUT; }
+
+/* SocWork.kind: how the house is drawn from the seed. */
+#define WORK_STONE 1u      /* stone brick walls and floor (the stock had the stone) */
+#define WORK_WINDOW_L 2u   /* a window on the left wall */
+#define WORK_WINDOW_R 4u   /* on the right */
+#define WORK_WINDOW_B 8u   /* on the back */
+#define WORK_RAMPS 16u     /* a roof of ramps, not of half blocks */
+#define WORK_KINDS 32
+
+/* One house of a sanctuary as blocks: where its plan's lowest corner stands,
+ * which plan (kind, and turned [turn] quarters), how many of its cells
+ * were gone through (in the plan's order: layer by layer from the floor),
+ * and which of those wait for what the stock does not make. */
+typedef struct {
+    uint16_t place; /* 1 + its SocPlace; 0: a free record */
+    uint8_t house;  /* which of its houses (0 to SOC_WORKS_EACH - 1) */
+    uint8_t turn;   /* quarters the plan is turned: the door's side */
+    int32_t x, y, z;
+    uint16_t placed;
+    uint8_t kind, spare;
+    uint8_t waits[(WORK_CELLS + 7) / 8];
+    uint8_t spare2[1];
+} SocWork;
+_Static_assert(sizeof(SocWork) == 40, "a work is 40 bytes (the save keeps it as it is)");
+
+static SocWork soc_works[SOC_WORKS_MOST];
+static uint8_t soc_work_far[SOC_WORKS_MOST];     /* nobody was near it last step */
+static uint16_t soc_work_catch[SOC_WORKS_MOST];  /* blocks to put at once: what went up while nobody saw */
+static float soc_work_wait[SOC_WORKS_MOST];      /* seconds before a builder puts the next */
+static float soc_work_tend = 0;                  /* seconds before the next look for a site */
+
+static void reset_works(void) {
+    memset(soc_works, 0, sizeof soc_works);
+    memset(soc_work_far, 1, sizeof soc_work_far);
+    memset(soc_work_catch, 0, sizeof soc_work_catch);
+    memset(soc_work_wait, 0, sizeof soc_work_wait);
+    soc_work_tend = 0;
+}
+
+/* ---- The plans ------------------------------------------------------------- */
+
+/* House [kind] as a plan, its door at the front (z = 0), then turned
+ * [turn] quarters (plan_turned turns the forms with it). Each of the
+ * WORK_KINDS * 4 is made once, when first asked for, and kept. Returns
+ * NULL when memory ran out. */
+static Plan soc_plans[WORK_KINDS * 4];
+static uint8_t soc_plans_made[WORK_KINDS * 4];
+static const Plan* soc_house_plan(int kind, int turn) {
+    if (kind < 0 || kind >= WORK_KINDS || turn < 0 || turn > 3) return NULL;
+    Plan* out = &soc_plans[kind * 4 + turn];
+    if (soc_plans_made[kind * 4 + turn]) return out;
+    if (turn) { /* the one turned a quarter less, turned once more */
+        const Plan* less = soc_house_plan(kind, turn - 1);
+        if (!less || !plan_turned(less, out, PLAN_TURN)) return NULL;
+        soc_plans_made[kind * 4 + turn] = 1;
+        return out;
+    }
+    if (!plan_begin(out, WORK_SX, WORK_SY, WORK_SZ, "casa")) return NULL;
+    int wall = kind & WORK_STONE ? STONE_BRICKS : PLANKS;
+    for (int y = 0; y < WORK_SY; y++)
+        for (int z = 0; z < WORK_SZ; z++)
+            for (int x = 0; x < WORK_SX; x++) {
+                int b = AIR, form = 0, edge_x = x == 0 || x == WORK_SX - 1, edge_z = z == 0 || z == WORK_SZ - 1;
+                if (y == 0) b = wall; /* the floor */
+                else if (y <= 3 && edge_x && edge_z) b = WOOD; /* a log at each corner */
+                else if (y <= 3 && (edge_x || edge_z)) {
+                    b = wall;
+                    if (z == 0 && x == WORK_SX / 2 && y <= 2) b = AIR; /* the door */
+                    if (y == 2 && x == 0 && z == WORK_SZ / 2 && (kind & WORK_WINDOW_L)) b = GLASS;
+                    if (y == 2 && x == WORK_SX - 1 && z == WORK_SZ / 2 && (kind & WORK_WINDOW_R)) b = GLASS;
+                    if (y == 2 && z == WORK_SZ - 1 && x == WORK_SX / 2 && (kind & WORK_WINDOW_B)) b = GLASS;
+                } else if (y == 4) b = PLANKS; /* the ceiling */
+                else if (y == 5) { /* the roof */
+                    b = PLANKS;
+                    if (!edge_x && !edge_z) form = kind & WORK_RAMPS ? 0 : MAKE_FORM(SHAPE_HALF, DIR_PZ, 0);
+                    else if (edge_x && edge_z) form = MAKE_FORM(SHAPE_HALF, DIR_PZ, 0);
+                    else if (kind & WORK_RAMPS) /* low at the eaves: a ramp faces out */
+                        form = MAKE_FORM(SHAPE_RAMP, z == 0 ? DIR_NZ : z == WORK_SZ - 1 ? DIR_PZ : x == 0 ? DIR_NX : DIR_PX, 0);
+                    else b = AIR;
+                }
+                if (!plan_push(out, b, b == AIR ? 0 : form, PLAN_NO_CARVING, 1)) {
+                    plan_clear(out);
+                    return NULL;
+                }
+            }
+    soc_plans_made[kind * 4] = 1;
+    return out;
+}
+
+/* The cell [at] of plan p, in the order the work goes (layer by layer). */
+static const PlanRun* soc_plan_cell(const Plan* p, int at, int* x, int* y, int* z) {
+    *x = at % p->sx, *z = at / p->sx % p->sz, *y = at / (p->sx * p->sz);
+    return plan_at(p, *x, *y, *z);
+}
+
+/* How many of p's cells are block b (0 for no plan). */
+static int soc_plan_count(const Plan* p, int b) {
+    int n = 0;
+    for (int r = 0; p && r < p->run_count; r++) n += p->runs[r].block == b ? (int)p->runs[r].length : 0;
+    return n;
+}
+
+/* How many of p's cells before [at] are blocks (not air). */
+static int soc_plan_blocks(const Plan* p, int at) {
+    int n = 0;
+    for (int r = 0; r < p->run_count && (int)p->runs[r].start < at; r++) {
+        if (p->runs[r].block == AIR) continue;
+        uint32_t end = p->runs[r].start + p->runs[r].length;
+        n += (int)((end < (uint32_t)at ? end : (uint32_t)at) - p->runs[r].start);
+    }
+    return n;
+}
+
+/* ---- Where a house stands ---------------------------------------------------- */
+
+static int soc_work_near(const SocWork* w);
+
+/* The ground a work may stand on: what the land is made of, never what
+ * someone built. */
+static int soc_work_ground(int b) { return b == GRASS || b == DIRT || b == SAND || b == STONE || b == COAL_STONE; }
+
+/* The ground of column x, z under any leaves (a tree's crown over it), or
+ * -1; a trunk there is no ground, and nor is anything in the [tall] blocks
+ * above it but air and leaves. */
+static int soc_work_top(int x, int z, int tall) {
+    if (x < 0 || z < 0 || x >= WX || z >= WZ) return -1;
+    const Column* c = world_column(x / CHUNK, z / CHUNK);
+    int top = column_top(c, x % CHUNK, z % CHUNK);
+    for (int b; top > 0 && ((b = column_get(c, x % CHUNK, top, z % CHUNK)) == LEAVES || b == AIR);) top--; /* the crown, and the air under it */
+    for (int y = top + 1; y <= top + tall && y < WY; y++) {
+        int b = column_get(c, x % CHUNK, y, z % CHUNK);
+        if (b != AIR && b != LEAVES) return -1;
+    }
+    return top;
+}
+
+/* Whether a house of place s may stand with its lowest corner at x0, z0
+ * (lot: the resident's lot there, then its land is theirs): ground within
+ * a block of level, nothing on it, the land free or the village's, away
+ * from the other works. Gives the floor's height in *y. */
+static int soc_work_site_fits(int s, int x0, int z0, int lot, int* y) {
+    if (x0 < 1 || z0 < 1 || x0 + WORK_SX >= WX || z0 + WORK_SZ >= WZ) return 0;
+    int v = soc_places[s].village - 1, village = v >= 0 && v < LAND_INSTS ? soc_village_claim_of(v) : -1;
+    int lo = 1 << 30, hi = -1;
+    for (int dx = 0; dx < WORK_SX; dx++)
+        for (int dz = 0; dz < WORK_SZ; dz++) {
+            int x = x0 + dx, z = z0 + dz, top = soc_work_top(x, z, WORK_SY);
+            if (top < 1 || top + WORK_SY >= WY || !soc_work_ground(block_at(x, top, z)) || !block_may_change(x, top, z)) return 0;
+            if (!lot) {
+                int c = land_claim_at(x, z);
+                if (c >= 0 && c != village) return 0; /* someone's land */
+            }
+            if (top < lo) lo = top;
+            if (top > hi) hi = top;
+        }
+    if (hi - lo > 1) return 0;
+    for (int k = 0; k < SOC_WORKS_MOST; k++) { /* a block's gap from every other house */
+        const SocWork* w = &soc_works[k];
+        if (w->place && x0 <= w->x + WORK_SX && w->x <= x0 + WORK_SX && z0 <= w->z + WORK_SZ && w->z <= z0 + WORK_SZ) return 0;
+    }
+    *y = hi;
+    return 1;
+}
+
+/* A site for house [house] of place s: a resident's lot that has no house
+ * yet, in a village, or somewhere near its middle, drawn from the seed.
+ * Returns 1 with the corner in *x, *y, *z. Columns near a player only. */
+static int soc_work_site(int s, int house, int* x, int* y, int* z) {
+    float cx, cz, r = soc_radius(s);
+    soc_center(s, &cx, &cz);
+    int v = soc_places[s].village - 1, c = v >= 0 && v < LAND_INSTS ? soc_village_claim_of(v) : -1;
+    if (c >= 0)
+        for (int k = 0; k < land_claim_count; k++) {
+            const LandClaim* l = &land_claims[k];
+            if (!l->used || l->parent != c || l->owner.kind != LP_PERSON || (l->owner.person & SOC_ID_MASK) != SOC_ID_TAG) continue;
+            if (l->rect[0][2] - l->rect[0][0] + 1 != WORK_SX || l->rect[0][3] - l->rect[0][1] + 1 != WORK_SZ) continue;
+            if (soc_work_site_fits(s, l->rect[0][0], l->rect[0][1], 1, y)) {
+                *x = l->rect[0][0], *z = l->rect[0][1];
+                return 1;
+            }
+        }
+    float reach = r * 0.85f;
+    if (reach < SOC_WORK_FROM + 4) return 0;
+    for (int t = 0; t < 48; t++) {
+        int salt = s * 97 + house * 13 + t;
+        float a = rand01(world_seed, salt, 360) * 6.2831853f, d = SOC_WORK_FROM + (reach - SOC_WORK_FROM) * rand01(world_seed, salt, 361);
+        int x0 = (int)floorf(cx + cosf(a) * d) - WORK_SX / 2, z0 = (int)floorf(cz + sinf(a) * d) - WORK_SZ / 2;
+        SocWork probe = {.x = x0, .z = z0};
+        if ((soc_works_go_far() || soc_work_near(&probe)) && soc_work_site_fits(s, x0, z0, 0, y)) { /* columns a player has open */
+            *x = x0, *z = z0;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* The quarters a house at x0, z0 is turned so that its door faces the
+ * middle of place s. The plan's door is at its front (-z); plan_turned
+ * turns a quarter as seen from above, the front going to +x, then +z,
+ * then -x (tests/test_game.c checks it). */
+static const int soc_work_out[4][2] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
+static int soc_work_facing(int s, int x0, int z0) {
+    float cx, cz;
+    soc_center(s, &cx, &cz);
+    float dx = cx - (x0 + WORK_SX / 2.0f), dz = cz - (z0 + WORK_SZ / 2.0f);
+    if (fabsf(dz) >= fabsf(dx)) return dz < 0 ? 0 : 2;
+    return dx > 0 ? 1 : 3;
+}
+
+/* ---- How far a house has gone ---------------------------------------------------- */
+
+static int soc_place_works(int s) {
+    int n = 0;
+    for (int k = 0; k < SOC_WORKS_MOST; k++) n += soc_works[k].place == s + 1;
+    return n;
+}
+
+/* How many of work w's blocks its sanctuary's account has paid for. */
+static int soc_work_paid(const SocWork* w, const Plan* p) {
+    const SocPlace* pl = &soc_places[w->place - 1];
+    int blocks = soc_plan_blocks(p, WORK_CELLS);
+    if (w->house < pl->homes) return blocks;
+    if (w->house > pl->homes) return 0;
+    int64_t paid = (int64_t)blocks * (pl->building < 0 ? 0 : pl->building) / SOC_HOUSE_WOOD;
+    return paid > blocks ? blocks : (int)paid;
+}
+
+/* Whether a player is near enough to work w for its blocks to go in. */
+static int soc_work_near(const SocWork* w) {
+    float x = w->x + WORK_SX / 2.0f, z = w->z + WORK_SZ / 2.0f;
+    for (int k = 0; k < MAX_PLAYERS; k++) {
+        const Seat* t = &seats[k];
+        if (!t->used || t->dim != 0) continue;
+        float dx = t->body.x - x, dz = t->body.z - z;
+        if (dx * dx + dz * dz <= SOC_WORK_NEAR * SOC_WORK_NEAR) return 1;
+    }
+    return 0;
+}
+
+/* Puts block b, form [form], at x, y, z for a work: now, with the column
+ * open (a player near). Later, the B's journal of the column for one that
+ * is closed. */
+static void soc_work_put(int x, int y, int z, int b, int form) {
+    set_block(x, y, z, b);
+    if (form) set_form(x, y, z, form);
+}
+
+/* Whether cell [y] of a work may take a block where the world has [b]:
+ * air, leaves (a crown over it is cut back), or, for the floor, the
+ * ground it stands on. */
+static int soc_work_takes(int b, int y) { return b == AIR || b == LEAVES || (y == 0 && soc_work_ground(b)); }
+
+/* A builder of place s with a body near the door of work w, or -1. */
+static int soc_work_builder(const SocWork* w, float gx, float gz) {
+    for (int j = 0; j < survivor_count; j++) {
+        const Survivor* b = &survivors[j];
+        int i = b->person - 1;
+        if (i < 0 || i >= SOC_PEOPLE_MOST || people[i].home != w->place || people[i].job != JOB_BUILD) continue;
+        float dx = b->body.x - gx, dz = b->body.z - gz;
+        if (dx * dx + dz * dz <= SOC_WORK_BUILDER * SOC_WORK_BUILDER) return j;
+    }
+    return -1;
+}
+
+/* Where a builder stands to work on w: before its door. */
+static void soc_work_door(const SocWork* w, float* x, float* z) {
+    *x = w->x + WORK_SX / 2.0f + soc_work_out[w->turn & 3][0] * (WORK_SX / 2.0f + 1.5f);
+    *z = w->z + WORK_SZ / 2.0f + soc_work_out[w->turn & 3][1] * (WORK_SZ / 2.0f + 1.5f);
+}
+
+/* Goes through the next cells of work w (record k), as far as it is paid
+ * for and the pace allows: [batch] blocks at once of what went up unseen,
+ * then one a builder puts every SOC_WORK_EVERY. */
+static int soc_work_go_batch(int k, const Plan* p, float dt, int batch);
+static void soc_work_go(int k, const Plan* p, float dt) { soc_work_go_batch(k, p, dt, SOC_WORK_BATCH); }
+
+/* Far from every player: only what was paid for, [most] blocks at the
+ * most, and nobody hears it. Returns how many went in. */
+static int soc_work_go_far(int k, const Plan* p, int most) {
+    return soc_work_go_batch(k, p, 0, most);
+}
+
+/* soc_work_go with [batch] blocks at once at the most. Returns how many
+ * of the cells gone through were blocks. */
+static int soc_work_go_batch(int k, const Plan* p, float dt, int batch) {
+    SocWork* w = &soc_works[k];
+    int paid = soc_work_paid(w, p), done = soc_plan_blocks(p, w->placed), was = done;
+    if (soc_work_wait[k] > 0) soc_work_wait[k] -= dt;
+    float gx, gz;
+    soc_work_door(w, &gx, &gz);
+    while (w->placed < WORK_CELLS) {
+        int x, y, z;
+        const PlanRun* cell = soc_plan_cell(p, w->placed, &x, &y, &z);
+        int wx = w->x + x, wy = w->y + y, wz = w->z + z, b = cell->block;
+        if (b == AIR && y > 0 && block_at(wx, wy, wz) == LEAVES && block_may_change(wx, wy, wz))
+            soc_work_put(wx, wy, wz, AIR, 0); /* inside the house: the crown cut back */
+        if (b != AIR) {
+            if (done >= paid) return done - was; /* the account has not paid for more */
+            if (done < soc_work_catch[k]) {
+                if (batch-- <= 0) return done - was;
+            } else {
+                int builder = soc_work_builder(w, gx, gz);
+                if (soc_work_wait[k] > 0) return done - was;
+                soc_work_wait[k] = builder >= 0 ? SOC_WORK_EVERY : 2 * SOC_WORK_EVERY;
+                if (builder >= 0) { /* turned to it, as if putting it */
+                    Survivor* sb = &survivors[builder];
+                    sb->face = atan2f(wx + 0.5f - sb->body.x, -(wz + 0.5f - sb->body.z));
+                    sb->talk_hold = SOC_WORK_EVERY;
+                }
+                Seat* was = me;
+                me = nearest_seat((float)wx, (float)wz);
+                float dx = me->body.x - wx, dz = me->body.z - wz, d = sqrtf(dx * dx + dz * dz);
+                if (d < 24) play_sound(SND_PLACE, 0.5f * (1 - d / 24), 0, 0.9f);
+                me = was;
+            }
+            done++;
+            int now = block_at(wx, wy, wz);
+            if (!soc_work_takes(now, y) || !block_may_change(wx, wy, wz)) {
+                /* someone else's block there: it stays, and counts as put */
+            } else if (b == GLASS) {
+                w->waits[w->placed / 8] |= (uint8_t)(1u << (w->placed % 8)); /* the stock makes none: asked for */
+            } else {
+                soc_work_put(wx, wy, wz, b, cell->form);
+            }
+        }
+        w->placed++;
+        if (b != AIR && done > soc_work_catch[k]) return done - was; /* one by one, while someone watches */
+    }
+    return done - was;
+}
+
+/* Once a step in the world: a new house's site where a sanctuary has a
+ * player near and a house without one; each work near a player a little
+ * further; the works of sanctuaries that are gone let go of (what they
+ * built stays). */
+static void society_works_step(float dt) {
+    if (away || !at_home) return;
+    if ((soc_work_tend -= dt) <= 0) {
+        soc_work_tend = SOC_WORK_TEND;
+        for (int s = 0; s < SOC_PLACES; s++) {
+            const SocPlace* pl = &soc_places[s];
+            if (!pl->people || !soc_active(s)) continue;
+            int have = soc_place_works(s), want = pl->homes + (pl->building > 0);
+            if (want > SOC_WORKS_EACH) want = SOC_WORKS_EACH;
+            if (have >= want) continue;
+            float cx, cz;
+            soc_center(s, &cx, &cz);
+            SocWork probe = {.x = (int32_t)cx - WORK_SX / 2, .z = (int32_t)cz - WORK_SZ / 2};
+            if (!soc_works_go_far() && !soc_work_near(&probe)) continue; /* its columns are open only near a player */
+            int slot = -1;
+            for (int k = 0; k < SOC_WORKS_MOST && slot < 0; k++)
+                if (!soc_works[k].place) slot = k;
+            int x, y, z;
+            if (slot < 0 || !soc_work_site(s, have, &x, &y, &z)) continue;
+            SocWork* w = &soc_works[slot];
+            memset(w, 0, sizeof *w);
+            w->place = (uint16_t)(s + 1), w->house = (uint8_t)have, w->x = x, w->y = y, w->z = z;
+            w->turn = (uint8_t)soc_work_facing(s, x, z);
+            int kind = (int)(hash3(world_seed, s * 7 + have, 362) % WORK_KINDS) & ~(int)WORK_STONE;
+            int stone = soc_plan_count(soc_house_plan(kind | WORK_STONE, 0), STONE_BRICKS);
+            if (stone > 0 && hash3(world_seed, s * 7 + have, 363) % 2 && soc_places[s].stock[GOOD_STONE] >= stone * 100) {
+                soc_places[s].stock[GOOD_STONE] -= stone * 100; /* stone bricks, of the stock's stone */
+                kind |= WORK_STONE;
+            }
+            w->kind = (uint8_t)kind;
+            soc_work_far[slot] = 1;
+            soc_work_wait[slot] = 0;
+            printf("blocks: sanctuary %d's house %d has a site at %d %d %d\n", s, have, x, y, z);
+            break; /* one a look */
+        }
+    }
+    int far_left = SOC_WORK_FAR_STEP;
+    for (int k = 0; k < SOC_WORKS_MOST; k++) {
+        SocWork* w = &soc_works[k];
+        if (!w->place) continue;
+        if (w->place > SOC_PLACES || !soc_active(w->place - 1) || !soc_places[w->place - 1].people) {
+            memset(w, 0, sizeof *w); /* the sanctuary is gone: its houses stay as they are */
+            continue;
+        }
+        const Plan* p = soc_house_plan(w->kind, w->turn);
+        if (!p) continue;
+        if (!soc_work_near(w)) {
+            soc_work_far[k] = 1;
+            if (soc_works_go_far() && far_left > 0 && w->placed < WORK_CELLS) { /* far, as the world chose: all at once, a few a step */
+                soc_work_catch[k] = (uint16_t)soc_work_paid(w, p);
+                far_left -= soc_work_go_far(k, p, far_left);
+            }
+            continue;
+        }
+        if (soc_work_far[k]) { /* someone came: what went up meanwhile appears at once */
+            soc_work_far[k] = 0;
+            soc_work_catch[k] = (uint16_t)soc_work_paid(w, p);
+        }
+        if (w->placed < WORK_CELLS) soc_work_go(k, p, dt);
+    }
+}
+
+/* Where a builder of person i's sanctuary goes to work: before the door of
+ * a house of theirs that has blocks to put, near a player. */
+static int soc_work_goal(int i, float* x, float* z) {
+    if (i < 0 || i >= SOC_PEOPLE_MOST || people[i].job != JOB_BUILD) return 0;
+    for (int k = 0; k < SOC_WORKS_MOST; k++) {
+        const SocWork* w = &soc_works[k];
+        if (w->place != people[i].home || w->placed >= WORK_CELLS || soc_work_far[k]) continue;
+        const Plan* p = soc_house_plan(w->kind, w->turn);
+        if (!p || soc_plan_blocks(p, w->placed) >= soc_work_paid(w, p)) continue;
+        soc_work_door(w, x, z);
+        return 1;
+    }
+    return 0;
+}
+
+/* The ground of a house of place s that stands on no resident's lot yet,
+ * inside its village's land, as a claim's rectangle. Returns 0 if none. */
+static int soc_work_lot(int s, int16_t* rect) {
+    int v = soc_places[s].village - 1, c = v >= 0 && v < LAND_INSTS ? soc_village_claim_of(v) : -1;
+    if (c < 0) return 0;
+    for (int k = 0; k < SOC_WORKS_MOST; k++) {
+        const SocWork* w = &soc_works[k];
+        if (w->place != s + 1) continue;
+        int at = land_claim_at(w->x + WORK_SX / 2, w->z + WORK_SZ / 2);
+        if (at != c) continue; /* on a lot already, or outside the village */
+        rect[0] = (int16_t)w->x, rect[1] = (int16_t)w->z, rect[2] = (int16_t)(w->x + WORK_SX - 1), rect[3] = (int16_t)(w->z + WORK_SZ - 1);
+        return 1;
+    }
+    return 0;
+}
+
+/* What place s's works wait for that the stock does not make: the thing
+ * and how many (at most 4 asked at once). Returns 0 if nothing. */
+static int soc_work_waits(int s, int* thing, int* n) {
+    int count = 0;
+    for (int k = 0; k < SOC_WORKS_MOST; k++)
+        if (soc_works[k].place == s + 1)
+            for (int b = 0; b < (int)sizeof soc_works[k].waits; b++) count += __builtin_popcount(soc_works[k].waits[b]);
+    if (!count) return 0;
+    *thing = GLASS;
+    *n = count < 4 ? count : 4;
+    return 1;
+}
+
+/* A player gave [n] of [thing] for place s's works: as many of the cells
+ * waiting for it go in. Returns how many. */
+static int soc_work_given(int s, int thing, int n) {
+    int put = 0;
+    for (int k = 0; k < SOC_WORKS_MOST && put < n; k++) {
+        SocWork* w = &soc_works[k];
+        if (w->place != s + 1) continue;
+        const Plan* p = soc_house_plan(w->kind, w->turn);
+        if (!p) continue;
+        for (int at = 0; at < WORK_CELLS && put < n; at++) {
+            if (!(w->waits[at / 8] & (1u << (at % 8)))) continue;
+            int x, y, z;
+            const PlanRun* cell = soc_plan_cell(p, at, &x, &y, &z);
+            if (cell->block != thing) continue;
+            w->waits[at / 8] &= (uint8_t)~(1u << (at % 8));
+            if (block_at(w->x + x, w->y + y, w->z + z) != AIR) continue; /* filled meanwhile */
+            soc_work_put(w->x + x, w->y + y, w->z + z, thing, cell->form);
+            put++;
+        }
+    }
+    return put;
+}
+
+/* ---- The save ------------------------------------------------------------------ */
+
+/* The works as the society's section keeps them, after its tail: the size
+ * of a record and how many, then each, its place as the record of the
+ * place written (index[s], -1 not written). out NULL: only the size. */
+typedef struct {
+    uint32_t size, record, count;
+} SocWorksHead;
+
+static size_t soc_works_encode(uint8_t* out, const int16_t* index) {
+    SocWorksHead head = {sizeof head, sizeof(SocWork), 0};
+    for (int k = 0; k < SOC_WORKS_MOST; k++)
+        head.count += soc_works[k].place && soc_works[k].place <= SOC_PLACES && index[soc_works[k].place - 1] >= 0;
+    size_t size = sizeof head + (size_t)head.count * sizeof(SocWork);
+    if (!out) return size;
+    memcpy(out, &head, sizeof head);
+    uint8_t* o = out + sizeof head;
+    for (int k = 0; k < SOC_WORKS_MOST; k++) {
+        SocWork w = soc_works[k];
+        if (!w.place || w.place > SOC_PLACES || index[w.place - 1] < 0) continue;
+        w.place = (uint16_t)(index[w.place - 1] + 1);
+        memcpy(o, &w, sizeof w);
+        o += sizeof w;
+    }
+    return size;
+}
+
+/* And back: [where] gives each place record's place (-1: gone). What does
+ * not fit this game (a place gone, a site outside the world, a kind or a
+ * progress it has not) is let go of. */
+static void soc_works_decode(const uint8_t* data, size_t size, const int16_t* where, uint32_t places) {
+    reset_works();
+    SocWorksHead head;
+    if (size < sizeof head) return;
+    memcpy(&head, data, sizeof head);
+    if (head.size < sizeof head || head.size > size || head.record < 16 || head.record > 4096 ||
+        head.count > (size - head.size) / head.record)
+        return;
+    const uint8_t* at = data + head.size;
+    int n = 0;
+    for (uint32_t k = 0; k < head.count && n < SOC_WORKS_MOST; k++, at += head.record) {
+        SocWork w;
+        memset(&w, 0, sizeof w);
+        memcpy(&w, at, head.record < sizeof w ? head.record : sizeof w);
+        if (!w.place || w.place > places || where[w.place - 1] < 0) continue;
+        w.place = (uint16_t)(where[w.place - 1] + 1);
+        if (w.kind >= WORK_KINDS || w.turn > 3 || w.house >= SOC_WORKS_EACH || w.placed > WORK_CELLS || w.x < 0 || w.z < 0 ||
+            w.x + WORK_SX > WX || w.z + WORK_SZ > WZ || w.y < 0 || w.y + WORK_SY > WY)
+            continue;
+        w.spare = 0, w.spare2[0] = 0;
+        w.waits[sizeof w.waits - 1] &= (uint8_t)((1u << (WORK_CELLS % 8 ? WORK_CELLS % 8 : 8)) - 1);
+        soc_works[n++] = w;
+    }
+}

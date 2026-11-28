@@ -21,7 +21,8 @@ enum { PORTAL_SAID_NONE, PORTAL_SAID_OPENED, PORTAL_SAID_NO_TARGET, PORTAL_SAID_
        PORTAL_SAID_BEACON_OFFER,  /* it needs its offering: index = how many * 64 + the thing's palette place */
        PORTAL_SAID_BEACON_TOP,    /* it has grown all it can */
        PORTAL_SAID_HOME,          /* lay down on a cot (lab.c, Living there): index = where they wake now, LIVES_* */
-       PORTAL_SAIDS };
+       PORTAL_SAID_ANTE_KEY,      /* the Antessala key used (land.c): index = how many they have now; 0, they had all */
+       PORTAL_SAIDS };            /* at most 16: the screen gets four bits */
 
 /* The pocket key's door in an Antessala (key.c): one place more after the
  * portals' doors, in the middle of the north wall, its edge pale grey. */
@@ -55,11 +56,18 @@ static int portal_named(uint64_t owner, const char* name, int but) {
     return -1;
 }
 
-/* The owner's portal whose door is at place k of their Antessala, or -1. */
+/* The owner's portal whose door is at place k of their Antessala, or -1
+ * (of any of their Antessalas: a door's place is the owner's, once). */
 static int portal_of_door(uint64_t owner, int k) {
     for (int i = 0; i < MAX_PORTALS; i++)
         if (portals[i].used && portals[i].owner == owner && portals[i].door == k) return i;
     return -1;
+}
+
+/* The same, only if its door is in the Antessala the rules act in. */
+static int portal_of_door_here(int k) {
+    int i = portal_of_door(ante.owner, k);
+    return i >= 0 && portals[i].antessala == ante.number ? i : -1;
 }
 
 static int ante_door_at(int x, int y, int z);
@@ -69,7 +77,7 @@ static int ante_door_at(int x, int y, int z);
  * of one in its owner's Antessala; 0 for none. */
 static int portal_colour_at(int x, int y, int z) {
     if (in_ante && ante_door_at(x, y, z) == ANTE_KEY_DOOR) return KEY_DOOR_COLOUR;
-    int i = at_home ? portal_at(x, y, z) : in_ante ? portal_of_door(ante.owner, ante_door_at(x, y, z)) : -1;
+    int i = at_home ? portal_at(x, y, z) : in_ante ? portal_of_door_here(ante_door_at(x, y, z)) : -1;
     return i < 0 ? 0 : portals[i].colour & (PORTAL_COLOURS - 1);
 }
 
@@ -81,11 +89,17 @@ static int portal_lets(int x, int y, int z) {
     return i < 0 || (me && me->id == portals[i].owner);
 }
 
+static int land_friend_of(uint64_t owner, uint64_t who);      /* land.c */
+static int ante_count(uint64_t owner);                        /* land.c: how many Antessalas the owner has */
+static int ante_enter_lets(const Seat* s, uint64_t owner);    /* land.c: the owner's one choice for their Antessala */
+
 /* Whether player s may go through portal i: its owner; their group, while
- * the owner plays and the portal lets the group; anyone, if it lets anyone. */
+ * the owner plays and the portal lets the group; the owner's friends, if
+ * it lets them; anyone, if it lets anyone. */
 static int portal_may_use(const Seat* s, int i) {
     const Portal* p = &portals[i];
     if (s->id == p->owner || p->access == ACCESS_ALL) return 1;
+    if (p->access == ACCESS_FRIENDS) return land_friend_of(p->owner, s->id);
     if (p->access != ACCESS_GROUP || !s->group) return 0;
     for (int k = 0; k < MAX_PLAYERS; k++)
         if (seats[k].used && seats[k].id == p->owner && seats[k].group == s->group) return 1;
@@ -133,7 +147,7 @@ static void ante_sync_doors(int d) {
         int x, y, z, face;
         float ix, iz;
         ante_door_spot(k, &x, &y, &z, &face, &ix, &iz);
-        int want = (k == ANTE_KEY_DOOR ? ante_key_open(ante.owner) : portal_of_door(ante.owner, k) >= 0) ? PORTAL : SHADE;
+        int want = (k == ANTE_KEY_DOOR ? !ante.number && ante_key_open(ante.owner) : portal_of_door_here(k) >= 0) ? PORTAL : SHADE;
         doors += want == PORTAL;
         had += block_at(x, y, z) == PORTAL;
         for (int h = 0; h < 2; h++) {
@@ -268,7 +282,11 @@ static int portal_go(Seat* s, int i) {
         portal_tell(s, PORTAL_SAID_WENT, t);
         return 1;
     }
-    int d = ante_open(p->owner);
+    if (!ante_enter_lets(s, p->owner)) { /* the owner lets fewer into their Antessala than the portal does */
+        portal_tell(s, PORTAL_SAID_NOT_ALLOWED, i);
+        return 0;
+    }
+    int d = ante_open_n(p->owner, p->antessala);
     if (d < 0) return 0;
     ante_sync_doors(d);
     int dx, dy, dz, face;
@@ -283,6 +301,7 @@ static int portal_go(Seat* s, int i) {
  * world, if it lets them. Returns 1 when they went. */
 static int portal_door_go(Seat* s, int k) {
     int i = portal_of_door(antes_in[s->dim].owner, k);
+    if (i >= 0 && portals[i].antessala != antes_in[s->dim].number) i = -1; /* its door is in another of the owner's */
     if (i < 0 || !portal_stands(i)) return 0;
     if (!portal_may_use(s, i)) {
         portal_tell(s, PORTAL_SAID_NOT_ALLOWED, i);
@@ -328,6 +347,7 @@ static int portal_use(int x, int y, int z) {
 /* A portal setting asked for by its owner (SharedIo.portal_ask): what
  * (PORTAL_ASK_*) and a value. Only the portal they have open, only theirs. */
 enum { PORTAL_ASK_NONE, PORTAL_ASK_COLOUR, PORTAL_ASK_ACCESS, PORTAL_ASK_TARGET, PORTAL_ASK_GO, PORTAL_ASK_CLOSE };
+#define PORTAL_ASK_ANTE_AT 200 /* PORTAL_ASK_TARGET's value for Antessala n of theirs: this + n (0: the first too) */
 
 static void portal_ask(Seat* s, int what, int value) {
     int i = s->portal_open;
@@ -344,12 +364,23 @@ static void portal_ask(Seat* s, int what, int value) {
     case PORTAL_ASK_COLOUR: p->colour = ((value % PORTAL_COLOURS) + PORTAL_COLOURS) % PORTAL_COLOURS; break;
     case PORTAL_ASK_ACCESS:
         p->access = value >= 0 && value < ACCESSES ? value : ACCESS_OWNER;
-        printf("blocks: %s lets %s through\n", p->name, p->access == ACCESS_ALL ? "anyone" : p->access == ACCESS_GROUP ? "its owner's group" : "only its owner");
+        printf("blocks: %s lets %s through\n", p->name, p->access == ACCESS_ALL       ? "anyone"
+                                                         : p->access == ACCESS_GROUP ? "its owner's group"
+                                                         : p->access == ACCESS_FRIENDS ? "its owner's friends"
+                                                                                       : "only its owner");
         break;
-    case PORTAL_ASK_TARGET: /* another of theirs, by its place in the list; else the Antessala */
-        if (value > 0 && value <= MAX_PORTALS && value - 1 != i && portals[value - 1].used && portals[value - 1].owner == s->id)
+    case PORTAL_ASK_TARGET: /* another of theirs, by its place in the list; else an Antessala of theirs (PORTAL_ASK_ANTE_AT) */
+        if (value > 0 && value <= MAX_PORTALS && value - 1 != i && portals[value - 1].used && portals[value - 1].owner == s->id) {
             memcpy(p->target, portals[value - 1].name, PORTAL_NAME);
-        else memset(p->target, 0, PORTAL_NAME);
+        } else {
+            int n = value >= PORTAL_ASK_ANTE_AT ? value - PORTAL_ASK_ANTE_AT : 0, has = ante_count(s->id);
+            if (n >= has) n = 0;
+            if (n != p->antessala) { /* its door moves to that one */
+                p->antessala = n;
+                ante_doors_of(s->id);
+            }
+            memset(p->target, 0, PORTAL_NAME);
+        }
         break;
     case PORTAL_ASK_GO: {
         Seat* acting = me;
@@ -422,6 +453,8 @@ static int portals_sane(Portal* list) {
         if (p->access < 0 || p->access >= ACCESSES) p->access = ACCESS_OWNER, fixed++;
         if (p->name[PORTAL_NAME - 1]) p->name[PORTAL_NAME - 1] = 0, fixed++;
         if (p->target[PORTAL_NAME - 1]) p->target[PORTAL_NAME - 1] = 0, fixed++;
+        if (p->antessala < 0 || p->antessala >= ANTESSALAS_MOST) p->antessala = 0, fixed++;
+        if (p->spare) p->spare = 0, fixed++;
     }
     return fixed;
 }
