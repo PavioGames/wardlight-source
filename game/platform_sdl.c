@@ -23,7 +23,8 @@
 #include <sys/stat.h>
 #ifdef _WIN32
 #include <direct.h>
-#define mkdir(d) _mkdir(d)
+#include "win_paths.h" /* fopen and the rest that take any letter in a path */
+#define mkdir(d) win_mkdir(d)
 #endif
 #include "platform.h"
 #include "shared_io.h"

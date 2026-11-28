@@ -127,7 +127,7 @@ static int write_png16(const char* path, const uint8_t px[TEX][TEX][4]) {
  * Returns how many pictures were written, or -1. */
 static int texture_export(const char* dir) {
 #ifdef _WIN32
-    mkdir(dir);
+    win_mkdir(dir);
 #else
     mkdir(dir, 0755);
 #endif

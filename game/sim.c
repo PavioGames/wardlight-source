@@ -36,7 +36,8 @@
 #include <unistd.h>
 #ifdef _WIN32
 /* Windows (the PC version, through MinGW): its headers name two macros
- * near and far, and rename() does not replace a file. */
+ * near and far, rename() does not replace a file, and fopen reads a path
+ * in the old code page (win_paths.h). */
 #include <io.h>
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN /* net.c brings its own sockets */
@@ -45,9 +46,7 @@
 #undef near
 #undef far
 #define fsync(fd) _commit(fd)
-static int replace_file(const char* from, const char* to) {
-    return MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) ? 0 : -1;
-}
+#include "win_paths.h" /* fopen and the rest that take any letter in a path; replace_file */
 #else
 #define replace_file(from, to) rename(from, to)
 #endif

@@ -1056,6 +1056,9 @@ static int net_said_fits(NetSaid* said) {
 #ifndef __clang__
 #pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
 #endif
+#ifdef _WIN32
+#undef __STDC_WANT_SECURE_LIB__ /* its fopen, then: the one that takes any letter in a path (win_paths.h) */
+#endif
 #include "third_party/stb_vorbis.c"
 #pragma GCC diagnostic pop
 /* stb_vorbis leaves these defined, and Lua names parameters L. */
