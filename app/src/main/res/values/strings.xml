@@ -1,0 +1,1064 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="block_bricks">Bricks</string>
+    <string name="block_dirt">Dirt</string>
+    <string name="block_glass">Glass</string>
+    <string name="block_lamp">Lamp</string>
+    <string name="block_leaves">Leaves</string>
+    <string name="block_planks">Planks</string>
+    <string name="block_plaster">Plaster</string>
+    <string name="block_roof">Roof tiles</string>
+    <string name="block_sand">Sand</string>
+    <string name="block_stone">Stone</string>
+    <string name="block_stone_bricks">Stone bricks</string>
+    <string name="block_wood">Log</string>
+    <string name="blocks_cancel">Cancel</string>
+    <string name="blocks_create">Create</string>
+    <string name="blocks_creatures">%1$d creatures on screen</string>
+    <string name="blocks_memory">Memory %1$d MB</string>
+    <string name="blocks_memory_cut">Memory %1$d of %2$d MB · cut %3$d</string>
+    <string name="blocks_memory_view">Memory %1$d of %2$d MB · cut %3$d · view %4$d blocks</string>
+    <string name="blocks_default_world_name">My world</string>
+    <string name="blocks_delete">Delete</string>
+    <string name="blocks_delete_text">The world and everything built in it are deleted for good.</string>
+    <string name="blocks_delete_title">Delete “%1$s”?</string>
+    <string name="blocks_description">An original block game, open source. The villages are in ruins: creatures that came with a mist from another place took everyone they could. By day, explore the ruins, read what people left behind, gather, craft and build. At night, hide: the creatures cannot be killed. Light the five dark beacons to close the rifts, and the survivors will come out of hiding. Works with touch, controllers, keyboards and mice.</string>
+    <string name="blocks_menu">Menu</string>
+    <string name="blocks_heavy">Heavy mode: 300 wandering creatures and a longer view (and a world four times larger in the quick game)</string>
+    <string name="blocks_mods">Mods</string>
+    <string name="blocks_mods_title">Mods of “%1$s”</string>
+    <string name="blocks_mods_empty">No mods yet. A mod is a .zip file with new things, recipes and scripts.</string>
+    <string name="blocks_mods_add">Add a .zip</string>
+    <string name="blocks_mods_remove">Remove</string>
+    <string name="blocks_mods_added">Added: %1$s</string>
+    <string name="blocks_mods_failed">Could not add the mod: %1$s</string>
+    <string name="blocks_textures">Textures</string>
+    <string name="blocks_textures_title">Texture packs of “%1$s”</string>
+    <string name="blocks_textures_empty">No texture packs yet. A pack is a .zip file with pack.txt and square PNG pictures (16 to 128 pixels) named after the blocks.</string>
+    <string name="blocks_textures_added">Added: %1$s</string>
+    <string name="blocks_textures_failed">Could not add the pack: %1$s</string>
+    <string name="blocks_textures_hint">Packs change only how this world looks, never what is in it. Choose one in Settings, Image.</string>
+    <string name="blocks_mods_hint">Mods change only this world. A world with mods uses the game\'s own screens.</string>
+    <string name="blocks_game_screens">Use the game\'s own screens, as on PC (worlds with mods always do)</string>
+    <string name="blocks_profile">Profile</string>
+    <string name="blocks_profile_name">Your name</string>
+    <string name="blocks_voice">Voice</string>
+    <string name="blocks_voice_female">Female</string>
+    <string name="blocks_voice_male">Male</string>
+    <string name="blocks_profile_hint">Your name and the voice of your character, in every world (the name is for multiplayer, later).</string>
+    <string name="blocks_voice_next_time" tools:ignore="UnusedResources">The voice takes effect the next time you play.</string>
+    <string name="blocks_hint">Left: walk · Right: drag to look, tap to break or hit · Bottom: choose a block</string>
+    <string name="blocks_hint_controller">Left stick: walk · Right stick: look · A: jump · X/RT: break or hit · B/LT: place · Y: next block · Select: inventory · Start: menu</string>
+    <string name="blocks_hint_mouse">Mouse: move to look · Left button: break or hit · Right button: place · Wheel or 1-9: block · I: inventory · WASD: walk · Space: jump · Esc: menu</string>
+    <string name="blocks_jump">Jump</string>
+    <string name="blocks_loading">Building the world…</string>
+    <string name="blocks_new_world">New world</string>
+    <string name="blocks_no_worlds">No worlds yet. Create one: what you build is saved on the phone.</string>
+    <string name="blocks_open">Quick game</string>
+    <string name="blocks_place">Place</string>
+    <string name="blocks_play">Play</string>
+    <string name="blocks_quick_play_description">Quick game: a world that is not saved, for a quick test.</string>
+    <string name="blocks_report_title">Session ended</string>
+    <string name="blocks_resolution">Resolution %1$d×%2$d, 3D at %3$d%%</string>
+    <string name="blocks_saved">World saved</string>
+    <string name="blocks_size_large">Large</string>
+    <string name="blocks_size_medium">Medium</string>
+    <string name="blocks_size_small">Small</string>
+    <string name="blocks_stats">%1$.0f fps · slowest frame %2$.0f ms · %3$.1f ms of work · %4$d triangles</string>
+    <string name="blocks_status_ended">The game ran and closed normally.</string>
+    <string name="blocks_summary">%1$d frames, %2$.1f fps on average</string>
+    <string name="blocks_title">Wardlight</string>
+    <string name="blocks_continue">Continue: %1$s</string>
+    <string name="blocks_first_world">Start your first world</string>
+    <string name="blocks_profile_no_name">No name yet</string>
+    <string name="blocks_profile_edit">Change</string>
+    <string name="blocks_version">Pavio Games · version %1$s</string>
+    <string name="blocks_tagline">Five dark beacons. A mist that will not lift.</string>
+    <string name="blocks_world_name">Name</string>
+    <string name="blocks_world_new">not played yet</string>
+    <string name="blocks_world_played">played %1$s</string>
+    <string name="blocks_world_size">Size</string>
+    <string name="blocks_world_size_hint">Larger worlds take longer to load and use more memory. On weaker phones, start with small or medium.</string>
+    <string name="blocks_worlds">Your worlds</string>
+    <string name="blocks_clock">Day %1$d · %2$02d:%3$02d</string>
+    <string name="blocks_block_count">%1$s · %2$d</string>
+    <string name="blocks_creative">Creative mode</string>
+    <string name="blocks_creative_on">Unlimited blocks of every kind. Nothing to collect.</string>
+    <string name="blocks_creative_off">Survival: break blocks to collect them, and build with what you collected.</string>
+    <string name="blocks_inventory">Inventory</string>
+    <string name="blocks_inventory_short">Bag</string>
+    <string name="shape_half">Half block</string>
+    <string name="shape_ramp">Ramp</string>
+    <string name="shape_stair">Stair</string>
+    <string name="shape_inner">Ramp inner corner</string>
+    <string name="shape_outer">Ramp outer corner</string>
+    <string name="shape_stair_inner">Stair inner corner</string>
+    <string name="shape_stair_outer">Stair outer corner</string>
+    <string name="blocks_saw_cuts">The saw cuts into: %1$s</string>
+    <string name="blocks_saw_shape">Saw: %1$s · the mouse wheel changes the shape</string>
+    <string name="blocks_inventory_hint">Choose a place in the bar, then the block to put there. Controller: d-pad and A, B closes. Keyboard: arrows and Enter, I closes.</string>
+    <string name="blocks_mode_creative">creative</string>
+    <string name="blocks_mode_survival">survival</string>
+    <string name="blocks_day_mode">Time of day (for testing)</string>
+    <string name="blocks_day_cycle">15-minute days</string>
+    <string name="blocks_day_fast">2-minute days</string>
+    <string name="blocks_day_always_day">Always day</string>
+    <string name="blocks_day_always_night">Always night</string>
+    <string name="blocks_day_mode_hint">Holding the time does not change the time kept in the world: back on 15-minute days, it continues where it was.</string>
+    <string name="blocks_recipes">Recipes</string>
+    <string name="blocks_tab_items">Items</string>
+    <string name="blocks_inventory_hint_short">Tap a place in the bar, then a block or food to put there. Controller: d-pad and A, X switches tab, B closes.</string>
+    <string name="blocks_inventory_empty">Nothing in your bag yet. Sticks and flint lie on the ground nearby.</string>
+    <string name="blocks_thing_about">%1$s: %2$s</string>
+    <string name="blocks_kind_block">a block. Put it in the bar to build with it.</string>
+    <string name="blocks_kind_material">a material, used up in recipes.</string>
+    <string name="blocks_kind_tool">a tool. Carrying it is enough: it never wears out and needs no place in the bar.</string>
+    <string name="blocks_kind_food">food. Put it in the bar and use Place to eat it.</string>
+    <string name="blocks_kind_clothing">clothing. Carrying it keeps you warm.</string>
+    <string name="blocks_recipe_missing">Missing: %1$s</string>
+    <string name="blocks_recipe_go_near">Go near: %1$s</string>
+    <string name="blocks_recipe_go_machine">Made at a laboratory bench, once its wing has power</string>
+    <string name="blocks_place_hand">By hand</string>
+    <string name="blocks_place_campfire">At a campfire</string>
+    <string name="blocks_place_kiln">At a kiln</string>
+    <string name="blocks_place_stove">At a stove</string>
+    <string name="blocks_place_lab">At a laboratory bench</string>
+    <string name="blocks_place_workbench">At a workbench</string>
+    <string name="blocks_place_empty">Nothing you know is made here yet.</string>
+    <string name="blocks_recipe_make">Make</string>
+    <string name="blocks_items_hint_touch">Tap a thing to put it in the chosen place of the bar, or drag it onto a place.</string>
+    <string name="blocks_recipe_have">%1$d of %2$d</string>
+    <string name="blocks_place_near">one is near</string>
+    <string name="blocks_place_not_near">none near</string>
+    <string name="blocks_inventory_hint_recipes">Choose a place in the bar, then the block to put there, or tap a recipe to make it (some need a tool). The bag makes only what is made by hand: tap a workstation for its recipes. Food: put it in the bar and use place to eat. Controller: d-pad and A, B closes. Keyboard: arrows and Enter, I closes.</string>
+    <string name="blocks_recipe_arrow" translatable="false">→</string>
+    <string name="blocks_peaceful">Peaceful</string>
+    <string name="blocks_peaceful_on">No creatures come for you. Falls still hurt.</string>
+    <string name="blocks_peaceful_off">At night, creatures come out of the dark and the mist to drag you away. Run: they cannot be killed. Lamps keep them away, outside the mist.</string>
+    <string name="blocks_mode_peaceful">peaceful</string>
+    <string name="blocks_cold">Cold</string>
+    <string name="blocks_cold_temperature">By the temperature</string>
+    <string name="blocks_cold_simple">Simple</string>
+    <string name="blocks_cold_off">None</string>
+    <string name="blocks_cold_temperature_hint">The air warms by day and cools slowly into the night, caves stay cool, a fire warms you when you are close, wool keeps the warmth in and water takes it away.</string>
+    <string name="blocks_cold_simple_hint">The cold as it always was: the night takes your warmth, a shelter or a fire gives it back.</string>
+    <string name="blocks_cold_off_hint">You never get cold.</string>
+    <string name="blocks_fire_spreads">Fire spreads</string>
+    <string name="blocks_fire_spreads_on">Wood and leaves that get hot enough catch fire, and the fire spreads to what burns beside it. Keep campfires away from wooden walls.</string>
+    <string name="blocks_fire_spreads_off">Fires stay where they are lit.</string>
+    <string name="blocks_society">Society</string>
+    <string name="blocks_society_ask">Asking people for work</string>
+    <string name="blocks_society_ask_suggest">Suggest</string>
+    <string name="blocks_society_ask_bargain">Bargain</string>
+    <string name="blocks_society_ask_command">Command</string>
+    <string name="blocks_society_villages">Villages</string>
+    <string name="blocks_society_villages_none">None</string>
+    <string name="blocks_society_villages_small">From 8 people</string>
+    <string name="blocks_society_villages_normal">From 12</string>
+    <string name="blocks_society_villages_big">From 20</string>
+    <string name="blocks_society_election">Mayor elected every</string>
+    <string name="blocks_society_days_10">10 days</string>
+    <string name="blocks_society_days_20">20 days</string>
+    <string name="blocks_society_days_40">40 days</string>
+    <string name="blocks_society_lots">Lots per village</string>
+    <string name="blocks_society_lots_4">4</string>
+    <string name="blocks_society_lots_8">8</string>
+    <string name="blocks_society_lots_16">16</string>
+    <string name="blocks_society_hint">Changed later in the game with /sociedade (the chat button), alone or together.</string>
+    <string name="blocks_fainted">You fainted and woke up at the start. What you carried was left in a bag where you fell.</string>
+    <string name="blocks_caught_away">You fell on the other side and woke up in the Light. What you carried stayed over there, in a bag where you fell.</string>
+    <string name="blocks_paused">Paused</string>
+    <string name="blocks_resume">Continue</string>
+    <string name="blocks_settings">Settings</string>
+    <string name="blocks_save_and_exit">Save and exit</string>
+    <string name="blocks_back">Back</string>
+    <string name="blocks_setting_sensitivity">Camera speed</string>
+    <string name="blocks_setting_view">View distance</string>
+    <string name="blocks_setting_resolution">3D resolution</string>
+    <string name="blocks_setting_brightness">Brightness</string>
+    <string name="blocks_setting_volume">Volume</string>
+    <string name="blocks_setting_fps">FPS limit</string>
+    <string name="blocks_setting_stats">Show statistics</string>
+    <string name="blocks_on" tools:ignore="UnusedResources">On</string>
+    <string name="blocks_off" tools:ignore="UnusedResources">Off</string>
+    <string name="blocks_setting_default">Default</string>
+    <plurals name="blocks_setting_blocks">
+        <item quantity="one">%1$d block</item>
+        <item quantity="other">%1$d blocks</item>
+    </plurals>
+    <string name="blocks_setting_no_limit">None</string>
+    <string name="blocks_settings_game">Game</string>
+    <string name="blocks_settings_picture">Picture</string>
+    <string name="blocks_settings_sound">Sound</string>
+    <string name="blocks_settings_hint">Your settings, the same in every world.</string>
+    <string name="blocks_setting_drops">Broken blocks</string>
+    <string name="blocks_setting_drops_bag">Go to the bag</string>
+    <string name="blocks_setting_drops_ground">Fall to the ground</string>
+    <string name="blocks_setting_craft">Recipes use first</string>
+    <string name="blocks_setting_craft_chests">Base chests</string>
+    <string name="blocks_setting_craft_bag">The bag</string>
+    <string name="blocks_setting_auto_jump">Auto-jump</string>
+    <string name="blocks_setting_fov">Field of view</string>
+    <string name="blocks_setting_invert">Invert up and down</string>
+    <string name="blocks_setting_hud">Interface size</string>
+    <string-array name="blocks_hud_sizes">
+        <item>Normal</item>
+        <item>Large</item>
+        <item>Larger</item>
+    </string-array>
+    <string name="blocks_setting_graphics">Graphics quality</string>
+    <string name="blocks_setting_advanced">Advanced</string>
+    <string name="blocks_setting_mist_more">Thicker mist</string>
+    <string-array name="blocks_mist_more_levels">
+        <item>As the world has it</item>
+        <item>Thicker</item>
+        <item>Thickest</item>
+    </string-array>
+    <string name="blocks_setting_glow">Glow of the lights</string>
+    <string-array name="blocks_glow_levels">
+        <item>Soft</item>
+        <item>Normal</item>
+        <item>Strong</item>
+        <item>Strongest</item>
+    </string-array>
+    <string name="blocks_setting_air_sharp">Sharpness of the air</string>
+    <string name="blocks_setting_land_edges">Land edges</string>
+    <string-array name="blocks_air_sharp_levels">
+        <item>Normal</item>
+        <item>Sharp</item>
+    </string-array>
+    <string name="blocks_cost_light">light cost</string>
+    <string name="blocks_cost_medium">medium cost</string>
+    <string name="blocks_cost_heavy">heavy cost</string>
+    <string name="blocks_fine_only">Fine only</string>
+    <string name="blocks_setting_textures">Textures</string>
+    <string name="blocks_textures_game">The game\'s textures</string>
+    <string-array name="blocks_graphics_levels">
+        <item>Light</item>
+        <item>Medium</item>
+        <item>Fine</item>
+    </string-array>
+    <string name="blocks_bag_way">Your bag: %1$d blocks %2$s</string>
+    <string-array name="blocks_directions">
+        <item>ahead</item>
+        <item>to the right</item>
+        <item>behind</item>
+        <item>to the left</item>
+    </string-array>
+    <string name="blocks_setting_tips">Tips</string>
+    <string name="blocks_setting_tips_again">Show tips again</string>
+    <string name="blocks_setting_tips_reset">Tips will show again.</string>
+    <string-array name="blocks_tips">
+        <item>Drag on the left to walk and on the right to look around.</item>
+        <item>Tap a block to strike it, or rest your finger on it to keep breaking. Hard blocks need a tool.</item>
+        <item>Tap things on the ground, like sticks and flint, to pick them up.</item>
+        <item>A stick and a flint make a knife: open the bag and look in Recipes. The rest is made at a workbench, a fire or a kiln: tap it.</item>
+        <item>Choose a block on the bar and press Place to build.</item>
+        <item>Hungry? Choose berries or meat on the bar and press Place to eat.</item>
+        <item>Cold: stay by a campfire, or make a coat.</item>
+        <item>Night is coming. Get inside a closed room with a light.</item>
+        <item>A dark beacon. Light it with lamps and glass to close its rift.</item>
+        <item>Someone left this behind. Tap to read.</item>
+        <item>Chests within 16 blocks are your base: recipes use what is in them.</item>
+        <item>You fainted. What you carried lies in a bag where you fell: walk to it to take it back.</item>
+        <item>You were dragged to the other side. Look for the way back.</item>
+    </string-array>
+    <string-array name="blocks_tips_pc">
+        <item>WASD to walk, the mouse to look around, Space to jump.</item>
+        <item>Hold the left button on a block to break it. Hard blocks need a tool.</item>
+        <item>Click things on the ground, like sticks and flint, to pick them up.</item>
+        <item>A stick and a flint make a knife: press E and look in Recipes. The rest is made at a workbench, a fire or a kiln: right-click it.</item>
+        <item>Choose a block with 1-9 or the wheel and right-click to build.</item>
+        <item>Hungry? Choose berries or meat on the bar and right-click to eat.</item>
+        <item>Cold: stay by a campfire, or make a coat.</item>
+        <item>Night is coming. Get inside a closed room with a light.</item>
+        <item>A dark beacon. Light it with lamps and glass to close its rift.</item>
+        <item>Someone left this behind. Click to read.</item>
+        <item>Chests within 16 blocks are your base: recipes use what is in them.</item>
+        <item>You fainted. What you carried lies in a bag where you fell: walk to it to take it back.</item>
+        <item>You were dragged to the other side. Look for the way back.</item>
+    </string-array>
+    <string name="blocks_rename">Rename</string>
+    <string name="blocks_duplicate">Duplicate</string>
+    <string name="blocks_save">Save</string>
+    <string name="blocks_copy_name">%1$s (copy)</string>
+    <string name="blocks_test_options">Test options…</string>
+    <string name="blocks_test_options_hide">Hide test options</string>
+    <string name="blocks_back_to_worlds">Back to worlds</string>
+    <string name="blocks_compass_arrow" translatable="false">▲</string>
+    <string name="blocks_beacons_far">Beacons %1$d/%2$d · %3$d m</string>
+    <plurals name="blocks_beacons_all">
+        <item quantity="one">The %1$d beacon is lit</item>
+        <item quantity="other">All %1$d beacons lit</item>
+    </plurals>
+    <string name="blocks_beacon_aim">Dark beacon: use place with 2 lamps and 3 glass (you have %1$d and %2$d)</string>
+    <string name="blocks_beacon_aim_free">Dark beacon: place to light it</string>
+    <string name="blocks_goal_done_title">Every beacon is lit!</string>
+    <string name="blocks_goal_done_text">The mist is gone and the night creatures keep away. You finished this world in %1$s of play.</string>
+    <string name="blocks_keep_playing">Keep playing</string>
+    <string name="blocks_duration_hours">%1$d h %2$02d min</string>
+    <string name="blocks_duration_minutes">%1$d min %2$02d s</string>
+    <string name="blocks_world_completed">Finished in %1$s</string>
+    <string name="blocks_close">Close</string>
+    <string name="blocks_language">Language</string>
+    <string name="blocks_language_system">The phone\'s</string>
+    <string name="blocks_setting_language_system">System</string>
+    <string name="blocks_language_pt" translatable="false">Português</string>
+    <string name="blocks_language_en" translatable="false">English</string>
+    <string name="blocks_reports">Game reports</string>
+    <string name="blocks_reports_none">No game played yet.</string>
+    <string name="blocks_report_menu">Menu (before entering a world)</string>
+    <string name="blocks_tab_worlds">Worlds</string>
+    <string name="blocks_tab_together">Play together</string>
+    <string name="blocks_tab_more">More</string>
+    <string name="blocks_report_hosted">hosted</string>
+    <string name="blocks_report_joined">joined</string>
+    <string name="blocks_report_alone">alone</string>
+    <string name="blocks_report_minutes">%1$d min</string>
+    <string name="blocks_report_cut">closed midway</string>
+    <string name="blocks_share">Share</string>
+    <string name="blocks_share_report">Share report</string>
+    <string name="blocks_net_hosting">Hosting · %1$d players · ping %2$s ms · %3$d KB/s in · %4$d KB/s out</string>
+    <string name="blocks_net_joined">Joined · %1$d players · ping %2$s ms · %3$d KB/s in · %4$d KB/s out</string>
+    <string name="blocks_copy_report">Copy report</string>
+    <string name="blocks_status_failed">Failed: the game did not finish correctly. The report says why.</string>
+    <string name="blocks_taken">Something dragged you into the mist…</string>
+    <string name="blocks_grabbed">It has you! Press jump again and again to break free</string>
+    <string name="blocks_sheltered">Sheltered: the mist and the creatures stay outside</string>
+
+    <!-- The story's notes (see StoryNotes.kt). -->
+    <string name="story_note_0_title">To whoever comes</string>
+    <string name="story_note_0_text">They come with the mist and the dark. Whether they are one with the mist, or use it at night to hide from the light, we don’t know. The only thing those still alive know is that they don’t stop once they find you. They are clever, and they will do anything to drag you away. Where to? We have no idea either.\n\nAll we know is that they don’t seem to eat human flesh. So why take survivors and drag them to wherever their lair is? Again, we don’t know. The why is a frightening mystery. They take any living thing they find and drag it through the mist.\n\nThey are hard to kill. If you see one, don’t shoot and don’t try to fight: just run. That is the last desperate thing you can do to save your life. It is how I lived long enough to write this for those who will come here.\n\nAnd know this: if you are reading it, I am probably already dead.</string>
+    <string name="story_note_1_title">Mrs. Lurdes’s notebook</string>
+    <string name="story_note_1_text">Day 3. The mist demons came back. The priest used to say the end would come with fire, but it came with mist. I left the candle burning in the window. God will see it.\n\nDay 5. The neighbours left down the road. I am staying. This house has been mine for forty years.\n\nDay 6. The mist touched the window today. The candle flickered but did not go out. They stood outside, watching. They don’t come in where there is light and a closed door. Not yet.\n\nDay 9. The candles are gone.</string>
+    <string name="blocks_voice_play">Play voice message</string>
+    <string name="blocks_voice_stop">Stop voice message</string>
+    <string name="story_note_2_title">Mom</string>
+    <string-array name="story_note_2_chat">
+        <item>|mom where are u</item>
+        <item>|the mist got to school, they sent everyone home</item>
+        <item>Mom|Stay home, lock the door and turn on every light. I’m coming</item>
+        <item>|mom there’s something in the street</item>
+        <item>|tall, standing still, eyes glowing</item>
+        <item>|it’s looking at the window</item>
+        <item>Mom|Don’t open the door for anyone</item>
+        <item>|it’s not knocking. it’s waiting</item>
+        <item>|the kitchen light just died</item>
+        <item>|mom</item>
+        <item>Mom|Caio?</item>
+        <item>Mom|Caio answer me</item>
+        <item>Mom|I’m almost there, son</item>
+        <item>Mom|Caio</item>
+    </string-array>
+    <string name="story_note_3_title">Notes of R. Teixeira, tower technician</string>
+    <string name="story_note_3_text">The beacon towers were built before I was born. Nobody remembered what they were for. Now I know.\n\nThe mist is not smoke and not gas. It comes out of cracks in the air, one next to each dark tower. The air is torn there, and the other side is dark. I think the ones from over there come through them.\n\nWith the tower’s crystal lit, the crack closes. Relighting a crystal takes two lamps and three panes of glass. I relit one tower and the mist drew back at once.\n\nI’ll try the next one. If anyone finds this: light the towers.</string>
+    <string name="story_note_4_title">Acacia Street</string>
+    <string-array name="story_note_4_chat">
+        <item>Mr. Jorge|Folks, if anyone has spare bricks let me know</item>
+        <item>Bia|what for?</item>
+        <item>Mr. Jorge|To close up the back room. No window, no gap. The mist doesn’t get in where it’s sealed tight</item>
+        <item>Marta|and leave a light in there. they hate light</item>
+        <item>Bia|at home we call them shadows. my grandma says they’re souls</item>
+        <item>Mr. Jorge|Souls don’t drag people away, Bia</item>
+        <item>Marta|they took Toninho’s horse yesterday. pulled it into the mist and it was gone. not even blood</item>
+        <item>Bia|has anyone seen Toninho?</item>
+        <item>Mr. Jorge|Stay in the closed rooms. We’ll talk early tomorrow</item>
+        <item>Bia|guys?</item>
+        <item>Bia|is anyone there?</item>
+    </string-array>
+    <string name="story_note_5_title">Ana’s note</string>
+    <string name="story_note_5_text">Dad, Biscuit went out to bark at the mist and the shadows took him. I saw it. They didn’t bite him, they just pulled.\n\nHe’s coming back, right? I left his food by the door.\n\nI’m sorry I opened the door.\n\nAna</string>
+    <string name="story_note_6_title">Pedro</string>
+    <string-array name="story_note_6_chat">
+        <item>|Pedro, it’s me, Lucas</item>
+        <item>|I know it’s been two weeks</item>
+        <item>|I came back</item>
+        <item>Pedro|Lucas??? everyone thought you were dead</item>
+        <item>|they took me. dragged me through the mist and I blacked out</item>
+        <item>|I woke up somewhere with no day. dark ground, everything violet, and dozens of them walking around</item>
+        <item>|over there they run faster than us. running is no use</item>
+        <item>|light is no use either. I hid in a hole in the rock and closed it with whatever I found. they walked past and didn’t see me</item>
+        <item>|then I heard a hum. I followed it slowly and found a light. I walked into it and woke up in the woods</item>
+        <item>Pedro|where are you? I’ll come get you</item>
+        <item>|don’t come at night</item>
+        <item>|Pedro, there were other people there. alive. standing still</item>
+        <item>|I don’t think they want to kill us. I think they want something else</item>
+        <item>Pedro|Lucas?</item>
+    </string-array>
+    <string name="story_note_7_title">Torn leaflet</string>
+    <string name="story_note_7_text">THEY ARE NOT DEMONS. They are messengers.\n\nThose who are taken are chosen. The mist is a passage, not a plague.\n\nDO NOT LIGHT THE TOWERS. The light drives them away, and drives us away from the passage.\n\nI will wait for the mist with open arms. Come with me.</string>
+    <string name="story_note_8_title">Scratched on a stone</string>
+    <string name="story_note_8_text">I don’t know how many days. there is no day here.\n\nthey bring people and animals and leave them down deep, where the mist is thickest. nobody eats, nobody sleeps, nobody dies. they just stand there.\n\nI got out of the line. if you are reading this, you got out too.\n\ndon’t run. hide. light is no use here, only walls. and listen.</string>
+    <string name="story_note_9_title">Station log: the pieces</string>
+    <string name="story_note_9_text">Passage Station, night shift.\n\nThe three generators went down again and he is back to walking through the doors. Without power no door holds the Gatekeeper. With the three wings running none lets him through, and the light does the rest.\n\nThe portal pieces are in the locker by the stairs. Whoever reads this: take them. With them and a workbench more can be made. The drawing is on the back: frame, core, anchor.\n\nDon’t put one together near the mist.</string>
+    <string name="story_note_10_title">Altamar notice: the Return Post</string>
+    <string name="story_note_10_text">ALTAMAR INSTITUTE, Return Post.\n\nThis rift is held and lit. It lets nothing through to this side: it only brings back whoever crosses it over there, where a post like this one stands.\n\nDo not switch off the lamps. The light is what holds the rift still and keeps the mist, and them, outside the wall.\n\nThe beds are for those who arrive. Whoever comes back arrives cold and not knowing where they are: light a fire, give them food, let them sleep.\n\nNobody crosses from here to there. This side only receives.\n\nField coordination</string>
+    <string name="story_note_11_title">Altamar memo: the towers’ lamp</string>
+    <string name="story_note_11_text">ALTAMAR INSTITUTE, tower maintenance.\n\nFor whoever is left to keep them lit: a tower does not frighten the mist. The lamp at its top burns at one steady warmth, and the mist cannot hold together in it. That is all a tower is: a steady lamp, set high.\n\nThe same can be built small. One lamp and four panes of glass cut to hold the flame still, put together at a station machine. At first it clears a ring no wider than a room. Feed it as you would a tower (glass, then the dark stone, then what the light leaves of them) and the ring grows.\n\nNever let it flicker. A lamp that flickers is only a lamp.\n\nR. Teixeira, towers</string>
+    <string name="blocks_note_aim">Read: use place</string>
+    <string name="blocks_notes">Notes found (%1$d of %2$d)</string>
+    <string name="blocks_notes_title">Notes found</string>
+    <string name="blocks_note_paper">Paper: %1$s</string>
+    <string name="blocks_note_phone">Phone: %1$s</string>
+    <string name="block_shade">Shade stone</string>
+    <string name="blocks_away">The other side</string>
+    <string name="blocks_away_arrived">You woke up somewhere with no day. Don’t run: hide behind walls, and listen.</string>
+    <string name="blocks_away_back">You are back. The mist let you go.</string>
+    <string name="blocks_lab">Laboratory · generators %1$d/3</string>
+    <string name="blocks_lab_done">Laboratory · completed</string>
+    <string name="blocks_lab_slam">The Sentinel slammed the door. Only those who complete the laboratory get out.</string>
+    <string name="blocks_lab_power">A generator is running: its wing is lit and its doors have power.</string>
+    <string name="blocks_lab_caught">The Gatekeeper caught you. You are back at the entrance.</string>
+    <string name="blocks_lab_complete">Laboratory completed: it stays lit and open. You took the portal pieces.</string>
+    <string name="blocks_lab_apart">The door below stays shut: it opens only with your whole group close by, or with whoever is far choosing Stay (Group).</string>
+    <string name="blocks_lab_generator_aim">Generator: use break or place to start it</string>
+    <string name="blocks_lab_bench_off_aim">Lab bench: no power until this wing\'s generator runs</string>
+    <string name="blocks_lab_bench_on_aim">Lab bench: use place to see what is made here</string>
+    <string name="blocks_station_aim">Use place to see what is made here</string>
+    <!-- Survival: workstations, items, meters and notices. -->
+    <string name="block_kiln">Kiln</string>
+    <string name="block_stove">Stove</string>
+    <string name="block_campfire">Campfire</string>
+    <string name="block_chest">Chest</string>
+    <string name="block_workbench">Workbench</string>
+    <string name="block_portal">Portal</string>
+    <string name="block_lamppost">Lamp-post</string>
+    <string name="block_concrete">Concrete</string>
+    <string name="block_metal">Metal</string>
+    <string name="block_lit_window">Lit window</string>
+    <string name="block_cot">Old cot</string>
+    <string name="block_sign">Altamar sign</string>
+    <string name="blocks_portal_of">%1$s (%2$s\'s)</string>
+    <string name="blocks_portal_name">Name</string>
+    <string name="blocks_portal_rename">Rename</string>
+    <string name="blocks_portal_colour">Colour</string>
+    <string name="blocks_portal_access">Who goes through</string>
+    <string name="blocks_portal_access_owner">Only me</string>
+    <string name="blocks_portal_access_group">My group</string>
+    <string name="blocks_portal_access_all">Anyone</string>
+    <string name="blocks_portal_target">Leads to</string>
+    <string name="blocks_portal_target_ante">My Antessala</string>
+    <string name="blocks_portal_go">Go through</string>
+    <string name="blocks_portal_no_target">%1$s: no portal</string>
+    <string name="blocks_portal_not_allowed">%1$s does not let you through</string>
+    <string name="blocks_portal_too_many">You have a portal for every door of your Antessala (16)</string>
+    <string name="blocks_portal_only_world">Portals stand only in the world</string>
+    <string name="blocks_portal_aim_hint">Use place to go through</string>
+    <string name="item_stick">Stick</string>
+    <string name="item_flint">Flint</string>
+    <string name="item_knife">Knife</string>
+    <string name="item_saw">Saw</string>
+    <string name="item_axe">Axe</string>
+    <string name="item_pick">Pickaxe</string>
+    <string name="item_berries">Berries</string>
+    <string name="item_raw_meat">Raw meat</string>
+    <string name="item_cooked_meat">Roast meat</string>
+    <string name="item_fried_meat">Fried meat</string>
+    <string name="item_fat">Fat</string>
+    <string name="item_hide">Hide</string>
+    <string name="item_wool">Wool</string>
+    <string name="item_coat">Coat</string>
+    <string name="item_portal_parts">Portal pieces</string>
+    <string name="item_crystal_shards">Crystal shards</string>
+    <string name="block_lume">Lume stone</string>
+    <string name="item_coal">Stone coal</string>
+    <string name="item_half_wood">Half log</string>
+    <string name="item_half_planks">Half plank block</string>
+    <string name="item_half_stone">Half stone</string>
+    <string name="item_half_stone_bricks">Half stone bricks</string>
+    <string name="item_half_bricks">Half bricks</string>
+    <string name="item_half_glass">Half glass</string>
+    <string name="item_half_roof">Half roof</string>
+    <string name="item_half_plaster">Half plaster</string>
+    <string name="item_chisel">Chisel</string>
+    <string name="item_pocket_key">Pocket key</string>
+    <string name="item_draft_board">Drafting board</string>
+    <string name="blocks_key_here">The pocket key does not open here: only in the world, out of the dense mist.</string>
+    <string name="blocks_key_mist">The pocket key does not open in the dense mist.</string>
+    <string name="blocks_key_broken">The pocket key closed: hold still until it opens.</string>
+    <string name="blocks_beacon_grew">The beacon grew: its sanctuary now reaches %d blocks.</string>
+    <string name="blocks_beacon_people">To grow, the beacon needs %1$d people living here; it has %2$d.</string>
+    <string name="blocks_beacon_offer">To grow, the beacon asks for %1$s (%2$d).</string>
+    <string name="blocks_beacon_top">This beacon has grown all it can.</string>
+    <string name="blocks_lamppost_grew">The Lamp-post grew: its sanctuary now reaches %d blocks.</string>
+    <string name="blocks_lamppost_people">To grow, the Lamp-post needs %1$d people living here; it has %2$d.</string>
+    <string name="blocks_lamppost_offer">To grow, the Lamp-post asks for %1$s (%2$d).</string>
+    <string name="blocks_lamppost_top">This Lamp-post has grown all it can.</string>
+    <string name="blocks_home_lab">You live in the laboratory now: after fainting, you wake on this cot.</string>
+    <string name="blocks_home_start">After fainting, you wake at the start again.</string>
+    <string name="blocks_recipe_tool">with %1$s</string>
+    <string name="blocks_recipe_station">near %1$s</string>
+    <string name="blocks_meter_food">Food</string>
+    <string name="blocks_meter_warmth">Warmth</string>
+    <string name="blocks_picked">Got: %1$s</string>
+    <string name="blocks_needs_tool">Needs: %1$s</string>
+    <string name="blocks_pickup_aim">Pick up: use place</string>
+    <!-- Survivors in the sanctuaries (game/survivors.c). Lines are "kind|text"; kinds: arrive, hello, day, night, rumor, lit, ask, thanks, trade, dim, bye. Drafts from docs/dublagem/. -->
+    <string name="blocks_talk_aim">Talk: use place</string>
+    <string name="blocks_talk_home">Achievement: Home again</string>
+    <string name="blocks_deal_ask">Asks for: %1$s</string>
+    <string name="blocks_deal_give">Give</string>
+    <string name="blocks_deal_offer">Trade: %1$s → %2$s</string>
+    <string name="blocks_deal_trade">Trade</string>
+    <string name="blocks_deal_job">Suggest some work:</string>
+    <string-array name="soc_jobs">
+        <item>Food</item>
+        <item>Wood</item>
+        <item>Building</item>
+        <item>Watch</item>
+        <item>Cooking</item>
+    </string-array>
+    <string name="blocks_deal_work">When it is done, show them:</string>
+    <string name="blocks_deal_done">Done</string>
+    <!-- What one of the society needs (society.c, Needs), "need_*|text"; the thing asked for, if any, shows under it. -->
+    <string-array name="soc_need_lines">
+        <item>need_food|The stores are thin, and my stomach knows it. Could you spare some food?</item>
+        <item>need_food|I have not eaten properly in a while. Anything you can bring helps.</item>
+        <item>need_shelter|I still sleep by the fire, or worse. Planks would get our next house up sooner.</item>
+        <item>need_shelter|A roof of my own one day, that is all I want. Some planks for the builders?</item>
+        <item>need_warmth|The nights are biting. Something warm, or wood for the fire?</item>
+        <item>need_warmth|I cannot stop shivering after dark. Could you help me keep warm?</item>
+        <item>need_hygiene|People are falling ill here. We need a latrine: a pit two blocks deep, covered with a half block.</item>
+        <item>need_hygiene|Without a proper latrine, sickness spreads. Dig a pit two deep and cover it with a half block, close by?</item>
+        <item>need_comfort|We get by, but a little comfort would go a long way. A blanket, a window?</item>
+        <item>need_comfort|It would be nice for life here to feel like a home and not only a shelter.</item>
+        <item>need_safety|The dark at the edge of the light frightens me. Would you put a light near me?</item>
+        <item>need_safety|I would sleep better with a lamp or a fire close by.</item>
+    </string-array>
+    <string-array name="soc_talk_lines">
+        <item>gossip|I saw you talking with %3$s earlier. What was that about?</item>
+        <item>gossip|You and %3$s were having quite a chat back there. I was right next to you.</item>
+        <item>gossip_help|I saw what you did for %3$s. Not everyone would.</item>
+        <item>gossip_help|You helped %3$s, didn\'t you? I was there. Thank you for that.</item>
+        <item>gossip_told|Someone told me you were talking with %3$s. Word goes round here.</item>
+        <item>gossip_told|They say you had a long talk with %3$s. Everyone knows everything here.</item>
+        <item>gossip_told_help|They say you helped %3$s. People here talk about that kind of thing.</item>
+        <item>gossip_told_help|I heard what you did for %3$s. It went round the whole place by evening.</item>
+        <item>hello_friend|There you are! Come, sit. You\'re always welcome here.</item>
+        <item>hello_friend|Look who it is. I was hoping you\'d come by.</item>
+        <item>hello_cold|Oh. It\'s you.</item>
+        <item>hello_cold|Hm. Hello.</item>
+        <item>how_good|Good, honestly. Better than I\'ve been in a long time.</item>
+        <item>how_good|Well! We have food, a roof, and the light holds. What else is there?</item>
+        <item>how_bad|Not great. I try not to think about it.</item>
+        <item>how_bad|Some days are heavy. Today is one of them.</item>
+        <item>how_sick|Sick. My stomach won\'t settle, and half the others are the same.</item>
+        <item>how_sick|I\'ve been ill for days. Without a proper latrine it goes from one to the next.</item>
+        <item>chat_sick|%3$s, I still feel awful. Is it going round?</item>
+        <item>chat_sick|My stomach again, %3$s. I barely slept.</item>
+        <item>chat_taken|%3$s, do you think they\'re still alive? The ones who were taken?</item>
+        <item>chat_taken|I keep looking at the edge of the light, %3$s. Waiting for them to walk back.</item>
+        <item>chat_hungry|%3$s, is there anything left in the store? I\'m starving.</item>
+        <item>chat_hungry|We can\'t go on eating this little, %3$s.</item>
+        <item>chat_cold|My hands won\'t warm up, %3$s. Last night was bitter.</item>
+        <item>chat_cold|We need more wood for the fire, %3$s, or we\'ll freeze.</item>
+        <item>chat_player|%3$s, %4$s helped us. I didn\'t think anyone still did that.</item>
+        <item>chat_player|%3$s, have you met %4$s? Keeps coming by. Good sort.</item>
+        <item>chat_gossip|Guess who I saw talking with %3$s? %4$s, that\'s who.</item>
+        <item>chat_gossip|%3$s had a visit from %4$s today. I wonder what about.</item>
+        <item>chat_sad|I don\'t know how much longer I can do this, %3$s.</item>
+        <item>chat_sad|Some nights I think the mist already took the best of us, %3$s.</item>
+        <item>chat_glad|%3$s, did you see the houses going up? It\'s starting to feel like home.</item>
+        <item>chat_glad|We ate well today, %3$s. I\'d forgotten what that felt like.</item>
+        <item>chat|Long day, %3$s. My back is done.</item>
+        <item>chat|%3$s, if the weather holds we\'ll finish the wall tomorrow.</item>
+        <item>chat_comfort|Hang in there, %3$s. We\'ll get through this together.</item>
+        <item>chat_comfort|I know, %3$s. I feel it too. We\'ll manage.</item>
+        <item>reply|You\'re right, %3$s.</item>
+        <item>reply|That\'s true, %3$s. Let\'s hope it lasts.</item>
+        <item>chat_wow|Really, %3$s? I had no idea.</item>
+        <item>chat_wow|No! Tell me everything, %3$s.</item>
+        <item>gossip|I heard you talking with %3$s.</item>
+        <item>gossip|You were chatting with %3$s just now, weren\'t you?</item>
+        <item>chat|Did you see the mist last night? It came right up to the light.</item>
+        <item>chat|%4$s talks to everyone. I like that.</item>
+        <item>chat|We should keep more wood by the fire.</item>
+        <item>chat|I dreamt of the city again.</item>
+        <item>reply|I saw it. I didn\'t sleep much.</item>
+        <item>reply|Mm. Let\'s see how long that lasts.</item>
+        <item>reply|I\'ll bring some tomorrow.</item>
+        <item>reply|Me too. Every night.</item>
+    </string-array>
+    <string-array name="soc_player_calls">
+        <item>new_m|the new guy</item>
+        <item>new_f|the new girl</item>
+        <item>person|the newcomer</item>
+        <item>came|the one who just came</item>
+        <item>nick|our visitor</item>
+        <item>nick|the lamplighter</item>
+        <item>nick|the one from the mist</item>
+        <item>nick|that one with the lights</item>
+    </string-array>
+    <string name="blocks_deal_hint">F: deal</string>
+    <string name="blocks_deal_title">Deal</string>
+    <string name="blocks_talk_aim_keys">Talk: F or right button</string>
+    <string name="blocks_bag_back">You took your things back.</string>
+    <string name="blocks_bag_title">Bag</string>
+    <string name="blocks_bag_kinds">%1$d/%2$d kinds</string>
+    <string name="blocks_mark_here">Here</string>
+    <string name="blocks_mark_danger">Danger</string>
+    <string name="blocks_mark_come">Come here</string>
+    <string name="blocks_chat">Talk to the others</string>
+    <string name="blocks_chat_field">Write to the others</string>
+    <string name="blocks_chat_send">Send</string>
+    <string name="blocks_group">Group</string>
+    <string name="blocks_group_asked">%s invites you to their group: tap Group to answer.</string>
+    <string name="blocks_group_from">%s invites you</string>
+    <string name="blocks_group_in">You are in a group now.</string>
+    <string name="blocks_group_out">You are on your own again.</string>
+    <string name="blocks_group_accept">Join</string>
+    <string name="blocks_group_decline">No</string>
+    <string name="blocks_group_invite">Invite</string>
+    <string name="blocks_group_leave">Leave</string>
+    <string name="blocks_group_you">you</string>
+    <string name="blocks_group_with_you">with you</string>
+    <string name="blocks_group_other">in another group</string>
+    <string name="blocks_group_waiting">invited</string>
+    <string name="blocks_group_leader">%s (leads)</string>
+    <string name="blocks_group_hint">A group crosses over together; whoever taps Stay stays behind.</string>
+    <string name="blocks_textures_pack">%1$s, by %2$s · %3$d pictures, %4$d px</string>
+    <string name="blocks_textures_lock">Everyone sees this one</string>
+    <string name="blocks_textures_locked">The host chose these textures for everyone</string>
+    <string name="blocks_textures_coming">Coming…</string>
+    <string name="blocks_textures_refused">The host\'s pack did not fit; the game\'s textures stay</string>
+    <string name="blocks_textures_together_hint">Only pictures come from the host, and only for this game.</string>
+    <string name="blocks_group_stay">Stay</string>
+    <string name="blocks_group_go">Go along</string>
+    <string name="blocks_group_staying">stays</string>
+    <string name="blocks_group_you_stay">you, staying</string>
+    <string name="blocks_host_away">The host stepped away. Waiting for them to come back…</string>
+    <string name="blocks_host_quiet">No word from the host… waiting for the connection.</string>
+    <string name="blocks_host_closed">The host closed the game. What you carried stays in their world for next time.</string>
+    <string name="blocks_host_lost">The connection to the host was lost, or they were away too long. What you carried stays in their world for next time.</string>
+    <string name="blocks_back_home">Back to my world</string>
+    <string name="blocks_host_pc">The game starts again with this world open to others, and shows the code they join by.</string>
+    <string name="blocks_host_password">Password for who joins (optional)</string>
+    <string name="blocks_host_on">Others join with this code:</string>
+    <string name="blocks_host_players">%1$d of %2$d playing</string>
+    <string name="blocks_host_stop">Stop hosting</string>
+    <string name="blocks_portal_waits">The portal stays shut: it opens only with your whole group close by, or with whoever is far choosing Stay (Group).</string>
+    <string name="blocks_build_refused">The build mode opens only in a safe zone: a lit beacon, a Lamp-post, the Light, your Antessala or a completed laboratory.</string>
+    <string name="blocks_build_closed">The safe zone is gone (the beacon went out): the build mode closed.</string>
+    <string name="blocks_build_exit">Leave</string>
+    <string name="blocks_build_undo">Undo</string>
+    <string name="blocks_build_redo">Redo</string>
+    <string name="blocks_build_tool_block">Block</string>
+    <string name="blocks_build_tool_line">Line</string>
+    <string name="blocks_build_tool_floor">Floor</string>
+    <string name="blocks_build_tool_wall">Wall</string>
+    <string name="blocks_build_tool_select">Select</string>
+    <string name="blocks_build_tool_paste">Paste</string>
+    <string name="blocks_build_tool_top">Top</string>
+    <string name="blocks_build_tool_foot">Foot</string>
+    <string name="blocks_build_copy">Copy</string>
+    <string name="blocks_build_cancel">Cancel</string>
+    <string name="blocks_build_turn">Turn</string>
+    <string name="blocks_build_mirror_x">Mirror X</string>
+    <string name="blocks_build_mirror_z">Mirror Z</string>
+    <string name="blocks_build_erase">Erase</string>
+    <string name="blocks_build_up">Up</string>
+    <string name="blocks_build_down">Down</string>
+    <string name="blocks_build_notebook">Notebook</string>
+    <string name="blocks_build_notebook_save">Keep the copy</string>
+    <string name="blocks_build_notebook_name">Name</string>
+    <string name="blocks_build_notebook_use">Paste this</string>
+    <string name="blocks_build_notebook_rename">Rename</string>
+    <string name="blocks_build_notebook_delete">Throw away</string>
+    <string name="blocks_build_notebook_empty">The notebook is empty. Select a box, copy it, and keep the copy here.</string>
+    <string name="blocks_build_notebook_size">%1$d × %2$d × %3$d</string>
+    <string name="blocks_build_plan_name">Plan %1$d</string>
+    <string name="blocks_build_tab_buildings">Buildings</string>
+    <string name="blocks_build_tab_objects">Objects</string>
+    <string name="blocks_build_notebook_tag">Tag (a tree: metal/pipe)</string>
+    <string name="blocks_build_notebook_open_tag">Open</string>
+    <string name="blocks_build_notebook_up">Back</string>
+    <string name="blocks_build_notebook_move">Move here</string>
+    <string name="blocks_build_notebook_moving">Choose a tab and a tag, then Move here</string>
+    <string name="blocks_build_notebook_profile">Kept with you, for any world</string>
+    <string name="blocks_build_notebook_world">Kept in this world</string>
+    <string name="blocks_build_notebook_top">All</string>
+    <string name="blocks_build_said_no_board">The build mode opens with a drafting board (workbench: 2 planks and a stick).</string>
+    <string name="blocks_build_said_not_block">Choose a block to draw with.</string>
+    <string name="blocks_build_said_too_big">Too big: draw it in parts.</string>
+    <string name="blocks_build_said_copied">Copied: choose Paste to put it somewhere.</string>
+    <string name="blocks_build_said_no_copy">Nothing copied yet: select a box and copy it.</string>
+    <string name="blocks_build_said_saved">Kept in the notebook.</string>
+    <string name="blocks_build_said_full">The notebook is full: throw a plan away first.</string>
+    <string name="blocks_build_said_taken">Plan ready: choose where to paste it.</string>
+    <string name="blocks_build_said_dropped">Plan thrown away.</string>
+    <string name="blocks_build_said_busy">Still putting up the last drawing…</string>
+    <string name="blocks_build_said_nothing">Nothing can be drawn there: outside the zone, or not yours to build in.</string>
+    <string name="blocks_build_said_no_paste">Here only the host\'s group may paste.</string>
+    <string name="blocks_build_keys">Q: tool · click: put / take · Enter: copy · Backspace: cancel · R: turn · X, C: mirror · Ctrl+Z, Ctrl+Y: undo, redo · N: keep · [ ]: plans · L: paste a plan · Del: throw away · O: other tab · B: leave</string>
+    <string name="blocks_bag_full">Your bag is full.</string>
+    <string name="blocks_chest_hint">Tap a thing to move all of it across. Recipes and building also use the chests of your base (within 16 blocks).</string>
+    <string name="blocks_chest_not_empty">Empty the chest before breaking it.</string>
+    <string name="blocks_chest_full">The chest is full.</string>
+    <string name="blocks_chest_too_many">Too many chests in this world.</string>
+    <string name="blocks_talk_drawn">%1$s, %2$s</string>
+    <string-array name="surv_cast_names">
+        <item>Mr. Jorge</item>
+        <item>Marta</item>
+        <item>Joana</item>
+        <item>Hélio</item>
+        <item>Lucas</item>
+        <item>Pedro</item>
+        <item>Márcio</item>
+        <item>Ana</item>
+        <item>Teixeira</item>
+        <item>Caio</item>
+    </string-array>
+    <string-array name="surv_names">
+        <item>Cida</item>
+        <item>Zé</item>
+        <item>Rita</item>
+        <item>Tião</item>
+        <item>Lúcia</item>
+        <item>Nando</item>
+        <item>Dalva</item>
+        <item>Beto</item>
+        <item>Graça</item>
+        <item>Juca</item>
+        <item>Rosa</item>
+        <item>Edu</item>
+        <item>Nena</item>
+        <item>Vado</item>
+        <item>Celina</item>
+        <item>Chico</item>
+        <item>Iara</item>
+        <item>Dinho</item>
+        <item>Socorro</item>
+        <item>Tonho</item>
+        <item>Lia</item>
+        <item>Bené</item>
+        <item>Dora</item>
+        <item>Neto</item>
+    </string-array>
+    <string-array name="surv_trades">
+        <item>from the bakery</item>
+        <item>from the garage</item>
+        <item>from the boats</item>
+        <item>from the school</item>
+        <item>from the sewing shop</item>
+        <item>from the farm</item>
+        <item>from the power plant</item>
+    </string-array>
+    <string-array name="surv_line_jorge">
+        <item>arrive|Well… you lit the tower. It\'s been a long time since I saw a light like that.</item>
+        <item>hello|Hey. Come on over.</item>
+        <item>hello|All in one piece? Good, then.</item>
+        <item>day|A good wall is a wall built without hurry. Whoever built these houses was in a hurry.</item>
+        <item>day|That beacon didn\'t fall from the sky. Someone built it. And someone knew what it was for.</item>
+        <item>night|When I was young, nights were for sleeping. Now they\'re for counting who\'s left.</item>
+        <item>rumor|Over towards the sunrise there are some old houses. One of them still has a whole stove.</item>
+        <item>lit|Another tower lit. You\'re doing what plenty of grown folks never did.</item>
+        <item>ask|Could you get me some bricks? I want to close up that corner properly.</item>
+        <item>thanks|That\'s it. Now I can work.</item>
+        <item>trade|Plaster I have. Stone is what I lack. Want to deal?</item>
+        <item>dim|The light is failing. That\'s no fault. Someone tampered with it.</item>
+        <item>bye|Go with God. Or with whoever.</item>
+        <item>note|You found the group\'s phone? Then you read what I said about the back room. It worked, you know.</item>
+        <item>remember|That corner held up with your bricks. Thanks again.</item>
+    </string-array>
+    <string-array name="surv_line_marta">
+        <item>arrive|Oh God, light. Real light. Sorry, I… I need to sit down a bit.</item>
+        <item>hello|Hi! Did you eat today? Tell the truth.</item>
+        <item>hello|Let me see that hand. Okay, it\'s all fine.</item>
+        <item>day|Water, food, fire, walls. In that order. The rest can wait.</item>
+        <item>day|The little dawn creatures don\'t run from me. I think they know who looks after them.</item>
+        <item>night|I still hear Toninho\'s horse. It didn\'t even neigh. That\'s what gets me.</item>
+        <item>rumor|The dawn creatures come down to the valley at sunrise. I saw a herd by the water.</item>
+        <item>lit|Another tower? We\'re going to make it. We really are.</item>
+        <item>ask|If you find meat or berries, bring them here? Some people here haven\'t eaten properly in days.</item>
+        <item>thanks|You\'re an angel. Okay, you\'re not, but today you are.</item>
+        <item>trade|I\'ll give you cooked food. Roasted, still warm. Deal?</item>
+        <item>dim|It\'s flickering. Why is it flickering? Someone tell me that\'s normal.</item>
+        <item>bye|Be back before dark, okay?</item>
+        <item>note|You heard my message about Toninho\'s horse? I don\'t even remember sending it.</item>
+        <item>remember|We ate well that night, thanks to you.</item>
+    </string-array>
+    <string-array name="surv_line_joana">
+        <item>arrive|Have you seen a boy? Fifteen, skinny, hair like this… Caio. His name is Caio.</item>
+        <item>hello|Any news?</item>
+        <item>hello|Hi. Sit down, you look cold.</item>
+        <item>day|I left the kitchen light on. He said it went out by itself.</item>
+        <item>day|Sewing calms me. Stitch, stitch, stitch. Don\'t think, just sew.</item>
+        <item>night|Every day I say \"today he comes back\". One day I\'ll be right.</item>
+        <item>rumor|People say those who were taken are alive on the other side. I choose to believe it.</item>
+        <item>lit|Every tower lit is one more way for him to come back.</item>
+        <item>ask|Look for him for me? Wherever you go. Please.</item>
+        <item>thanks|Thank you. With all my heart.</item>
+        <item>trade|Bring me hide and wool and I\'ll make you a coat. The way I used to make them for him.</item>
+        <item>dim|No. Don\'t let it go out. If it goes out he won\'t find the way.</item>
+        <item>bye|Be careful out there. For him and for you.</item>
+        <item>note|You found his phone. I sent so many messages… he never answered.</item>
+        <item>found|You found him? Where?! Is he okay? Tell me he\'s okay.</item>
+        <item>found|Early tomorrow. He said early tomorrow? I won\'t sleep.</item>
+        <item>reunion|Caio?… Caio! My son, my son…</item>
+        <item>remember|I\'ll never forget what you did. Never.</item>
+    </string-array>
+    <string-array name="surv_line_helio">
+        <item>arrive|They didn\'t take me. I waited all night and they walked right past me. Why?</item>
+        <item>hello|You again. Lighting lights.</item>
+        <item>day|Every tower you light closes a door. Have you thought about what\'s on the other side?</item>
+        <item>day|They don\'t eat anyone. Have you ever wondered why?</item>
+        <item>night|Listen. Far off. They\'re calling.</item>
+        <item>rumor|Someone commands them. Someone who isn\'t one of them. I dreamt of a man in white.</item>
+        <item>lit|Another door closed. I hope you know what you\'re doing.</item>
+        <item>ask|Could you find me a small light? Just for the window. So they can see the way.</item>
+        <item>dim|You see? The light isn\'t yours. It never was.</item>
+        <item>bye|Go in peace.</item>
+        <item>note|You read my leaflet. So you know I warned you.</item>
+        <item>thanks|Thank you. They\'ll see the way.</item>
+        <item>remember|The light in my window… sometimes I think something looks back.</item>
+    </string-array>
+    <string-array name="surv_line_lucas">
+        <item>arrive|I promised Pedro I wouldn\'t disappear again. So… here I am.</item>
+        <item>hello|Hey. Sit down.</item>
+        <item>day|There\'s no sun there. Here I stare at it until my eyes hurt.</item>
+        <item>day|I said they chased me. Now I don\'t know if it was them. There were other things there.</item>
+        <item>night|If you ever end up there: don\'t run. Hide. And listen for the hum.</item>
+        <item>rumor|Down there are holes where people hide. Sometimes one of them is there too. Quiet.</item>
+        <item>lit|Every one of these lights… you can feel it on the other side. I swear.</item>
+        <item>trade|I found some things in a fallen house. Want to see?</item>
+        <item>bye|Watch out for the mist.</item>
+        <item>note|You heard the messages I sent Pedro. Then you know as much as I do.</item>
+        <item>thanks|Thanks. Really.</item>
+        <item>remember|When you come back from there, and you will, come and tell me.</item>
+    </string-array>
+    <string-array name="surv_line_pedro">
+        <item>arrive|Nice place, huh? Got Wi-Fi? Kidding. Kidding.</item>
+        <item>hello|Look who\'s here! The tower lighter!</item>
+        <item>day|Lucas doesn\'t talk much. I talk for two. It balances out.</item>
+        <item>night|Two weeks. I thought I\'d lost him. Man… it still hasn\'t sunk in.</item>
+        <item>rumor|They say there\'s a saw in some old house around here. A good one, a real one.</item>
+        <item>ask|Could you get me wood? I want to make a table. A real table, with legs and all.</item>
+        <item>thanks|Yes! Tonight we eat sitting down!</item>
+        <item>trade|I\'ve got a good knife and a crooked axe. But it cuts. Deal?</item>
+        <item>bye|Come back without a scratch, okay!</item>
+        <item>note|You found my phone? I dropped it running after Lucas.</item>
+        <item>remember|The table came out crooked, but it\'s ours. Sit down.</item>
+    </string-array>
+    <string-array name="surv_line_marcio">
+        <item>arrive|Can we stay? She hasn\'t eaten in two days. I don\'t care about me.</item>
+        <item>hello|Hi. Keep it down, she just fell asleep.</item>
+        <item>day|She still leaves dog food by the door. Every day. I don\'t have the heart to take it away.</item>
+        <item>night|She said sorry to me for opening the door. Seven years old, saying sorry.</item>
+        <item>rumor|I heard animals that were taken sometimes come back. Don\'t tell her yet.</item>
+        <item>ask|Wool or hide, whatever you find. It\'s cold here at night.</item>
+        <item>thanks|Thank you. She\'ll sleep warm tonight.</item>
+        <item>bye|Take care.</item>
+        <item>note|You found her note. I know it by heart.</item>
+        <item>remember|She slept the whole night, warm. It had been a while.</item>
+    </string-array>
+    <string-array name="surv_line_ana">
+        <item>arrive|Have you seen a dog? He\'s brown and one ear sticks up.</item>
+        <item>hello|Have you seen a dog? He\'s brown and one ear sticks up.</item>
+        <item>day|The dawn critters like me. One let me pet it.</item>
+        <item>night|Biscoito is scared of the dark. Is there light where he is?</item>
+        <item>rumor|Dad says I can\'t leave the sanctuary. But I saw a purple light far away.</item>
+        <item>bye|Bye! Come back tomorrow!</item>
+        <item>note|Did you read my note? I wrote it in my best handwriting.</item>
+        <item>remember|You\'re nice. Almost as nice as Biscoito.</item>
+    </string-array>
+    <string-array name="surv_line_teixeira">
+        <item>arrive|You read my notes. You did, didn\'t you? Nobody else knew how to relight them.</item>
+        <item>hello|Sit here. Let me show you something on the map.</item>
+        <item>day|The tower\'s crystal isn\'t ordinary glass. Someone knew a lot about the mist before it came.</item>
+        <item>night|I should have lit them all. I had the lamps. I lacked the courage.</item>
+        <item>rumor|Two lamps and three panes of glass per tower. Don\'t forget: a dark tower is an open door.</item>
+        <item>lit|All of them lit. I never thought I\'d see it.</item>
+        <item>ask|Glass and lamps. The more, the better.</item>
+        <item>dim|That thing stuck on the crystal isn\'t ours. Break it. Break it before it goes out for good.</item>
+        <item>bye|Good luck.</item>
+        <item>note|My notes! I thought they were lost with the tower.</item>
+        <item>thanks|That\'s it. With this we can relight another one if we need to.</item>
+        <item>trade|Bring me sand and I\'ll give you back glass.</item>
+        <item>remember|You did what I didn\'t have the courage to do. I won\'t forget it.</item>
+    </string-array>
+    <string-array name="surv_line_caio">
+        <item>found|Who are you? Are you… are you from up there? From the light?</item>
+        <item>found|My mom… is she alive? Is she alive?</item>
+        <item>found|Go. I know the way to the hum. I\'ll be there early tomorrow.</item>
+        <item>arrive|I said I\'d come. Where is she?</item>
+        <item>hello|Hey. My mom won\'t leave me alone now. I don\'t mind.</item>
+        <item>day|Down there one of them stayed by my side. One of them. He\'s the one who got me away from the stitched things.</item>
+        <item>night|I still don\'t sleep well. I keep waiting for the noise.</item>
+        <item>rumor|The things that hunt down there aren\'t the tall ones. They\'re others. Stitched. They never stop.</item>
+        <item>note|You found my phone? The last thing I wrote was \"mom\".</item>
+        <item>reunion|Mom… I thought… I thought you weren\'t going to…</item>
+    </string-array>
+    <string-array name="surv_temper_0">
+        <item>how|I\'m well! Well, as well as anyone, but let me tell you why.</item>
+        <item>arrive|Wow, what a place! I walked three days, three! I slept in a tree. In a tree!</item>
+        <item>hello|Oh, you! Sit, sit, let me tell you something.</item>
+        <item>day|Before all this I used to complain about traffic. Traffic! Can you believe it?</item>
+        <item>night|Say something, because if nobody talks I start hearing the mist.</item>
+        <item>bye|Leaving already? Fine, but come back, I haven\'t finished the story.</item>
+        <item>ask|Oh, if you find me a few things, I\'ll tell you the whole story!</item>
+        <item>thanks|You\'re a dear! Sit down and I\'ll tell you the rest.</item>
+        <item>trade|Want to trade? I\'d trade anything for a good chat. Kidding, I want the thing too.</item>
+        <item>remember|I\'m still telling everyone what you did for me!</item>
+        <item>accept|Oh, why not! I\'ll give it a go, and then I\'ll tell you all about it.</item>
+        <item>refuse|Me? That? No, no, that\'s not for me.</item>
+    </string-array>
+    <string-array name="surv_temper_1">
+        <item>how|Same as yesterday. Why do you care?</item>
+        <item>arrive|Who\'s in charge here? Nobody? Better that way.</item>
+        <item>hello|What do you want?</item>
+        <item>day|A light that never goes out… there\'s no such thing. Sooner or later it does.</item>
+        <item>night|I don\'t sleep with my back to the door. Never again.</item>
+        <item>bye|Go. And look behind you now and then.</item>
+        <item>ask|I need something. But don\'t tell anyone I asked.</item>
+        <item>thanks|Hm. Thanks. You\'re different.</item>
+        <item>trade|Show me what you\'ve got first.</item>
+        <item>remember|You did what you said. Few people do.</item>
+        <item>accept|Fine. But I\'m doing it my way.</item>
+        <item>refuse|No. Find someone else.</item>
+    </string-array>
+    <string-array name="surv_temper_2">
+        <item>how|Never better! The world ended and I still have my jokes.</item>
+        <item>arrive|They said there was light and food here. Even if it\'s just light, I\'m staying.</item>
+        <item>hello|Here comes the one who saves the day! Where\'s the cape?</item>
+        <item>day|At least the end of the world has no bills.</item>
+        <item>night|You know what\'s worse than the mist? My cooking. I swear.</item>
+        <item>bye|Come back alive, I\'m no good at farewell speeches.</item>
+        <item>ask|Could you get me a little something? Last one, I promise. This week.</item>
+        <item>thanks|That\'s it! I\'ll make a statue of you. Out of clay. A small one.</item>
+        <item>trade|Deal of the day: I trade anything, no guarantees.</item>
+        <item>remember|Look who\'s here: my favourite person! After my mom.</item>
+        <item>accept|Sure, what could go wrong? Don\'t answer that.</item>
+        <item>refuse|I\'d be terrible at it. Trust me, you don\'t want that.</item>
+    </string-array>
+    <string-array name="surv_temper_3">
+        <item>how|I\'m… all right. Thank you for asking.</item>
+        <item>arrive|…good.</item>
+        <item>hello|Hi.</item>
+        <item>day|Good sun today.</item>
+        <item>night|…I had a family.</item>
+        <item>bye|Careful.</item>
+        <item>ask|If you can… this.</item>
+        <item>thanks|…thanks.</item>
+        <item>trade|I have this.</item>
+        <item>remember|…thanks again.</item>
+        <item>accept|…all right.</item>
+        <item>refuse|…no.</item>
+    </string-array>
+    <string-array name="surv_temper_4">
+        <item>how|Fine. Busy. Ask me after the work is done.</item>
+        <item>arrive|Right. Who\'s in charge of water? Nobody? Then it\'s me now.</item>
+        <item>hello|Good, you came. There\'s work.</item>
+        <item>day|Fire lit, door shut, food counted. Simple as that.</item>
+        <item>night|Watch shifts: me first. Then someone who doesn\'t snore.</item>
+        <item>bye|Be back before dark. That\'s an order. Fine, a request.</item>
+        <item>ask|I need this by tomorrow. Can you?</item>
+        <item>thanks|Great. Well done.</item>
+        <item>trade|A fair trade. No more, no less.</item>
+        <item>remember|We need people like you. Make yourself at home.</item>
+        <item>accept|Good thinking. Consider it done.</item>
+        <item>refuse|No. I know where I\'m needed, and it\'s not there.</item>
+    </string-array>
+    <string-array name="surv_belief_0">
+        <item>night|We did something very wrong for this to come.</item>
+        <item>rumor|They say the mist doesn\'t get into an old church. Faith or thick walls, who knows.</item>
+    </string-array>
+    <string-array name="surv_belief_1">
+        <item>night|My grandma said they\'re lost souls looking for the way home.</item>
+        <item>rumor|Some people heard them crying. Real crying, like people.</item>
+    </string-array>
+    <string-array name="surv_belief_2">
+        <item>night|There\'s an explanation. Cracks in the air don\'t appear out of nowhere.</item>
+        <item>rumor|I heard about a laboratory before all this. Nobody knew what they did there.</item>
+    </string-array>
+    <string-array name="surv_belief_3">
+        <item>night|What if they\'re trying to warn us? What if we\'re the ones who don\'t understand?</item>
+        <item>rumor|A friend swears one of them pointed at him. Just pointed. And left.</item>
+    </string-array>
+    <string-array name="surv_belief_4">
+        <item>night|I don\'t think about it. I think about tomorrow. Tomorrow there has to be food.</item>
+        <item>rumor|Rumours? All I know is there are good berries by the river.</item>
+    </string-array>
+    <!-- Playing together on a local network. -->
+    <string name="blocks_host">Play together</string>
+    <string name="blocks_host_title">Play %1$s together</string>
+    <string name="blocks_host_text">While you play this world, others can join it with this code, or with the address under it:</string>
+    <string name="blocks_host_no_address">This device has no network address others could reach now. Connect to Wi-Fi first.</string>
+    <string name="blocks_host_hint">The code works for whoever can reach this device: the same Wi-Fi, or the same private network over the internet (Tailscale, ZeroTier). Up to 4 play in a world a phone hosts. Everyone needs the same version of the game. With others in the world, the other side opens only when the group is together, and the world\'s mods run on this device: the others see their things.</string>
+    <string name="blocks_host_start">Open and play</string>
+    <string name="blocks_join">Join a game</string>
+    <string name="blocks_join_description">Play in someone\'s world, with what you carried there last time.</string>
+    <string name="blocks_join_found">Games on this Wi-Fi</string>
+    <string name="blocks_join_looking">Looking… A game hosted on the same Wi-Fi shows up here.</string>
+    <string name="blocks_join_game">%1$s, by %2$s · %3$d of %4$d playing</string>
+    <string name="blocks_join_game_password">asks for a password</string>
+    <string name="blocks_join_game_other_version">another version of the game</string>
+    <string name="blocks_join_address">Invite code or address</string>
+    <string name="blocks_join_password">Password (if the game has one)</string>
+    <string name="blocks_join_hint">The code the host\'s game shows, like 1G58-0066-2KQE, or its address, like 192.168.0.12. You must be able to reach the host: the same Wi-Fi, or the same private network over the internet. Same version of the game.</string>
+    <string name="blocks_join_start">Join</string>
+    <string name="blocks_join_failed">Could not join: nobody answered at that code or address, the password was wrong or missing, there was no room for another player, or the versions of the game differ.</string>
+    <string name="blocks_join_newer_host">The game you tried to join is update %1$d; yours is update %2$d. Update Wardlight to join it.</string>
+    <string name="blocks_join_older_host">The game you tried to join is update %1$d; yours is update %2$d. Whoever hosts it needs to update Wardlight.</string>
+    <string name="blocks_land_denied">Land of %1$s: you may not %2$s here.</string>
+    <string name="blocks_land_free">Nobody owns this land. /land new 8 claims it.</string>
+    <string name="blocks_land_here">Land of %1$s. Build: %2$s. Break: %3$s. Chests: %4$s.</string>
+    <string name="blocks_land_claimed">Land of %1$s, %2$d blocks a side.</string>
+    <string name="blocks_land_taken">That crosses land that is already someone\'s.</string>
+    <string name="blocks_land_too_much">Past the limits of this world (%1$d columns left).</string>
+    <string name="blocks_land_not_yours">Only whoever speaks for it may do that.</string>
+    <string name="blocks_land_no_one">Nobody is called %1$s.</string>
+    <string name="blocks_land_done">Done.</string>
+    <string name="blocks_land_founded">%1$s is founded, and you head it.</string>
+    <string name="blocks_land_violated">%1$s broke the law of %2$s: %3$s.</string>
+    <string name="blocks_land_usage">/land [new 8 | grant who 8 | friend who | rule build|break|chests anyone|people|heads | give who | free] · /realm found name</string>
+    <string name="blocks_land_off">Land is only kept in the world, playing together.</string>
+    <string name="blocks_land_right_build">build</string>
+    <string name="blocks_land_right_break">break</string>
+    <string name="blocks_land_right_chests">open chests</string>
+    <string name="blocks_land_level_anyone">anyone</string>
+    <string name="blocks_land_level_people">its people</string>
+    <string name="blocks_land_level_heads">only who heads it</string>
+    <!-- What a survivor answers to what is said aloud (voice.c), when they have no line of their own: "kind|text"; %1$s is their name. -->
+    <string-array name="voice_lines">
+        <item>name|I\'m %1$s.</item>
+        <item>name|Name\'s %1$s. And you?</item>
+        <item>how|Getting by. The light helps.</item>
+        <item>how|Tired, but alive. That\'s something.</item>
+        <item>noneed|I\'m all right for now, thanks.</item>
+        <item>noneed|Nothing today. Maybe tomorrow.</item>
+        <item>work|What would you have me do?</item>
+        <item>nowork|I have my own corner to look after.</item>
+        <item>ok|All right.</item>
+        <item>ok|Fine by me.</item>
+        <item>welcome|Don\'t mention it.</item>
+        <item>welcome|Anytime.</item>
+        <item>huh|Huh?</item>
+        <item>learn|“%2$s”… “%2$s”. I\'ll remember that.</item>
+        <item>learn|So that\'s what you call it. %2$s.</item>
+        <item>known|%2$s! I know that one.</item>
+        <item>known|Ah, %2$s. You taught me.</item>
+        <item>far|Huh? I can\'t hear you from there. Come closer.</item>
+        <item>far|What? Speak up, or come over here!</item>
+        <item>huh|Sorry, say that again?</item>
+    </string-array>
+    <string name="voice_talk">Speak</string>
+    <string name="voice_listening">Listening…</string>
+    <string name="voice_you_said">You: %1$s</string>
+    <string name="voice_no_mic">Speaking to residents needs the microphone.</string>
+    <string name="voice_pack">The residents\' voices</string>
+    <string name="voice_pack_note">Natural voices for the residents, each their own, made on the phone (Piper). Without it, the phone\'s voice speaks.</string>
+    <string name="voice_write">Didn\'t get it? Write it</string>
+    <string name="voice_write_hint">What you meant</string>
+    <string name="voice_write_send">Send</string>
+    <string name="voice_side">Speak button</string>
+    <string name="voice_side_left">Left</string>
+    <string name="voice_side_right">Right</string>
+    <string name="voice_setting">Speak to residents</string>
+    <string name="voice_model_get">Get it (%1$d MB)</string>
+    <string name="voice_model_getting">Getting it… %1$d%%</string>
+    <string name="voice_model_ready">Ready</string>
+    <string name="voice_model_remove">Remove</string>
+    <string name="voice_model_failed">It could not be got. Try again with internet.</string>
+    <string name="voice_model_note">The game\'s own recognizer, got once. It stays on the phone, and your voice never leaves it.</string>
+    <string name="voice_model_phone">This phone already hears you by itself; the game\'s own recognizer is not needed.</string>
+</resources>

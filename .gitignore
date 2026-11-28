@@ -1,0 +1,32 @@
+# Gradle
+.gradle/
+build/
+.kotlin/
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Signing keys and secrets
+*.jks
+*.keystore
+keystore.properties
+# Shared key for debug builds only (see app/build.gradle.kts).
+!app/debug.keystore
+
+# Build output of the C game (game/build.sh, game/build-pc.sh)
+game/out/
+
+# Raw video stays out of the repository
+*.mp4
+*.mov
+*.mkv
+*.webm
+
+# OS
+.DS_Store
+__pycache__/

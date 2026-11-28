@@ -1,0 +1,109 @@
+package io.github.paviogames.wardlight
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.io.IOException
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+class VoiceGrammarTest {
+    private fun list(json: String): List<String> =
+        Regex("\"((?:[^\"\\\\]|\\\\.)*)\"").findAll(json).map { it.groupValues[1].replace("\\\"", "\"") }.toList()
+
+    @Test
+    fun listensForTheIntentionsNamesAndKnownWords() {
+        val pt = list(VoiceGrammar.build(true, listOf("Marta", "Seu Jorge"), listOf("Tábua", "candeia")))
+        // The intentions as said, with their accents: what the model's words are.
+        assertTrue(pt.containsAll(listOf("qual é o nome", "seu nome", "obrigado", "não", "do que você precisa")))
+        // Names and words, in lower case, whole and word by word, once each, and the rest as [unk].
+        assertTrue(pt.containsAll(listOf("marta", "seu jorge", "jorge", "tábua", "candeia")))
+        assertEquals(pt.size, pt.distinct().size)
+        assertEquals("[unk]", pt.last())
+        assertTrue(pt.none { it.any { c -> c.isUpperCase() } })
+        // Only the app's language.
+        assertTrue("thank you" !in pt)
+        val en = list(VoiceGrammar.build(false, emptyList(), listOf("Planks \"x\"")))
+        assertTrue(en.containsAll(listOf("thank you", "what's your name", "planks x")) && "obrigado" !in en)
+    }
+
+    @Test
+    fun readsWhatVoskSaid() {
+        assertEquals("qual é o seu nome", VoiceGrammar.text("""{"text" : "qual é o seu nome"}"""))
+        assertEquals("oi", VoiceGrammar.text("""{ "partial" : "[unk] oi" }"""))
+        assertEquals("", VoiceGrammar.text("""{"text" : ""}"""))
+        assertEquals("", VoiceGrammar.text("nothing"))
+        // What it heard means what the phone's recognizer would have meant.
+        assertEquals(VoiceIntents.NAME, VoiceIntents.match(VoiceGrammar.text("""{"text" : "seu nome"}""")))
+    }
+
+    @Test
+    fun aModelUnpacksWithoutItsFolderAndNothingOutside() {
+        val dir = kotlin.io.path.createTempDirectory("vosk").toFile()
+        fun zip(vararg entries: Pair<String, String>): File = File(dir, "m${entries.size}.zip").also { f ->
+            ZipOutputStream(f.outputStream()).use { z ->
+                for ((name, text) in entries) {
+                    z.putNextEntry(ZipEntry(name))
+                    z.write(text.toByteArray())
+                    z.closeEntry()
+                }
+            }
+        }
+        val into = File(dir, "pt")
+        VoskModels.unzip(zip("vosk-model-small-pt-0.3/README" to "pt", "vosk-model-small-pt-0.3/ivector/final.ie" to "x"), into)
+        assertEquals("pt", File(into, "README").readText())
+        assertTrue(File(into, "ivector/final.ie").isFile)
+        val bad = runCatching { VoskModels.unzip(zip("m/../../evil" to "no", "m/ok" to "ok"), File(dir, "en")) }
+        assertTrue(bad.exceptionOrNull() is IOException && !File(dir, "evil").exists())
+        dir.deleteRecursively()
+    }
+
+    @Test
+    fun modelsAreCheckedAndComeFromOursFirst() {
+        // SHA-256 of "abc", as the models' sums are written.
+        val abc = java.security.MessageDigest.getInstance("SHA-256").digest("abc".toByteArray())
+        assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", VoskModels.hex(abc))
+        for (m in listOf(VoskModels.PORTUGUESE, VoskModels.ENGLISH)) {
+            assertTrue(m.sha256.matches(Regex("[0-9a-f]{64}")))
+            assertTrue(m.urls.first().startsWith(VoskModels.MIRROR + "/") && m.urls.last().startsWith("https://alphacephei.com/"))
+            assertTrue(m.urls.all { it.endsWith("/${m.name}.zip") })
+        }
+        // Our copy is the release "pacotes-de-voz" of wardlight-mods, the residents' voice there too.
+        assertEquals("https://github.com/PavioGames/wardlight-mods/releases/download/pacotes-de-voz", VoskModels.MIRROR)
+        assertEquals(listOf(VoskModels.MIRROR + "/wardlight-voice-pt-1.zip"), PiperVoices.PORTUGUESE.urls)
+        assertEquals(31, VoskModels.PORTUGUESE.megabytes)
+        assertEquals(39, VoskModels.ENGLISH.megabytes)
+    }
+
+    @Test
+    fun theDeepCutIsTheGames() {
+        val cut = Regex("""#define MEMORY_CUT_VOICE (\d+)""").find(File("../game/memory.c").readText())!!.groupValues[1].toInt()
+        assertEquals(cut, VoiceTalk.MEMORY_CUT_VOICE)
+    }
+
+    @Test
+    fun theResidentsSpeakByParts() {
+        // Short lines are said whole; the pieces between commas join while they fit in about 2 s.
+        assertEquals(listOf("Oi, tudo bem?"), PiperVoices.parts("Oi, tudo bem?"))
+        val line = "Preciso de madeira, umas tábuas, e se puder, de carvão para a candeia. Volte antes da noite!"
+        val parts = PiperVoices.parts(line)
+        assertEquals(line, parts.joinToString(" "))
+        assertTrue(parts.size >= 3 && parts.all { it.length <= PiperVoices.PART_MOST })
+        // A long piece with no comma is cut at a space near its middle; a word is never cut.
+        val long = "uma frase muito comprida sem nenhuma vírgula que segue e segue até o fim do fôlego de quem fala"
+        val halves = PiperVoices.parts(long)
+        assertTrue(halves.size >= 2 && halves.all { it.length <= PiperVoices.PART_MOST })
+        assertEquals(long, halves.joinToString(" "))
+        // A comma inside a number is not a cut, and nothing is left empty.
+        assertEquals(listOf("São 3,5 blocos."), PiperVoices.parts("São 3,5 blocos."))
+        assertEquals(emptyList<String>(), PiperVoices.parts("  "))
+    }
+
+    @Test
+    fun theVoiceCountsWhatWasMeasured() {
+        // As measured: Vosk ~95 MB open; Piper 50 MB and 25 MB a second of its longest part.
+        assertEquals(95L shl 20, VoiceMemory.VOSK)
+        assertEquals(100L shl 20, VoiceMemory.piperHolds(2f))
+    }
+}
