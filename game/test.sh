@@ -299,10 +299,10 @@ if [ ! -s "$work/scripted play.state" ] || ! cmp -s "$work/scripted play.state" 
     echo "test.sh: the same play ended in two different states" >&2
     exit 1
 fi
-if [ -d "$media" ]; then
 # The same play under a memory ceiling too low to keep (WARDLIGHT_MEMORY_MB),
-# with the sound files: the game cuts as deep as it goes (the view, the
-# far meshes and blocks, the silent sounds) and ends in the very same state.
+# with the sound files when there are any: the game cuts as deep as it goes
+# (the view, the far meshes and blocks, the silent sounds) and ends in the
+# very same state.
 run "scripted play under a memory ceiling" WARDLIGHT_STEP_MS=16.667 WARDLIGHT_SEED=3 WARDLIGHT_DAY_SECONDS=12 \
     WARDLIGHT_CREATURES=40 HEADLESS_PLAY="$script" HEADLESS_FRAMES=900 WARDLIGHT_MEMORY_MB=40 HEADLESS_AUDIO=1 \
     WARDLIGHT_MEDIA="$media" WARDLIGHT_SAVE="$work/ceiling.hpbw"
@@ -313,9 +313,6 @@ if ! cmp -s "$work/scripted play.state" "$work/ceiling.state" ||
     grep -h -E '^blocks: (state|memory)' "$work/scripted play.log" "$work/scripted play under a memory ceiling.log"
     echo "test.sh: under a memory ceiling the game did not cut, or the play ended otherwise" >&2
     exit 1
-fi
-else
-    echo "skipped: the play under a memory ceiling (no sound files in assets/audio)"
 fi
 # Texture packs (texpacks.c): a pack's picture is shown, a picture that is
 # not a PNG or not of the pack's size leaves the game's with a line in the
