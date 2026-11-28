@@ -28,7 +28,7 @@ object BlocksDiscovery {
     const val PORT = 24911
 
     /** The protocol's version (NET_VERSION in game/net.c): another one cannot be joined. */
-    const val PROTOCOL = 13
+    const val PROTOCOL = 14
 
     const val NOTE_SIZE = 76
     private const val MAGIC = 0x4E414C57

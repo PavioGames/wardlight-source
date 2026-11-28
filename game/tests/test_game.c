@@ -12427,6 +12427,121 @@ static void test_plans_together(void) {
     flat_world(3);
 }
 
+/* Voices between players (net.c, MSG_VOICE_SAY and MSG_VOICE_SAID): a
+ * say crosses as words and their tune, cleaned at the host, only to those
+ * near enough to hear it, and checked again where it is heard. */
+static void test_voices_together(void) {
+    current = "voices between players";
+    static Game gm;
+    static SharedIo io_h;
+    int sv[2];
+    EXPECT(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0);
+    flat_world(3);
+    memset(&io_h, 0, sizeof io_h);
+    memset(&voice_in, 0, sizeof voice_in);
+    shared_world = 1;
+    game_init(&gm);
+    reset_known_players();
+    game_share(&gm);
+    EXPECT(net_host_start(&gm, 0));
+    Seat* h = game_join(&gm, 99, "Hugo", &io_h);
+    NetClient* c = &host.clients[0];
+    static NetConn peer;
+    conn_open(&c->conn, sv[0]);
+    conn_open(&peer, sv[1]);
+    c->io.magic = IO_MAGIC;
+    c->seat = game_join(&gm, 22, "Bia", &c->io);
+    c->sent = calloc(1, net_state_size);
+    Seat* b = c->seat;
+    EXPECT(h && b && c->sent);
+    if (!h || !b || !c->sent) return;
+    host.local = h;
+    h->body = (Player){20.5f, 4, 20.5f, 0, 0, 0, 0};
+    b->body = (Player){26.5f, 4, 20.5f, 0, 0, 0, 0}; /* 6 blocks away: heard whole */
+
+    VoiceSaid say;
+    memset(&say, 0, sizeof say);
+    snprintf(say.text, sizeof say.text, "oi tudo");
+    say.words = 2;
+    say.tone[0] = (VoiceTone){0, 0, 0, 30, 10};
+    say.tone[1] = (VoiceTone){12, 16, -6, 40, 0};
+    say.voice = 'f';
+    EXPECT(voice_said_fits(&say));
+
+    /* Bia says it: Hugo, the host's own player, hears it whole; she is not sent her own. */
+    uint8_t got[VOICE_PLAYER_BYTES];
+    host_voice_say(c, (const uint8_t*)&say);
+    EXPECT(voice_player_take(got) && got[0] == 100 && !memcmp(got + 1, &say, sizeof say));
+    conn_flush(&c->conn);
+    uint8_t msg[sizeof(NetVoiceSaid)];
+    size_t msg_n[1];
+    EXPECT(plans_heard(&peer, MSG_VOICE_SAID, msg, sizeof msg, msg_n, 1) == 0);
+
+    /* Hugo says it: Bia is sent it, with who and how far; there it is heard. */
+    VoiceSaid mine = say;
+    net_voice_say(&mine);
+    conn_flush(&c->conn);
+    EXPECT(plans_heard(&peer, MSG_VOICE_SAID, msg, sizeof msg, msg_n, 1) == 1 && msg_n[0] == sizeof(NetVoiceSaid));
+    NetVoiceSaid v;
+    memcpy(&v, msg, sizeof v);
+    EXPECT(v.seat == (uint16_t)(h - seats) && v.decimetres == 60 && !memcmp(&v.said, &say, sizeof say));
+    EXPECT(!voice_player_take(got)); /* (the host does not hear itself) */
+    EXPECT(net_voice_heard(&v) && voice_player_take(got) && got[0] == 100);
+
+    /* Too far, or in another place: not sent. */
+    b->body.x = 20.5f + VOICE_PLAYERS_FAR + 2;
+    mine = say;
+    host_voice_said(h, &mine);
+    conn_flush(&c->conn);
+    EXPECT(plans_heard(&peer, MSG_VOICE_SAID, msg, sizeof msg, msg_n, 1) == 0);
+    b->body.x = 26.5f;
+
+    /* The host cleans what it relays: a control character goes, the tune stays. */
+    mine = say;
+    mine.text[2] = '\n';
+    host_voice_said(h, &mine);
+    conn_flush(&c->conn);
+    EXPECT(plans_heard(&peer, MSG_VOICE_SAID, msg, sizeof msg, msg_n, 1) == 1);
+    memcpy(&v, msg, sizeof v);
+    EXPECT(!memchr(v.said.text, '\n', sizeof v.said.text) && v.said.words <= 2);
+
+    /* A client trusts nothing: a seat past the seats, a distance past
+     * hearing, a tune out of its limits (heard as plain words), a text
+     * with no end. An honest host's says pass untouched (above). */
+    NetVoiceSaid bad;
+    memset(&bad, 0, sizeof bad);
+    bad.said = say;
+    bad.seat = MAX_PLAYERS;
+    EXPECT(!net_voice_heard(&bad));
+    bad.seat = 0, bad.decimetres = (uint16_t)(VOICE_PLAYERS_FAR * 10 + 10);
+    EXPECT(!net_voice_heard(&bad));
+    bad.decimetres = 0, bad.said.tone[1].length = 0;
+    EXPECT(net_voice_heard(&bad) && voice_player_take(got));
+    memcpy(&bad.said, got + 1, sizeof bad.said);
+    EXPECT(bad.said.words == 0 && !strcmp(bad.said.text, "oi tudo") && bad.said.voice == 'f');
+    memset(bad.said.text, 'a', sizeof bad.said.text);
+    bad.said.words = 0;
+    EXPECT(net_voice_heard(&bad) && voice_player_take(got) && got[1 + offsetof(VoiceSaid, text) + sizeof bad.said.text - 1] == 0);
+
+    /* As many as the chat lets a player write, no more. */
+    int heard = 0;
+    for (int k = 0; k < 3 * CHAT_BURST; k++) {
+        VoiceSaid again = say;
+        host_voice_say(c, (const uint8_t*)&again);
+        while (voice_player_take(got)) heard++;
+    }
+    EXPECT(heard >= 1 && heard <= CHAT_BURST + 1);
+
+    host.local = NULL;
+    net_host_stop(&gm);
+    conn_close(&peer);
+    memset(&voice_in, 0, sizeof voice_in);
+    shared_world = 0;
+    reset_known_players();
+    game_init(&gm);
+    flat_world(3);
+}
+
 /* Land (land.c): who owns what, as a server keeps it. A player claims,
  * another may not change anything there; friends, realms, an office that
  * changes hands, a concession inside, law instead of a lock, the limits,
@@ -16009,6 +16124,7 @@ int main(int argc, char** argv) {
     test_send_known();
     test_build_together();
     test_plans_together();
+    test_voices_together();
     test_mist_memo();
     test_zone_map();
     test_seats_gather();

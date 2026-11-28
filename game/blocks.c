@@ -1329,6 +1329,10 @@ int blocks_main(int argc, char** argv) {
             VoiceSaid echo;
             if (voice_said_take(&echo)) voice_player_heard(&echo, 0);
         }
+        { /* played together: to the others, as words and their tune (net.c) */
+            VoiceSaid aloud;
+            if ((client.open || (host.open && host.local)) && voice_said_take(&aloud)) net_voice_say(&aloud);
+        }
         if (platform->player_said) { /* other players' says, for the app to say aloud */
             uint8_t said[VOICE_PLAYER_BYTES];
             while (voice_player_take(said)) platform->player_said(said, (int)sizeof said);

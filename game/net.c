@@ -55,7 +55,7 @@ typedef int NetSocket;
 /* 12: the build mode's asks (SharedIo 1012 to 1019) go from a client to
  * its host, in MSG_INPUT (io_app; build.c, session A); and SharedIo grows
  * to 1152 bytes, the palette to 64 places (the integrating session). */
-#define NET_VERSION 13
+#define NET_VERSION 14
 #define NET_MAX_MESSAGE (4u << 20)
 /* A host holds back a player's next state while more than this waits to go
  * to them (net_host_send): more than the chunks it keeps going to a player
@@ -101,6 +101,8 @@ enum {
     MSG_PLAN_USE,  /* client: a plan of its player's own notebook (plan_encode's bytes), as their copy to paste */
     MSG_PLAN_KEEP, /* host: the player's copy as a plan's bytes, for their own notebook (they said SAY_PLAN "s<name>") */
     MSG_PLACED,    /* host: NetPlaced, a plan put in the world near the player, then its bytes (none: taken away) */
+    MSG_VOICE_SAY,  /* client: a VoiceSaid (voice.c), what its player said aloud: words and their tune, never sound */
+    MSG_VOICE_SAID, /* host: NetVoiceSaid, another player's say, to whoever is near enough to hear it */
 };
 enum { NET_REFUSED_VERSION = 1, NET_REFUSED_FULL, NET_REFUSED_HELLO, NET_REFUSED_BANNED, NET_REFUSED_KICKED, NET_REFUSED_PASSWORD, NET_REFUSED_CLOSED };
 enum { NET_AWAY_PAUSED = 1 };
@@ -1419,6 +1421,72 @@ static void host_said(NetClient* c, const uint8_t* payload) {
     host_say(c->seat, c->seat->name, say.kind, say.text);
 }
 
+/* ---- Voices between players --------------------------------------------- */
+
+/* What a player said aloud crosses as words and their tune (voice.c,
+ * VoiceSaid), never as sound: each phone says it in the speaker's profile
+ * voice. The host cleans it as it does what players write, and sends it
+ * only to those near enough to hear it, with how far they are. */
+typedef struct {
+    uint16_t seat;       /* who said it: its place in the seats */
+    uint16_t decimetres; /* how far from the receiving player, in tenths of a block */
+    VoiceSaid said;
+} NetVoiceSaid;
+_Static_assert(sizeof(NetVoiceSaid) == 4 + sizeof(VoiceSaid), "a voice crosses with nothing between its fields");
+
+/* Seat from said [s] (its text not yet cleaned): kept clean, and sent to
+ * every other player in the same place within hearing; the host's own
+ * player hears it here. */
+static void host_voice_said(Seat* from, VoiceSaid* s) {
+    if (!from) return;
+    s->text[sizeof s->text - 1] = 0;
+    chat_clean(s->text, sizeof s->text);
+    voice_said_mend(s);
+    if (!s->text[0]) return;
+    for (int k = -1; k < MAX_PLAYERS; k++) {
+        Seat* to = k < 0 ? host.local : host.clients[k].seat;
+        if (!to || to == from || to->dim != from->dim || (k >= 0 && !host.clients[k].sent)) continue;
+        float dx = to->body.x - from->body.x, dy = to->body.y - from->body.y, dz = to->body.z - from->body.z;
+        float d = sqrtf(dx * dx + dy * dy + dz * dz);
+        if (!(d <= VOICE_PLAYERS_FAR)) continue;
+        if (k < 0) {
+            VoiceSaid heard = *s;
+            voice_player_heard(&heard, d);
+            continue;
+        }
+        NetVoiceSaid out;
+        memset(&out, 0, sizeof out);
+        out.seat = (uint16_t)(from - seats);
+        out.decimetres = (uint16_t)(d * 10 + 0.5f);
+        out.said = *s;
+        conn_send(&host.clients[k].conn, MSG_VOICE_SAID, &out, sizeof out);
+    }
+}
+
+/* A client's say aloud: as many as it may write (the chat's tokens). */
+static void host_voice_say(NetClient* c, const uint8_t* payload) {
+    VoiceSaid said;
+    memcpy(&said, payload, sizeof said);
+    double now = now_ms();
+    c->say_tokens += (now - c->say_at) / 1000.0 * CHAT_PER_SECOND;
+    if (c->say_tokens > CHAT_BURST || c->say_at == 0) c->say_tokens = CHAT_BURST;
+    c->say_at = now;
+    if (c->say_tokens < 1) return;
+    c->say_tokens -= 1;
+    host_voice_said(c->seat, &said);
+}
+
+/* At a client: another player's say, checked as anything a host sends
+ * (the text cleaned, the tune in its limits or dropped, the distance
+ * within hearing), and kept for the app to say aloud. Returns whether it
+ * is heard. */
+static int net_voice_heard(NetVoiceSaid* v) {
+    if (v->seat >= MAX_PLAYERS) return 0;
+    v->said.text[sizeof v->said.text - 1] = 0;
+    chat_clean(v->said.text, sizeof v->said.text);
+    return voice_player_heard(&v->said, v->decimetres / 10.0f);
+}
+
 /* ---- Who a host lets in -------------------------------------------------- */
 
 /* Where player id is in the list of those not let in, or -1. */
@@ -2207,6 +2275,7 @@ static void net_host_receive(Game* gm) {
                 }
             }
             else if (type == MSG_SAY && c->seat && n == sizeof(NetSay)) host_said(c, payload);
+            else if (type == MSG_VOICE_SAY && c->seat && n == sizeof(VoiceSaid)) host_voice_say(c, payload);
             else if (type == MSG_PING && n == sizeof(double)) conn_send(&c->conn, MSG_PONG, payload, n);
             else if (type == MSG_PONG && c->seat && n == sizeof(double)) c->ping_ms = net_pong(payload, c->ping_ms);
             else if (type == MSG_PACK_ASK && c->seat && n == sizeof(NetPackAsk)) host_pack_asked(c, payload);
@@ -2580,6 +2649,13 @@ static struct {
     size_t state_size; /* the host's state: this build's, or as the host's description says (net_plan) */
     uint8_t input_sent[IO_SIZE]; /* the io_app bytes the host has from this player (io_app_pack): the next input is what differs */
 } client;
+
+/* This player's say aloud: to the host when joined, to those near when
+ * hosting (the game, each frame, with what voice_said_take gave). */
+static void net_voice_say(VoiceSaid* s) {
+    if (client.open) conn_send(&client.conn, MSG_VOICE_SAY, s, sizeof *s);
+    else if (host.open && host.local) host_voice_said(host.local, s);
+}
 
 /* ---- Plans, at a client (the build mode, stage 5) ----------------------- */
 
@@ -3420,6 +3496,10 @@ static void client_read(SharedIo* io) {
                 client.away_at = now_ms();
                 printf("blocks: the host stepped away\n");
             }
+        } else if (type == MSG_VOICE_SAID && n == sizeof(NetVoiceSaid)) {
+            NetVoiceSaid v;
+            memcpy(&v, payload, sizeof v);
+            if (net_voice_heard(&v)) printf("blocks: heard a player say: %s\n", v.said.text); /* what does not fit is dropped */
         } else if (type == MSG_SAID && n == sizeof(NetSaid)) {
             NetSaid said;
             memcpy(&said, payload, sizeof said);
