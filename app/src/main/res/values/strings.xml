@@ -602,6 +602,9 @@
         <item>reply|Me too. Every night.</item>
         <item>craft_heat|I know my craft, but this fire will not do. It needs a real furnace, much hotter.</item>
         <item>craft_heat|With a fire like this I cannot work. Give me a heat that melts what I work, and you will see.</item>
+        <item>teach_cook|You keep coming back, so watch: the meat goes over the fire, never in it, until the water in it has boiled off. Turn it once. That\'s all.</item>
+        <item>teach_glass|Third time: I\'ll show you. Fine sand, a little ash, and a fire that melts stone: a closed furnace, fed with coal, far hotter than a campfire. Then you wait.</item>
+        <item>teach_smith|Since you keep at it, here\'s how: get the metal glowing in a coal fire, then strike it while it\'s hot. Cold, it cracks. Hot, it bends.</item>
     </string-array>
     <string-array name="soc_player_calls">
         <item>new_m|the new guy</item>

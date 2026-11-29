@@ -32,6 +32,8 @@ object SurvivorLines {
         "need_work",
         // One who knows a craft, with a fire too cold for it (game/society.c, Crafts).
         "craft_heat",
+        // A resident teaching a player how their craft is done, after the third trade (game/society.c, Crafts).
+        "teach_cook", "teach_glass", "teach_smith",
     )
 
     val HUH = KINDS.indexOf("huh")

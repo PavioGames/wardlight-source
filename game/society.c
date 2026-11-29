@@ -76,7 +76,20 @@ static uint32_t soc_plans_start(const void* person);
 #define SOC_GLASS_KEPT 2000  /* hundredths of glass a sanctuary keeps at most */
 #define SOC_LAMP_GLASS 400   /* a Lamp-post's glass: four */
 static int soc_craft_works(int s, int job);
+/* What a player was taught of the crafts (Crafts, below): who (their tag,
+ * soc_player_tag; 0 a free record) and the crafts, a bit each (1 << job). */
+typedef struct {
+    uint32_t player;
+    uint32_t crafts;
+} SocTaught;
+#define SOC_TAUGHT_MOST 128
+#define SOC_TEACH_DEALS 3 /* trades with the same player before one teaches them their craft */
+static SocTaught soc_taught[SOC_TAUGHT_MOST];
+static size_t soc_taught_encode(uint8_t* out);
+static void soc_taught_decode(const uint8_t* data, size_t size);
+static size_t soc_works_size(const uint8_t* data, size_t size); /* works.c */
 static int soc_knows_craft(const void* person, int job);
+static uint32_t soc_player_tag(uint64_t id); /* Talk, below */
 static int soc_craft_cold(int i);
 static void soc_crafts_learn(int s, int hours);
 static void soc_plans_learn(int s, int hours);
@@ -133,8 +146,13 @@ typedef struct {
      * their notebook (works.c, a bit for each of the game's WORK_KINDS); 0 in
      * an older record, which gets the ones they start with. */
     uint32_t plans;
+    /* From here on, not in saves of 88-byte people (Crafts, below): the
+     * player they last traded their craft with (soc_player_tag), how many
+     * times in a row, and the crafts they taught that player. */
+    uint32_t dealt_by;
+    uint8_t dealt, taught, spare2[2];
 } Person;
-_Static_assert(sizeof(Person) == 88, "a person is 88 bytes");
+_Static_assert(sizeof(Person) == 96, "a person is 96 bytes");
 #define SOC_PERSON_FIRST 64 /* how long a person's record was in the first saves of version 30 */
 
 typedef struct {
@@ -240,6 +258,7 @@ static void reset_society(void) {
     soc_chat_wait = SOC_CHAT_EVERY / 2;
     soc_answer_due.speaker = 0;
     memset(soc_group_heard, 0, sizeof soc_group_heard);
+    memset(soc_taught, 0, sizeof soc_taught);
     reset_works();
     for (int k = 0; k < MAX_PLAYERS; k++) soc_seen_heard[k] = seats[k].heard_count, soc_quiet[k] = SOC_CHAT_QUIET;
     soc_born = 0;
@@ -1174,7 +1193,8 @@ static size_t society_encode(uint8_t* out) {
     for (int i = 0; i < SOC_PEOPLE_MOST; i++)
         record[i] = people[i].home && index[people[i].home - 1] >= 0 ? (int32_t)head.people_kept++ : -1;
     size_t size = sizeof head + head.places * sizeof(SocPlaceRecord) + head.people_kept * sizeof(Person) + sizeof(SocTail) +
-                  soc_works_encode(NULL, index); /* the works by plan, after the tail (works.c) */
+                  soc_works_encode(NULL, index) /* the works by plan, after the tail (works.c) */ +
+                  soc_taught_encode(NULL); /* and what the players were taught (Crafts) */
     if (!out) return size;
     uint8_t* o = out;
     memcpy(o, &head, sizeof head);
@@ -1204,7 +1224,8 @@ static size_t society_encode(uint8_t* out) {
         tail.groups[k].of = soc_tie_out(tail.groups[k].of, record);
     }
     memcpy(o, &tail, sizeof tail);
-    soc_works_encode(o + sizeof tail, index);
+    size_t works = soc_works_encode(o + sizeof tail, index);
+    soc_taught_encode(o + sizeof tail + works);
     return size;
 }
 
@@ -1267,6 +1288,8 @@ static int society_decode(const uint8_t* data, size_t size) {
         tail.size = tail_size;
     }
     soc_works_decode(works, works_size, where, head.places);
+    size_t works_used = soc_works_size(works, works_size);
+    soc_taught_decode(works ? works + works_used : NULL, works_size - works_used);
     soc_settings = tail.settings;
     const int32_t* o = &soc_settings.village_people;
     for (int k = 0; k < (int)(sizeof soc_settings / sizeof *o); k++)
@@ -1936,6 +1959,83 @@ static int society_craft_deal(int i, Deal* d) {
     else if (p->job == JOB_SMITH && soc_craft_works(s, JOB_SMITH)) *d = (Deal){METAL, 1, COAL, 2, SAW, 1};
     else return 0;
     return 1;
+}
+
+/* The crafts the player [by] was taught, a bit each (1 << job): what a
+ * screen of theirs shows as instructions in their notebook. */
+/* A player as what they were taught remembers them: whoever plays alone
+ * (id 0) has a tag all the same. */
+static uint32_t soc_teach_tag(uint64_t by) {
+    uint32_t tag = soc_player_tag(by);
+    return tag ? tag : 1;
+}
+
+static uint32_t society_taught(uint64_t by) {
+    uint32_t tag = soc_teach_tag(by);
+    for (int k = 0; k < SOC_TAUGHT_MOST; k++)
+        if (soc_taught[k].player == tag) return soc_taught[k].crafts;
+    return 0;
+}
+
+/* What the players were taught, as the society's section keeps it after
+ * the works: the size of its head and of a record, how many, then each of
+ * those taught something (out NULL: only the size). */
+static size_t soc_taught_encode(uint8_t* out) {
+    uint32_t head[3] = {sizeof head, sizeof(SocTaught), 0};
+    for (int k = 0; k < SOC_TAUGHT_MOST; k++) head[2] += soc_taught[k].player != 0;
+    size_t size = sizeof head + head[2] * sizeof(SocTaught);
+    if (!out) return size;
+    memcpy(out, head, sizeof head);
+    uint8_t* o = out + sizeof head;
+    for (int k = 0; k < SOC_TAUGHT_MOST; k++)
+        if (soc_taught[k].player) memcpy(o, &soc_taught[k], sizeof soc_taught[k]), o += sizeof soc_taught[k];
+    return size;
+}
+
+static void soc_taught_decode(const uint8_t* data, size_t size) {
+    memset(soc_taught, 0, sizeof soc_taught); /* before: none */
+    uint32_t head[3];
+    if (!data || size < sizeof head) return;
+    memcpy(head, data, sizeof head);
+    if (head[0] < sizeof head || head[0] > size || head[1] < sizeof(SocTaught) || head[1] > 64 || head[2] > (size - head[0]) / head[1])
+        return;
+    for (uint32_t k = 0, n = 0; k < head[2] && n < SOC_TAUGHT_MOST; k++) {
+        SocTaught t;
+        memcpy(&t, data + head[0] + k * head[1], sizeof t);
+        if (t.player) soc_taught[n++] = (SocTaught){t.player, t.crafts & 0xffu};
+    }
+}
+
+static void soc_taught_add(uint64_t by, int job) {
+    uint32_t tag = soc_teach_tag(by);
+    int free_one = -1;
+    for (int k = 0; k < SOC_TAUGHT_MOST; k++) {
+        if (soc_taught[k].player == tag) {
+            soc_taught[k].crafts |= 1u << job;
+            return;
+        }
+        if (!soc_taught[k].player && free_one < 0) free_one = k;
+    }
+    if (free_one >= 0) soc_taught[free_one] = (SocTaught){tag, 1u << job};
+}
+
+/* Person i just traded what their craft makes with the player [by]: after
+ * SOC_TEACH_DEALS trades with the same player in a row, they teach them
+ * how it is done (once). Returns the TALK_* line that teaches, or -1. */
+static int society_craft_dealt(int i, uint64_t by) {
+    if (i < 0 || i >= SOC_PEOPLE_MOST || !people[i].home) return -1;
+    Person* p = &people[i];
+    int job = p->job;
+    if (job != JOB_COOK && job != JOB_GLASS && job != JOB_SMITH) return -1;
+    uint32_t tag = soc_teach_tag(by);
+    if (p->dealt_by != tag) p->dealt_by = tag, p->dealt = 0, p->taught = 0; /* another player: from the start */
+    if (p->dealt < 255) p->dealt++;
+    int bit = 1 << (job - JOB_COOK);
+    if (p->dealt < SOC_TEACH_DEALS || (p->taught & bit)) return -1;
+    p->taught |= (uint8_t)bit;
+    soc_taught_add(by, job);
+    printf("blocks: a resident taught a player their craft (%d)\n", job);
+    return job == JOB_COOK ? TALK_TEACH_COOK : job == JOB_GLASS ? TALK_TEACH_GLASS : TALK_TEACH_SMITH;
 }
 
 /* A craft person i knows and their place is not hot enough for, or 0. */

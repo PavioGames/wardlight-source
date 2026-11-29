@@ -595,6 +595,9 @@
         <item>reply|Eu também. Toda noite.</item>
         <item>craft_heat|Eu sei o meu ofício, mas com este fogo não dá. Precisa de um forno de verdade, bem mais quente.</item>
         <item>craft_heat|Com um fogo desses eu não trabalho. Me dá um calor que derreta o que eu trabalho, e você vai ver.</item>
+        <item>teach_cook|Você sempre volta, então olha: a carne vai em cima do fogo, nunca dentro, até a água dela secar. Vira uma vez. É só isso.</item>
+        <item>teach_glass|Terceira vez: vou te mostrar. Areia fina, um pouco de cinza, e um fogo que derrete pedra: um forno fechado, com carvão, muito mais quente que uma fogueira. Aí é esperar.</item>
+        <item>teach_smith|Já que você insiste, é assim: o metal vermelho num fogo de carvão, e bate enquanto está quente. Frio, ele trinca. Quente, ele dobra.</item>
     </string-array>
     <string-array name="soc_player_calls">
         <item>new_m|o novo</item>

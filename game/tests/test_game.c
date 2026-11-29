@@ -14481,6 +14481,10 @@ static void test_society_works(void) {
     society_command(NULL, "obras esperar", 0, 0); /* the rest of this test: wait */
     me->body.x = px;
     pl->homes = 2, pl->building = 0;
+    /* Never a block where someone stands: it would shut them in. */
+    EXPECT(soc_work_someone_in((int)floorf(me->body.x), (int)floorf(me->body.y), (int)floorf(me->body.z)) &&
+           soc_work_someone_in((int)floorf(me->body.x), (int)floorf(me->body.y) + 1, (int)floorf(me->body.z)) &&
+           !soc_work_someone_in((int)floorf(me->body.x) + 3, (int)floorf(me->body.y), (int)floorf(me->body.z)));
     /* The glass: a builder asks for it, and given, it goes in. */
     int builder = -1;
     for (int i = 0; i < SOC_PEOPLE_MOST && builder < 0; i++)
@@ -14514,7 +14518,7 @@ static void test_society_works(void) {
                      soc_works[k].kind == kept[j].kind && soc_works[k].turn == kept[j].turn && soc_works[k].placed == kept[j].placed &&
                      !memcmp(soc_works[k].waits, kept[j].waits, sizeof kept[j].waits) && soc_works[k].place == pl - soc_places + 1;
     EXPECT(found == 2);
-    society_decode(buf, size - (sizeof(SocWorksHead) + 2 * sizeof(SocWork)));
+    society_decode(buf, size - (sizeof(SocWorksHead) + 2 * sizeof(SocWork) + soc_taught_encode(NULL))); /* a section of before: no works, nothing taught */
     EXPECT(soc_place_works(s) == 0);
 }
 
@@ -14698,6 +14702,14 @@ static void test_society_crafts(void) {
     Person* c = &people[2];
     c->job = JOB_COOK;
     EXPECT(society_craft_deal(2, &d) && d.give == COOKED_MEAT && d.want == RAW_MEAT);
+    /* The third trade with the same player: they teach it, once; what was
+     * taught is that player's. Another player starts from the start. */
+    uint64_t one = me->id, other = me->id + 7;
+    EXPECT(society_craft_dealt(2, one) < 0 && society_craft_dealt(2, one) < 0);
+    EXPECT(society_craft_dealt(2, one) == TALK_TEACH_COOK && society_craft_dealt(2, one) < 0);
+    EXPECT((society_taught(one) & (1u << JOB_COOK)) && !(society_taught(other) & (1u << JOB_COOK)));
+    EXPECT(society_craft_dealt(2, other) < 0 && c->dealt == 1);
+    EXPECT(society_craft_dealt(1, one) < 0 || people[1].job == JOB_COOK); /* one with no craft teaches nothing */
     pl->glass = 1234;
     static uint8_t buf[1 << 20];
     size_t size = society_encode(NULL);
@@ -14705,7 +14717,9 @@ static void test_society_crafts(void) {
     if (size > sizeof buf) return;
     society_encode(buf);
     pl->glass = 0;
+    memset(soc_taught, 0, sizeof soc_taught);
     EXPECT(society_decode(buf, size) && soc_places[s].glass == 1234);
+    EXPECT(society_taught(one) & (1u << JOB_COOK)); /* kept by the save */
     memset(&soc_works[0], 0, sizeof soc_works[0]);
     laws_reset();
 }

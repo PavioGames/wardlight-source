@@ -609,7 +609,7 @@ static void hear_survivor(const SharedIo* io) {
                                                   "hello_cold", "how_good", "how_bad", "how_sick", "chat_sick",
                                                   "chat_taken", "chat_hungry", "chat_cold", "chat_player", "chat_gossip",
                                                   "chat_sad", "chat_glad", "chat_comfort", "chat_wow", "need_work",
-                                                  "craft_heat"};
+                                                  "craft_heat", "teach_cook", "teach_glass", "teach_smith"};
     static const int cast_lines[CAST_COUNT] = {STRA_surv_line_jorge, STRA_surv_line_marta, STRA_surv_line_joana,
                                                STRA_surv_line_helio, STRA_surv_line_lucas, STRA_surv_line_pedro,
                                                STRA_surv_line_marcio, STRA_surv_line_ana, STRA_surv_line_teixeira,

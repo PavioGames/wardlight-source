@@ -340,6 +340,22 @@ static int soc_work_put(int x, int y, int z, int b, int form) { return world_put
  * ground it stands on. */
 static int soc_work_takes(int b, int y) { return b == AIR || b == LEAVES || (y == 0 && soc_work_ground(b)); }
 
+/* Whether a player's or a survivor's body takes cell x, y, z of the
+ * world: a block put there would shut them in. */
+static int soc_work_someone_in(int x, int y, int z) {
+    for (int k = 0; k < MAX_PLAYERS; k++) {
+        const Seat* t = &seats[k];
+        if (!t->used || t->dim != 0) continue;
+        if (fabsf(t->body.x - (x + 0.5f)) < 0.9f && fabsf(t->body.z - (z + 0.5f)) < 0.9f && t->body.y < y + 1.0f && t->body.y + 1.9f > y)
+            return 1;
+    }
+    for (int j = 0; j < survivor_count; j++) {
+        const Creature* c = &survivors[j].body;
+        if (fabsf(c->x - (x + 0.5f)) < 0.9f && fabsf(c->z - (z + 0.5f)) < 0.9f && c->y < y + 1.0f && c->y + 1.9f > y) return 1;
+    }
+    return 0;
+}
+
 /* A builder of place s with a body near the door of work w, or -1. */
 static int soc_work_builder(const SocWork* w, float gx, float gz) {
     for (int j = 0; j < survivor_count; j++) {
@@ -386,6 +402,7 @@ static int soc_work_go_batch(int k, const Plan* p, float dt, int batch) {
             soc_work_put(wx, wy, wz, AIR, 0); /* inside the house: the crown cut back */
         if (b != AIR) {
             if (done >= paid) return done - was; /* the account has not paid for more */
+            if (soc_work_someone_in(wx, wy, wz)) return done - was; /* never a block where a body stands: it waits */
             if (done < soc_work_catch[k]) {
                 if (batch-- <= 0) return done - was;
             } else {
@@ -558,7 +575,7 @@ static int soc_work_given(int s, int thing, int n) {
             const PlanRun* cell = soc_plan_cell(p, at, &x, &y, &z);
             if (cell->block != thing) continue;
             w->waits[at / 8] &= (uint8_t)~(1u << (at % 8));
-            if (block_peek(w->x + x, w->y + y, w->z + z) != AIR) continue; /* filled meanwhile */
+            if (block_peek(w->x + x, w->y + y, w->z + z) != AIR || soc_work_someone_in(w->x + x, w->y + y, w->z + z)) continue; /* filled, or someone stands there */
             put += soc_work_put(w->x + x, w->y + y, w->z + z, thing, cell->form);
         }
     }
@@ -710,6 +727,17 @@ static size_t soc_works_encode(uint8_t* out, const int16_t* index) {
         o += sizeof w;
     }
     return size;
+}
+
+/* How many bytes the works take where they start at data (0: none there). */
+static size_t soc_works_size(const uint8_t* data, size_t size) {
+    SocWorksHead head;
+    if (!data || size < sizeof head) return 0;
+    memcpy(&head, data, sizeof head);
+    if (head.size < sizeof head || head.size > size || head.record < 16 || head.record > 4096 ||
+        head.count > (size - head.size) / head.record)
+        return 0;
+    return head.size + (size_t)head.count * head.record;
 }
 
 /* And back: [where] gives each place record's place (-1: gone). What does
