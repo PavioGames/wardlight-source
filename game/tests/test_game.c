@@ -2671,7 +2671,8 @@ static void test_carving_pieces(void) {
     static uint8_t a8[64], a16[512], b8[64], back[512];
     static uint8_t bytes[COLUMN_ENCODED_MAX], whole[COLUMN_ENCODED_MAX];
     static Column cells, forms;
-    static Carvings cv;
+    static CarvingsAll cv_all;
+    Carvings* cv = &cv_all.c;
     int ok = 1, res = 0, has = 0;
     /* The pieces: the empty and the full are 0 and 1, kept by none; the same cubes the same number. */
     PieceDict d = {NULL, 2, 0, NULL, 0};
@@ -2706,8 +2707,8 @@ static void test_carving_pieces(void) {
     carvings_whole = 1;
     size_t w = encode_column(s->column, s->forms, s->carvings, whole);
     carvings_whole = 0;
-    EXPECT(n < w && kept > 2 && decode_column_all(bytes, n, &cells, &forms, &has, &cv) && cv.count == 3);
-    EXPECT(memcmp(cv.bits + cv.at[0], a8, 64) == 0 && memcmp(cv.bits + cv.at[1], a16, 512) == 0 && memcmp(cv.bits + cv.at[2], b8, 64) == 0);
+    EXPECT(n < w && kept > 2 && decode_column_all(bytes, n, &cells, &forms, &has, cv) && cv->count == 3);
+    EXPECT(memcmp(cv->bits + cv->at[0], a8, 64) == 0 && memcmp(cv->bits + cv->at[1], a16, 512) == 0 && memcmp(cv->bits + cv->at[2], b8, 64) == 0);
     printf("  three carvings (8, 16, 8) of a column: %zu bytes as pieces, %zu as cubes; %u pieces kept\n", n, w, kept - 2);
     /* The same carving in another column: no piece more. */
     world_put(40, 4, 40, STONE);
@@ -2718,7 +2719,7 @@ static void test_carving_pieces(void) {
     /* Without the dictionary the pieces cannot be read; as cubes they can (another player). */
     PieceDict none = {NULL, 2, 0, NULL, 0};
     pieces = &none;
-    EXPECT(!decode_column_all(bytes, n, &cells, &forms, &has, &cv) && decode_column_all(whole, w, &cells, &forms, &has, &cv));
+    EXPECT(!decode_column_all(bytes, n, &cells, &forms, &has, cv) && decode_column_all(whole, w, &cells, &forms, &has, cv));
     pieces = &world_pieces;
     /* Put away (as pieces), and sent to a player as cubes. */
     uint32_t sum = net_world_sum();
@@ -2727,7 +2728,7 @@ static void test_carving_pieces(void) {
     act_in(0);
     size_t sent = net_encode_chunk(1, 1, chunk);
     pieces = &none;
-    EXPECT(sent == w && decode_column_all(chunk, sent, &cells, &forms, &has, &cv) && cv.count == 3);
+    EXPECT(sent == w && decode_column_all(chunk, sent, &cells, &forms, &has, cv) && cv->count == 3);
     pieces = &world_pieces;
     /* Saved and opened again: the dictionary is the save's. */
     const char* path = tmp_path("pieces-of-carvings.hpbw");
@@ -3542,7 +3543,8 @@ static void test_carving(void) {
     static uint8_t cubes[CARVING_BYTES_MOST], other[CARVING_BYTES_MOST], back[CARVING_BYTES_MOST], packed[CHUNK_ENCODED_MAX];
     static uint8_t bytes[COLUMN_ENCODED_MAX];
     static Column cells, forms;
-    static Carvings cv;
+    static CarvingsAll cv_all;
+    Carvings* cv = &cv_all.c;
     int res = 0, has = 0;
     flat_world(3);
     me->body = (Player){40.5f, 4, 40.5f, 0, 0, 0, 1};
@@ -3589,27 +3591,27 @@ static void test_carving(void) {
     carvings_whole = 1;
     size_t n = encode_column(world_column(1, 1), slot_seen(&dims[0], 1, 1)->forms, slot_seen(&dims[0], 1, 1)->carvings, bytes);
     EXPECT(n > encode_column(world_column(1, 1), slot_seen(&dims[0], 1, 1)->forms, NULL, packed) && n <= COLUMN_ENCODED_MAX);
-    EXPECT(decode_column_all(bytes, n, &cells, &forms, &has, &cv) && has && cv.count == 2 && cv.res[1] == 16);
+    EXPECT(decode_column_all(bytes, n, &cells, &forms, &has, cv) && has && cv->count == 2 && cv->res[1] == 16);
     /* Broken carvings are refused: a resolution unknown, too few cubes, too many, a carved block none of them. */
     size_t forms_end = n - (1 + 2 + 64 + 512);
     EXPECT(bytes[forms_end] == 2 && bytes[forms_end + 1] == 8);
     bytes[forms_end + 1] = 12;
-    EXPECT(!decode_column_all(bytes, n, &cells, &forms, &has, &cv));
+    EXPECT(!decode_column_all(bytes, n, &cells, &forms, &has, cv));
     bytes[forms_end + 1] = 8;
-    EXPECT(!decode_column_all(bytes, n - 1, &cells, &forms, &has, &cv));
+    EXPECT(!decode_column_all(bytes, n - 1, &cells, &forms, &has, cv));
     bytes[n] = 0;
-    EXPECT(!decode_column_all(bytes, n + 1, &cells, &forms, &has, &cv));
+    EXPECT(!decode_column_all(bytes, n + 1, &cells, &forms, &has, cv));
     bytes[forms_end] = 1; /* only the first: the staircase's block is none */
-    EXPECT(!decode_column_all(bytes, forms_end + 1 + 1 + 64, &cells, &forms, &has, &cv));
+    EXPECT(!decode_column_all(bytes, forms_end + 1 + 1 + 64, &cells, &forms, &has, cv));
     bytes[forms_end] = 0;
-    EXPECT(!decode_column_all(bytes, forms_end + 1, &cells, &forms, &has, &cv));
-    EXPECT(!decode_column_all(bytes, forms_end, &cells, &forms, &has, &cv)); /* no carvings at all */
-    static uint8_t big[1 + 17 * 513]; /* 17 of 16 x 16 x 16: more than a column may keep */
-    big[0] = 17;
-    for (int k = 0; k < 17; k++) big[1 + k * 513] = 16;
-    EXPECT(!decode_carvings(big, sizeof big, &cv) && decode_carvings(big + 0, 1 + 16 * 513, &cv) == 0);
-    big[0] = 16;
-    EXPECT(decode_carvings(big, 1 + 16 * 513, &cv) && cv.count == 16 && cv.used == CARVING_BYTES_MOST);
+    EXPECT(!decode_column_all(bytes, forms_end + 1, &cells, &forms, &has, cv));
+    EXPECT(!decode_column_all(bytes, forms_end, &cells, &forms, &has, cv)); /* no carvings at all */
+    static uint8_t big[1 + (CARVINGS_MOST + 1) * 513]; /* one more 16 x 16 x 16 than a column may keep */
+    big[0] = CARVINGS_MOST + 1;
+    for (int k = 0; k < CARVINGS_MOST + 1; k++) big[1 + k * 513] = 16;
+    EXPECT(!decode_carvings(big, sizeof big, cv) && decode_carvings(big + 0, 1 + CARVINGS_MOST * 513, cv) == 0);
+    big[0] = CARVINGS_MOST;
+    EXPECT(decode_carvings(big, 1 + CARVINGS_MOST * 513, cv) && cv->count == CARVINGS_MOST && cv->used == CARVING_BYTES_MOST);
     carvings_whole = 0;
 
     /* Put away and back, the carvings with it, counted in memory. */
@@ -3618,7 +3620,14 @@ static void test_carving(void) {
     EXPECT(column_put_away(&dims[0], 1, 1) && !slot_seen(&dims[0], 1, 1)->carvings && dim_block_bytes(&dims[0]) < held);
     EXPECT(net_world_sum() == sum && slot_seen(&dims[0], 1, 1)->column == NULL);
     EXPECT(carving_at(22, 3, 20, &res, back) && res == 16 && memcmp(back, other, 512) == 0 && slot_seen(&dims[0], 1, 1)->carvings);
-    EXPECT(dim_block_bytes(&dims[0]) >= sizeof(Carvings));
+    EXPECT(dim_block_bytes(&dims[0]) >= CARVINGS_HEAD + 512 && dim_block_bytes(&dims[0]) < held + CARVINGS_HEAD + 512);
+    EXPECT(slot_seen(&dims[0], 1, 1)->carvings->room == slot_seen(&dims[0], 1, 1)->carvings->used); /* back: the room its cubes take */
+    /* And carved again there: its room grows from what it had. */
+    memcpy(cubes, other, 512);
+    cubes[100] ^= 0x10;
+    world_put(24, 3, 20, STONE);
+    EXPECT(carve_block(24, 3, 20, 16, cubes) && carving_at(24, 3, 20, &res, back) && memcmp(back, cubes, 512) == 0);
+    EXPECT(carving_at(22, 3, 20, &res, back) && res == 16 && memcmp(back, other, 512) == 0);
 
     /* A column has room for CARVINGS_MOST carvings in CARVING_BYTES_MOST bytes; those no block uses any more go first. */
     flat_world(3);
@@ -3636,13 +3645,26 @@ static void test_carving(void) {
     EXPECT(carving_at(16, 8, 16, &res, cubes) && memcmp(cubes, back, 64) == 0 && carving_at(31, 7, 16, &res, cubes) && cubes[63] == 1);
     flat_world(3);
     made = 0;
-    for (int k = 0; k < 17; k++) {
+    size_t plain = dim_block_bytes(&dims[0]), one = 0;
+    for (int k = 0; k < CARVINGS_MOST + 1; k++) {
         memcpy(back, other, 512);
         back[k] ^= 0x80;
         world_put(16 + k % 16, 4 + k / 16, 16, STONE);
         made += carve_block(16 + k % 16, 4 + k / 16, 16, 16, back);
+        if (k == 0) { /* one carving of 16: the column has room for it, not for 64 */
+            EXPECT(slot_seen(&dims[0], 1, 1)->carvings->room == 512);
+            one = dim_block_bytes(&dims[0]);
+        }
+        if (k == 1) EXPECT(slot_seen(&dims[0], 1, 1)->carvings->room == 1024 && dim_block_bytes(&dims[0]) == one + 512);
     }
-    EXPECT(made == 16 && slot_seen(&dims[0], 1, 1)->carvings->used == CARVING_BYTES_MOST);
+    /* A wall of different reliefs at 16 fits: the column's room grows with what it keeps. */
+    EXPECT(made == CARVINGS_MOST && slot_seen(&dims[0], 1, 1)->carvings->used == CARVING_BYTES_MOST);
+    EXPECT(slot_seen(&dims[0], 1, 1)->carvings->room == CARVING_BYTES_MOST && dim_block_bytes(&dims[0]) >= plain + CARVING_BYTES_MOST);
+    for (int k = 0; k < CARVINGS_MOST; k++) {
+        memcpy(cubes, other, 512);
+        cubes[k] ^= 0x80;
+        EXPECT(carving_at(16 + k % 16, 4 + k / 16, 16, &res, back) && res == 16 && memcmp(back, cubes, 512) == 0);
+    }
     EXPECT(encode_column(world_column(1, 1), slot_seen(&dims[0], 1, 1)->forms, slot_seen(&dims[0], 1, 1)->carvings, bytes) <= COLUMN_ENCODED_MAX);
 
     /* The saw: a carved block is not cut, and broken it gives the whole halves its cubes fill. */
@@ -3681,7 +3703,7 @@ static void test_carving(void) {
     world_put(20, 4, 20, AIR);
     EXPECT(net_decode_chunk(1, 1, packed, size, 1) && net_world_sum() == host_sum);
     /* A host's carved block that is none of its carvings comes as a whole cube; broken carvings are refused. */
-    EXPECT(decode_column_all(packed, size, &cells, &forms, &has, &cv));
+    EXPECT(decode_column_all(packed, size, &cells, &forms, &has, cv));
     size_t tail = size - (1 + 2 + 512 + 64);
     packed[tail] = 1;
     size_t cut = tail + 1 + 1 + carving_size(packed[tail + 1]);
@@ -4466,6 +4488,66 @@ static void test_places_kept(void) {
     }
     EXPECT(olds > 100 && news > 60);
     free(a);
+
+    /* A place's column whose blocks and forms change at every cell and that
+     * keeps as many carvings of 16 as a column may, as their cubes (as when
+     * the world's dictionary of pieces has no room for theirs): more bytes
+     * than a 16-bit size tells, waiting, saved and brought back whole. */
+    flat_world(2);
+    game_init(&gm);
+    memset(lab_marks, 0, sizeof lab_marks);
+    d = make_lab(5, 2, 1);
+    act_in(d);
+    for (int x = 16; x < 32; x++)
+        for (int y = 4; y < WY; y++)
+            for (int z = 16; z < 32; z++) {
+                int odd = (x + y + z) & 1;
+                world_put(x, y, z, odd ? BRICKS : STONE);
+                if (odd) form_put(x, y, z, MAKE_FORM(SHAPE_RAMP, DIR_NX, 1));
+            }
+    static uint8_t relief[512], read_back[512];
+    int carved = 0;
+    for (int k = 0; k < CARVINGS_MOST; k++) {
+        memset(relief, 0xA5, sizeof relief);
+        relief[k] = (uint8_t)k;
+        carved += carve_block(16 + k % 16, 4 + k / 16, 19, 16, relief);
+    }
+    static uint8_t long_column[COLUMN_ENCODED_MAX];
+    carvings_whole = 1;
+    size_t long_size = encode_column(world_column(1, 1), slot_seen(this_dim, 1, 1)->forms, slot_seen(this_dim, 1, 1)->carvings, long_column);
+    act_in(0);
+    EXPECT(carved == CARVINGS_MOST && long_size > 0xFFFF);
+    printf("  a place's column of %zu bytes\n", long_size);
+    dims_tidy();
+    EXPECT(waiting_find(DIM_LAB, 5) && waiting_find(DIM_LAB, 5)->size > long_size);
+    for (int round = 0; round < 2; round++) {
+        if (round == 1) { /* and through a save */
+            EXPECT(save_as(path, &p));
+            flat_world(2);
+            game_init(&gm);
+            memset(lab_marks, 0, sizeof lab_marks);
+            EXPECT(load_into(path, &q) && waiting_find(DIM_LAB, 5));
+        }
+        d = dim_open(DIM_LAB, 5);
+        EXPECT(lab_is(d, 2, 1));
+        act_in(d);
+        int same = 1, res = 0;
+        for (int x = 16; x < 32; x++)
+            for (int y = 4 + CARVINGS_MOST / 16; y < WY; y++)
+                for (int z = 16; z < 32; z++) {
+                    int odd = (x + y + z) & 1;
+                    same = same && block_at(x, y, z) == (odd ? BRICKS : STONE) && form_at(x, y, z) == (odd ? MAKE_FORM(SHAPE_RAMP, DIR_NX, 1) : 0);
+                }
+        for (int k = 0; k < CARVINGS_MOST; k++) {
+            memset(relief, 0xA5, sizeof relief);
+            relief[k] = (uint8_t)k;
+            same = same && carving_at(16 + k % 16, 4 + k / 16, 19, &res, read_back) && res == 16 && memcmp(read_back, relief, 512) == 0;
+        }
+        act_in(0);
+        EXPECT(same);
+        dims_tidy();
+    }
+    carvings_whole = 0;
     me->inventory[GLASS] = 0;
     save_keepers[DIM_LAB] = (SaveKeeper){NULL, NULL};
     dims_reset();

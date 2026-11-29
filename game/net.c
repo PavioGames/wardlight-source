@@ -418,11 +418,12 @@ static size_t net_encode_chunk(int ci, int cj, uint8_t* out) {
 static int net_decode_chunk(int ci, int cj, const uint8_t* data, size_t n, int quietly) {
     static uint8_t cells[COLUMN_CELLS_MOST], forms[COLUMN_CELLS_MOST], had[CARVING_BYTES_MOST];
     static Column blocks, shapes;
-    static Carvings carvings;
+    static CarvingsAll carvings_all;
+    Carvings* carvings = &carvings_all.c;
     size_t at = 0, count = 0;
     int sections = 0;
     uint8_t marked[SECTIONS_MOST];
-    carvings.count = carvings.used = 0;
+    carvings->count = carvings->used = 0;
     if (ci < 0 || cj < 0 || ci >= CHUNKS || cj >= CHUNKS) return 0;
     if (!column_head(data, n, &at, &count, &sections, marked) || sections * SECTION != WY) return 0;
     long used = decode_runs(data + at, n - at, cells, count, 0); /* a block this build does not know (a newer host's): stone, as saves do */
@@ -433,10 +434,10 @@ static int net_decode_chunk(int ci, int cj, const uint8_t* data, size_t n, int q
         long more = count ? decode_runs(data + at, n - at, forms, count, 2) : -1;
         if (more <= 0) return 0;
         at += (size_t)more;
-        if (at < n && !decode_carvings(data + at, n - at, &carvings)) return 0; /* the carvings after them */
+        if (at < n && !decode_carvings(data + at, n - at, carvings)) return 0; /* the carvings after them */
         long mended = 0;
         for (size_t k = 0; k < count; k++)
-            if (forms[k] && (!form_kept(forms[k]) || cells[k] == AIR || (form_carved(forms[k]) && CARVING_OF(forms[k]) >= carvings.count))) {
+            if (forms[k] && (!form_kept(forms[k]) || cells[k] == AIR || (form_carved(forms[k]) && CARVING_OF(forms[k]) >= carvings->count))) {
                 forms[k] = 0;
                 mended++;
             }
@@ -447,8 +448,8 @@ static int net_decode_chunk(int ci, int cj, const uint8_t* data, size_t n, int q
         for (int y = 0; y < WY; y++)
             for (int z = cj * CHUNK; z < (cj + 1) * CHUNK; z++) {
                 int block = column_get(&blocks, x % CHUNK, y, z % CHUNK), form = column_get(&shapes, x % CHUNK, y, z % CHUNK);
-                int carved = form_carved(form), res = 0, want = carved ? carvings.res[CARVING_OF(form)] : 0;
-                const uint8_t* cubes = carved ? carvings.bits + carvings.at[CARVING_OF(form)] : NULL;
+                int carved = form_carved(form), res = 0, want = carved ? carvings->res[CARVING_OF(form)] : 0;
+                const uint8_t* cubes = carved ? carvings->bits + carvings->at[CARVING_OF(form)] : NULL;
                 #define SAME_CARVING (carving_at(x, y, z, &res, had) && res == want && memcmp(had, cubes, carving_size(res)) == 0)
                 if (quietly) {
                     world_put(x, y, z, block);

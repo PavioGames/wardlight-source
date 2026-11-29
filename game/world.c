@@ -595,23 +595,70 @@ static int forms_any(const Column* forms) {
 
 /* The carvings of a column: each a block carved into res x res x res
  * little cubes, one bit each (1: there), x outermost, then y, then z,
- * the lowest bit of each byte first. Each keeps its own resolution, so
- * that finer carving (16) may come without changing the save; today's is
- * 8. A carved block's form says which carving it is (CARVING_OF), and the
- * same carving in many blocks of a column is kept once. A column keeps at
- * most CARVINGS_MOST of them in CARVING_BYTES_MOST bytes of cubes (64 of
- * 8, or 16 of 16); carvings no block uses any more are let go when room
- * is needed (carvings_tidy). */
+ * the lowest bit of each byte first. Each keeps its own resolution, 8 or
+ * 16 (the chisel cuts at chisel_res, chisel.c). A carved block's form
+ * says which carving it is (CARVING_OF), and the same carving in many
+ * blocks of a column is kept once. A column keeps at
+ * most CARVINGS_MOST of them (as many as a form can name), of either
+ * resolution, in up to CARVING_BYTES_MOST bytes of cubes; carvings no
+ * block uses any more are let go when room is needed (carvings_tidy). A
+ * column in memory holds only the room its carvings take, grown as it
+ * takes more (carving_put): a carving of 16 is 512 bytes, 64 of them 32
+ * KB, only in a column that has them. */
 #define CARVINGS_MOST 64
-#define CARVING_BYTES_MOST 8192
+#define CARVING_BYTES_MOST (CARVINGS_MOST * 512)
 #define CARVE_RES 8
 typedef struct {
     int count;                          /* carvings, 0 to CARVINGS_MOST */
     uint8_t res[CARVINGS_MOST];         /* each one's: 8 or 16 */
     uint16_t at[CARVINGS_MOST];         /* where its cubes start in bits */
     int used;                           /* bytes of bits taken */
-    uint8_t bits[CARVING_BYTES_MOST];
+    int room;                           /* bytes of bits it has room for */
+    uint8_t bits[];                     /* room of them */
 } Carvings;
+#define CARVINGS_HEAD offsetof(Carvings, bits)
+/* Room for all a column may keep: carvings read or gathered whole before
+ * they are a column's own (decode_carvings, carvings_tidy). */
+typedef union {
+    Carvings c;
+    uint8_t whole[sizeof(Carvings) + CARVING_BYTES_MOST];
+} CarvingsAll;
+
+/* A column's carvings, room bytes of cubes, none yet; NULL when memory ran out. */
+static Carvings* carvings_new(int room) {
+    Carvings* cv = malloc(CARVINGS_HEAD + (size_t)room);
+    if (!cv) return NULL;
+    memset(cv, 0, CARVINGS_HEAD);
+    cv->room = room;
+    return cv;
+}
+
+/* A column's own copy of cv, with the room its cubes take. */
+static Carvings* carvings_copy(const Carvings* cv) {
+    Carvings* c = carvings_new(cv->used > 0 ? cv->used : 1);
+    if (!c) return NULL;
+    int room = c->room;
+    memcpy(c, cv, CARVINGS_HEAD);
+    c->room = room;
+    memcpy(c->bits, cv->bits, (size_t)cv->used);
+    return c;
+}
+
+/* Grows a column's carvings *cv to have room for [more] bytes of cubes
+ * after those it has (twice its room, at most CARVING_BYTES_MOST). Returns
+ * 0, leaving it as it was, when it cannot. */
+static int carvings_grow(Carvings** cv, size_t more) {
+    size_t need = (size_t)(*cv)->used + more;
+    if (need <= (size_t)(*cv)->room) return 1;
+    if (need > CARVING_BYTES_MOST) return 0;
+    size_t room = (size_t)(*cv)->room * 2;
+    room = room < need ? need : room > CARVING_BYTES_MOST ? CARVING_BYTES_MOST : room;
+    Carvings* c = realloc(*cv, CARVINGS_HEAD + room);
+    if (!c) return 0;
+    c->room = (int)room;
+    *cv = c;
+    return 1;
+}
 
 /* The bytes a carving of [res] takes, or 0 when no carving has it. */
 static size_t carving_size(int res) { return res == 8 || res == 16 ? (size_t)res * res * res / 8 : 0; }
@@ -623,7 +670,7 @@ static int carvings_add(Carvings* cv, int res, const uint8_t* bits) {
     if (!size) return -1;
     for (int k = 0; k < cv->count; k++)
         if (cv->res[k] == res && memcmp(cv->bits + cv->at[k], bits, size) == 0) return k;
-    if (cv->count >= CARVINGS_MOST || cv->used + size > CARVING_BYTES_MOST) return -1;
+    if (cv->count >= CARVINGS_MOST || cv->used + (int)size > cv->room) return -1;
     cv->res[cv->count] = (uint8_t)res;
     cv->at[cv->count] = (uint16_t)cv->used;
     memcpy(cv->bits + cv->used, bits, size);
@@ -818,11 +865,13 @@ static size_t encode_carvings(const Carvings* cv, uint8_t* out) {
     return size;
 }
 
-/* Reads what encode_carvings wrote, all of [size]: 0 when it is not
- * exactly one whole table of carvings of known resolutions that fits, or
- * names a piece the dictionary does not have. */
+/* Reads what encode_carvings wrote, all of [size], into out (a
+ * CarvingsAll's: a column's own is a copy, carvings_copy): 0 when it is
+ * not exactly one whole table of carvings of known resolutions that fits,
+ * or names a piece the dictionary does not have. */
 static int decode_carvings(const uint8_t* data, size_t size, Carvings* out) {
-    memset(out, 0, offsetof(Carvings, bits));
+    memset(out, 0, CARVINGS_HEAD);
+    out->room = CARVING_BYTES_MOST;
     if (size < 1 || data[0] < 1 || data[0] > CARVINGS_MOST) return 0;
     size_t at = 1;
     for (int k = 0; k < data[0]; k++) {
@@ -1038,8 +1087,9 @@ static int decode_column_all(const uint8_t* data, size_t size, Column* out, Colu
 
 /* The same, for whoever needs only the blocks and the forms. */
 static int decode_column_forms(const uint8_t* data, size_t size, Column* out, Column* forms, int* has_forms) {
-    static Carvings carvings;
-    return decode_column_all(data, size, out, forms, has_forms, &carvings);
+    static CarvingsAll carvings_all;
+    Carvings* carvings = &carvings_all.c;
+    return decode_column_all(data, size, out, forms, has_forms, carvings);
 }
 
 /* The same, for whoever needs only the blocks. */
@@ -1392,7 +1442,8 @@ static int column_lights(const Column* c) {
  * written to it is lost. */
 static Column* column_wake(Dim* d, int ci, int cj) {
     static Column lost, forms;
-    static Carvings carvings;
+    static CarvingsAll carvings_all;
+    Carvings* carvings = &carvings_all.c;
     int sections = d->height / SECTION;
     int outside = (unsigned)ci >= (unsigned)d->chunks || (unsigned)cj >= (unsigned)d->chunks;
     Column* c = outside ? NULL : column_new(sections); /* outside the place, nothing is held: air, written nowhere */
@@ -1406,16 +1457,16 @@ static Column* column_wake(Dim* d, int ci, int cj) {
     }
     if (had->packed || had->disk.size) { /* put away, or on the disk */
         int has_forms = 0;
-        if (!was || !decode_column_all(was, was_size, c, &forms, &has_forms, &carvings) || c->sections != sections) {
+        if (!was || !decode_column_all(was, was_size, c, &forms, &has_forms, carvings) || c->sections != sections) {
             column_reset(c, sections, AIR);
             has_forms = 0;
-            carvings.count = 0;
+            carvings->count = 0;
         }
         if (has_forms && (slot_for(d, ci, cj)->forms = column_new(sections)) && !column_copy(slot_seen(d, ci, cj)->forms, &forms)) {
             column_free(slot_seen(d, ci, cj)->forms);
             slot_for(d, ci, cj)->forms = NULL;
         }
-        if (carvings.count && (slot_for(d, ci, cj)->carvings = malloc(sizeof carvings))) *slot_for(d, ci, cj)->carvings = carvings;
+        if (carvings->count) slot_for(d, ci, cj)->carvings = carvings_copy(carvings); /* (out of memory: none, as below) */
         if (slot_seen(d, ci, cj)->forms && !slot_seen(d, ci, cj)->carvings) /* out of memory: the carved blocks stay whole */
             for (int x = 0; x < CHUNK; x++)
                 for (int y = 0; y < d->height; y++)
@@ -1558,13 +1609,14 @@ static const Column* forms_peek(const Dim* d, int ci, int cj) {
  * function's that lasts until the next call. */
 static const Carvings* carvings_peek(const Dim* d, int ci, int cj) {
     static Column cells, forms;
-    static Carvings seen;
+    static CarvingsAll seen_all;
+    Carvings* seen = &seen_all.c;
     if (slot_seen(d, ci, cj)->column) return slot_seen(d, ci, cj)->carvings;
     int has = 0;
     uint32_t size = 0;
     const uint8_t* bytes = slot_bytes(slot_seen(d, ci, cj), &size);
-    if (!bytes || !decode_column_all(bytes, size, &cells, &forms, &has, &seen)) return NULL;
-    return seen.count ? &seen : NULL;
+    if (!bytes || !decode_column_all(bytes, size, &cells, &forms, &has, seen)) return NULL;
+    return seen->count ? seen : NULL;
 }
 
 /* Whether the block at x, y, z is carved: then its resolution into *res
@@ -1582,7 +1634,8 @@ static int carving_at(int x, int y, int z, int* res, uint8_t* bits) {
 /* Lets go of the carvings of column ci, cj of d (in memory) that none of
  * its blocks is any more, keeping those that are in order. */
 static void carvings_tidy(Dim* d, int ci, int cj) {
-    static Carvings kept;
+    static CarvingsAll kept_all;
+    Carvings* kept = &kept_all.c;
     Carvings* cv = slot_seen(d, ci, cj)->carvings;
     Column* forms = slot_seen(d, ci, cj)->forms;
     int used[CARVINGS_MOST] = {0}, now[CARVINGS_MOST];
@@ -1595,8 +1648,9 @@ static void carvings_tidy(Dim* d, int ci, int cj) {
             int f = *TIDY_CELL(k, i);
             if (form_carved(f) && CARVING_OF(f) < cv->count) used[CARVING_OF(f)] = 1;
         }
-    kept.count = kept.used = 0;
-    for (int k = 0; k < cv->count; k++) now[k] = used[k] ? carvings_add(&kept, cv->res[k], cv->bits + cv->at[k]) : -1;
+    kept->count = kept->used = 0;
+    kept->room = CARVING_BYTES_MOST;
+    for (int k = 0; k < cv->count; k++) now[k] = used[k] ? carvings_add(kept, cv->res[k], cv->bits + cv->at[k]) : -1;
     for (int k = 0; forms && k < forms->sections; k++)
         for (size_t i = 0; i < TIDY_CELLS(k); i++) {
             uint8_t* f = TIDY_CELL(k, i);
@@ -1604,7 +1658,10 @@ static void carvings_tidy(Dim* d, int ci, int cj) {
         }
     #undef TIDY_CELLS
     #undef TIDY_CELL
-    *cv = kept;
+    int room = cv->room; /* what is kept is never more than was: it fits the column's room */
+    memcpy(cv, kept, CARVINGS_HEAD);
+    cv->room = room;
+    memcpy(cv->bits, kept->bits, (size_t)kept->used);
 }
 
 /* Carves the block at x, y, z into the cubes [bits] of resolution [res]
@@ -1627,11 +1684,13 @@ static int carving_put(int x, int y, int z, int res, const uint8_t* bits) {
         return 1;
     }
     Carvings** cv = &slot_for(this_dim, ci, cj)->carvings;
-    if (!*cv && !(*cv = calloc(1, sizeof **cv))) return 0;
+    if (!*cv && !(*cv = carvings_new((int)size))) return 0;
     if (!slot_seen(this_dim, ci, cj)->forms && !(slot_for(this_dim, ci, cj)->forms = column_new(WY / SECTION))) return 0;
-    int k = carvings_add(*cv, res, bits);
-    if (k < 0) {
+    int k = carvings_add(*cv, res, bits); /* the same carving as one it has: no more room */
+    if (k < 0 && carvings_grow(cv, size)) k = carvings_add(*cv, res, bits);
+    if (k < 0) { /* full: room from those no block uses any more */
         carvings_tidy(this_dim, ci, cj);
+        carvings_grow(cv, size); /* (when it could not grow past the most before) */
         k = carvings_add(*cv, res, bits);
     }
     if (k < 0) return 0;
@@ -1798,13 +1857,14 @@ static const uint8_t* column_encoded(const Dim* d, int ci, int cj, uint8_t* buf,
  * again; one without carvings goes as it waits. */
 static const uint8_t* column_encoded_whole(const Dim* d, int ci, int cj, uint8_t* buf, size_t* size) {
     static Column cells, forms;
-    static Carvings carvings;
+    static CarvingsAll carvings_all;
+    Carvings* carvings = &carvings_all.c;
     const Slot* s = slot_seen(d, ci, cj);
     int was = carvings_whole, has = 0;
     carvings_whole = 1;
     const uint8_t* bytes = column_encoded(d, ci, cj, buf, size);
-    if (!s->column && bytes != buf && decode_column_all(bytes, *size, &cells, &forms, &has, &carvings) && carvings.count) {
-        *size = encode_column(&cells, has ? &forms : NULL, &carvings, buf);
+    if (!s->column && bytes != buf && decode_column_all(bytes, *size, &cells, &forms, &has, carvings) && carvings->count) {
+        *size = encode_column(&cells, has ? &forms : NULL, carvings, buf);
         bytes = buf;
     }
     carvings_whole = was;
@@ -1928,7 +1988,7 @@ static size_t dim_block_bytes(const Dim* d) {
         (void)ci, (void)cj;
         if (s->column) n += column_bytes(s->column);
         if (s->forms) n += column_bytes(s->forms);
-        if (s->carvings) n += sizeof(Carvings);
+        if (s->carvings) n += CARVINGS_HEAD + (size_t)s->carvings->room;
         if (s->packed) n += s->packed_size;
         if (s->journal) n += sizeof(Journal) + s->journal->most * sizeof(JournalEntry);
     }

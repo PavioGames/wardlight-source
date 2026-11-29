@@ -604,11 +604,12 @@ static int turned_of(int d, Facing* out, int most) {
  * its bytes, then the forms. */
 static const uint8_t* column_saved(const Dim* d, int ci, int cj, uint8_t* buf, size_t* size) {
     static Column column, forms;
-    static Carvings carvings;
+    static CarvingsAll carvings_all;
+    Carvings* carvings = &carvings_all.c;
     /* Before 37, carvings as their cubes: no dictionary of pieces yet. */
     const uint8_t* bytes = save_as_old && save_as_old < 37 ? column_encoded_whole(d, ci, cj, buf, size) : column_encoded(d, ci, cj, buf, size);
     int has = 0;
-    if (!save_as_old || save_as_old >= 28 || !decode_column_all(bytes, *size, &column, &forms, &has, &carvings) ||
+    if (!save_as_old || save_as_old >= 28 || !decode_column_all(bytes, *size, &column, &forms, &has, carvings) ||
         column.sections * SECTION != WY_BEFORE_28)
         return bytes;
     carvings_whole = 1; /* (encode_column_old, below) */
@@ -618,7 +619,7 @@ static const uint8_t* column_saved(const Dim* d, int ci, int cj, uint8_t* buf, s
                 for (int z = 0; z < CHUNK; z++)
                     if (form_carved(column_get(&forms, x, y, z))) column_set(&forms, x, y, z, 0);
     /* Before 18, the blocks alone; before 28, all of a column of 48. */
-    *size = encode_column_old(&column, save_as_old >= 18 && has ? &forms : NULL, save_as_old >= 19 ? &carvings : NULL, buf);
+    *size = encode_column_old(&column, save_as_old >= 18 && has ? &forms : NULL, save_as_old >= 19 ? carvings : NULL, buf);
     carvings_whole = 0;
     return buf;
 }
@@ -1352,7 +1353,11 @@ typedef struct {
  *
  * The bytes (place_pack): a 32-bit size and that many bytes of state, then
  * each chunk's column as a 16-bit size and its bytes (encode_column), chunk
- * i, j at [i * chunks + j]. The state: the blocks turned (a count, then
+ * i, j at [i * chunks + j]; a column of more than PLACE_COLUMN_LONG bytes (a
+ * place's is WY_BEFORE_28 high: only one whose blocks and forms change at
+ * nearly every cell and that keeps more carvings of 16 than once fitted)
+ * has PLACE_COLUMN_LONG for its size and its 32-bit size after it, a mark
+ * no column written before could have. The state: the blocks turned (a count, then
  * four 16-bit numbers each, as in the world's own save), the chests (a
  * count, then each as there), and what the place's kind keeps of its own:
  * a 32-bit size and its bytes, written and read by the kind's SaveKeeper. */
@@ -1456,6 +1461,25 @@ static int take_chests(Cursor* c, Chest* kept) {
     return ok;
 }
 
+/* The size of a place's column (see above): out and back. */
+#define PLACE_COLUMN_LONG 0xFFFF
+static void place_column_size_put(Bytes* out, size_t size) {
+    uint16_t n = size < PLACE_COLUMN_LONG ? (uint16_t)size : PLACE_COLUMN_LONG;
+    bytes_put(out, &n, sizeof n);
+    if (n == PLACE_COLUMN_LONG) {
+        uint32_t whole = (uint32_t)size;
+        bytes_put(out, &whole, sizeof whole);
+    }
+}
+static int place_column_size_take(Cursor* c, size_t* size) {
+    uint16_t n = 0;
+    uint32_t whole = 0;
+    if (!cursor_take(c, &n, sizeof n)) return 0;
+    if (n == PLACE_COLUMN_LONG && !cursor_take(c, &whole, sizeof whole)) return 0;
+    *size = n == PLACE_COLUMN_LONG ? whole : n;
+    return *size <= c->left;
+}
+
 /* Place d as a save keeps it, added to out (see above). */
 static void place_pack(int d, Bytes* out) {
     static uint8_t encoded[COLUMN_ENCODED_MAX];
@@ -1480,8 +1504,7 @@ static void place_pack(int d, Bytes* out) {
     for (int k = 0; k < m->chunks * m->chunks; k++) {
         size_t size = 0;
         const uint8_t* bytes = column_saved(m, k / m->chunks, k % m->chunks, encoded, &size);
-        uint16_t n = (uint16_t)size; /* a place but the world is WY_BEFORE_28 high: its column's bytes fit (COLUMN_ENCODED_MAX of 48) */
-        bytes_put(out, &n, sizeof n);
+        place_column_size_put(out, size);
         bytes_put(out, bytes, size);
     }
 }
@@ -1500,8 +1523,8 @@ static int place_whole(const uint8_t* data, size_t size, int chunks) {
         return 0;
     cursor_skip(&c, state_size);
     for (int k = 0; k < chunks * chunks; k++) {
-        uint16_t n = 0;
-        if (!cursor_take(&c, &n, sizeof n) || n > c.left || !decode_column(c.at, n, &scratch) || scratch.sections * SECTION != WY_BEFORE_28) return 0;
+        size_t n = 0;
+        if (!place_column_size_take(&c, &n) || !decode_column(c.at, n, &scratch) || scratch.sections * SECTION != WY_BEFORE_28) return 0;
         cursor_skip(&c, n);
     }
     return c.left == 0;
@@ -1532,8 +1555,8 @@ static int place_unpack(int d, const uint8_t* data, size_t size) {
         m->own_size = ok ? own_size : 0;
     }
     for (int k = 0; ok && k < m->chunks * m->chunks; k++) {
-        uint16_t n = 0;
-        cursor_take(&c, &n, sizeof n);
+        size_t n = 0;
+        place_column_size_take(&c, &n); /* whole (place_whole) */
         uint8_t* packed = malloc(n ? n : 1);
         ok = packed != NULL;
         if (!ok) break;
