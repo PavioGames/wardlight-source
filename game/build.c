@@ -44,6 +44,12 @@ enum {
     BUILD_SAID_NO_SAW,     /* the tool Build: a shape needs the saw */
     BUILD_SAID_NO_CHISEL,  /* the tool Build: a carving needs the chisel */
     BUILD_SAID_IN_WAY,     /* the tool Build: another block stands where the draft has one */
+    /* A plan given to another player (net.c, host_plan_offer): */
+    BUILD_SAID_OFFERED,    /* it waits for them to take it or not */
+    BUILD_SAID_GIVEN,      /* they took it */
+    BUILD_SAID_REFUSED,    /* they did not (or did not answer in time) */
+    BUILD_SAID_OFFER_BUSY, /* another plan already waits for them */
+    BUILD_SAID_OFFER_NONE, /* nobody of that name plays here */
     BUILD_SAIDS
 };
 

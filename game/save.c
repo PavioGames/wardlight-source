@@ -194,7 +194,7 @@ static size_t society_encode(uint8_t* out); /* society.c */
 static int society_decode(const uint8_t* data, size_t size);
 static void reset_society(void);
 static void society_from_counts(void);
-static size_t laws_encode(uint8_t* out); /* pressure.c */
+static size_t laws_encode(uint8_t* out); /* parts.c */
 static int laws_decode(const uint8_t* data, size_t size);
 /* The world's laws, kept from version 36 after the words: the size of this
  * head and of the bytes that follow. */
@@ -202,7 +202,7 @@ typedef struct {
     uint32_t size;
     uint32_t bytes;
 } LawsSave;
-#define LAWS_SAVE_BYTES (16 + 2048 * 16 + 32 * 24) /* LAWS_SAVE_MOST (pressure.c), which comes after */
+#define LAWS_SAVE_BYTES (16 + 2048 * 16 + 32 * 24 + 8 + 1024 * 8) /* LAWS_SAVE_MOST (parts.c), which comes after */
 /* The survivors' words (voice.c), kept from version 33 after the society:
  * the size of this head, of one mould, and how many follow. */
 typedef struct {

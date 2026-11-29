@@ -103,6 +103,7 @@ enum {
     MSG_PLACED,    /* host: NetPlaced, a plan put in the world near the player, then its bytes (none: taken away) */
     MSG_VOICE_SAY,  /* client: a VoiceSaid (voice.c), what its player said aloud: words and their tune, never sound */
     MSG_VOICE_SAID, /* host: NetVoiceSaid, another player's say, to whoever is near enough to hear it */
+    MSG_PLAN_GIVE,  /* client: NetPlanGive (to whom), then a plan of its player's notebook, offered to that player */
 };
 enum { NET_REFUSED_VERSION = 1, NET_REFUSED_FULL, NET_REFUSED_HELLO, NET_REFUSED_BANNED, NET_REFUSED_KICKED, NET_REFUSED_PASSWORD, NET_REFUSED_CLOSED };
 enum { NET_AWAY_PAUSED = 1 };
@@ -1160,6 +1161,7 @@ typedef struct {
     uint32_t placed_told[PLACED_MOST];
     unsigned placed_at[PLACED_MOST];
     unsigned plan_step;
+    unsigned give_step; /* the step its last plan offered came (MSG_PLAN_GIVE: one a step) */
     /* What its last state was made of (host_state_for): the place, that
      * place's gather (0: none yet, so all of it is compared), and the
      * blocks it had of its own, not the place's. */
@@ -1278,6 +1280,141 @@ static void host_plan_use(NetClient* c, const uint8_t* data, size_t n) {
     act_in(was);
 }
 
+/* ---- A plan given to another player, only if they take it ---- */
+
+/* To whom a joined player offers a plan (MSG_PLAN_GIVE), its bytes after. */
+typedef struct {
+    char to[PLAYER_NAME];
+} NetPlanGive;
+
+/* A plan offered to the player in a seat (by that seat), kept at the host
+ * until they take it, refuse it or a minute goes by: who offers it, the
+ * plan's bytes, and the step it goes. One at a time for each. */
+#define NET_PLAN_OFFER_STEPS (60 * 60) /* a minute, at the usual steps a second */
+typedef struct {
+    uint64_t from, to; /* their ids: a seat taken by another is not theirs */
+    uint8_t* data;
+    uint32_t size;
+    unsigned until;
+} PlanOffer;
+static PlanOffer plan_offers[MAX_PLAYERS];
+
+static Seat* seat_of_id(uint64_t id) {
+    for (int k = 0; id && k < MAX_PLAYERS; k++)
+        if (seats[k].used && seats[k].id == id) return &seats[k];
+    return NULL;
+}
+
+/* Tells player s their notice said (BUILD_SAID_*), as the rules do. */
+static void plan_tell(Seat* s, int said) {
+    if (!s) return;
+    Seat* was = me;
+    me = s;
+    draft_tell(said);
+    me = was;
+}
+
+static void plan_offer_clear(int k) {
+    free(plan_offers[k].data);
+    memset(&plan_offers[k], 0, sizeof plan_offers[k]);
+    seats[k].plan_offer_from = 0;
+    memset(seats[k].plan_offer_name, 0, sizeof seats[k].plan_offer_name);
+    memset(seats[k].plan_offer_size, 0, sizeof seats[k].plan_offer_size);
+}
+
+/* Player from offers a plan (n bytes, as their notebook gives it for this
+ * world) to the player named to. It must decode as a plan this place can
+ * hold, and the other must be playing, not be them, and have no other
+ * plan waiting. Their screen shows whose it is, its name and its size;
+ * from is told it waits, or why not. Returns 1 when it waits. */
+static int host_plan_offer(Seat* from, const char* to, const uint8_t* data, size_t n) {
+    Seat* t = NULL;
+    for (int k = 0; to && to[0] && k < MAX_PLAYERS && !t; k++)
+        if (seats[k].used && &seats[k] != from && !strncmp(seats[k].name, to, PLAYER_NAME)) t = &seats[k];
+    if (!t) {
+        plan_tell(from, BUILD_SAID_OFFER_NONE);
+        return 0;
+    }
+    int k = (int)(t - seats);
+    if (plan_offers[k].data && plan_offers[k].to == t->id) {
+        plan_tell(from, BUILD_SAID_OFFER_BUSY);
+        return 0;
+    }
+    Plan p = {0};
+    int was = act_in(from->dim);
+    int ok = n && n <= PLAN_BYTES_MOST && plan_decode(data, n, &p);
+    act_in(was);
+    uint8_t* copy = ok ? malloc(n) : NULL;
+    if (!copy) {
+        plan_clear(&p);
+        printf("blocks: %s offered a plan that makes no sense: left out\n", from->name);
+        return 0;
+    }
+    plan_offer_clear(k);
+    memcpy(copy, data, n);
+    plan_offers[k] = (PlanOffer){from->id, t->id, copy, (uint32_t)n, host.steps + NET_PLAN_OFFER_STEPS};
+    t->plan_offer_from = (int)(from - seats) + 1;
+    snprintf(t->plan_offer_name, sizeof t->plan_offer_name, "%s", p.name);
+    chat_clean(t->plan_offer_name, sizeof t->plan_offer_name);
+    t->plan_offer_size[0] = p.sx, t->plan_offer_size[1] = p.sy, t->plan_offer_size[2] = p.sz;
+    plan_clear(&p);
+    plan_tell(from, BUILD_SAID_OFFERED);
+    printf("blocks: %s offers a plan to %s\n", from->name, t->name);
+    return 1;
+}
+
+/* Player s takes (yes) or refuses the plan offered to them: taken, it goes
+ * to their own notebook (MSG_PLAN_KEEP to a joined player, or kept here
+ * for the host's own), and whoever offered it is told. Returns 0 when
+ * none waited. */
+static int host_plan_answer(Seat* s, int yes) {
+    int k = (int)(s - seats);
+    PlanOffer* o = &plan_offers[k];
+    if (!o->data || o->to != s->id) return 0;
+    if (yes) {
+        NetClient* c = host_client_of(s);
+        if (c) conn_send(&c->conn, MSG_PLAN_KEEP, o->data, o->size);
+        else plan_tell(s, notebook_keep(s->id, o->data, o->size) >= 0 ? BUILD_SAID_SAVED : BUILD_SAID_FULL);
+    }
+    plan_tell(seat_of_id(o->from), yes ? BUILD_SAID_GIVEN : BUILD_SAID_REFUSED);
+    plan_offer_clear(k);
+    return 1;
+}
+
+/* Each step: an offer nobody answered in time is refused; one to a seat
+ * its player left goes. */
+static void host_plan_offers_step(void) {
+    for (int k = 0; k < MAX_PLAYERS; k++) {
+        PlanOffer* o = &plan_offers[k];
+        if (!o->data) {
+            if (seats[k].plan_offer_from) plan_offer_clear(k);
+            continue;
+        }
+        if (!seats[k].used || seats[k].id != o->to) plan_offer_clear(k);
+        else if ((int)(host.steps - o->until) >= 0) {
+            plan_tell(seat_of_id(o->from), BUILD_SAID_REFUSED);
+            plan_offer_clear(k);
+        }
+    }
+}
+
+static void reset_plan_offers(void) {
+    for (int k = 0; k < MAX_PLAYERS; k++) {
+        free(plan_offers[k].data);
+        memset(&plan_offers[k], 0, sizeof plan_offers[k]);
+    }
+}
+
+/* A joined player's offer (MSG_PLAN_GIVE): one a step. */
+static void host_plan_give(NetClient* c, const uint8_t* data, size_t n) {
+    NetPlanGive g;
+    if (n <= sizeof g || c->give_step == host.steps + 1) return;
+    c->give_step = host.steps + 1;
+    memcpy(&g, data, sizeof g);
+    g.to[PLAYER_NAME - 1] = 0;
+    host_plan_offer(c->seat, g.to, data + sizeof g, n - sizeof g);
+}
+
 /* Whether placed plan i is near enough a client's player for it to be
  * told: in the world, and its box within the reach of its chunks. */
 static int host_placed_near(const NetClient* c, int i) {
@@ -1332,7 +1469,17 @@ static int host_say(Seat* from, const char* name, int kind, const char* text) {
         snprintf(words, sizeof words, "%s", text ? text : "");
         chat_clean(words, sizeof words);
         NetClient* c = host_client_of(from);
+        if (from && (words[0] == 'a' || words[0] == 'r') && !words[1]) return host_plan_answer(from, words[0] == 'a');
         if (c) return words[0] == 's' && host_plan_keep_send(c, words + 1); /* the rest they do in their own game */
+        if (from && words[0] == 'g') { /* the host's own player gives one of theirs: "g<i>:<name>" */
+            int i;
+            const char* colon = strchr(words, ':');
+            uint8_t* data = NULL;
+            size_t size = colon && sscanf(words + 1, "%d", &i) == 1 ? notebook_use_bytes(from->id, i, &data) : 0;
+            int ok = size && host_plan_offer(from, colon + 1, data, size);
+            free(data);
+            return ok;
+        }
         return from && build_notebook_said(from, words);
     }
     said.seat = from ? (int32_t)(from - seats) : -1;
@@ -2283,6 +2430,7 @@ static void net_host_receive(Game* gm) {
             else if (type == MSG_PONG && c->seat && n == sizeof(double)) c->ping_ms = net_pong(payload, c->ping_ms);
             else if (type == MSG_PACK_ASK && c->seat && n == sizeof(NetPackAsk)) host_pack_asked(c, payload);
             else if (type == MSG_PLAN_USE && c->seat) host_plan_use(c, payload, n);
+            else if (type == MSG_PLAN_GIVE && c->seat) host_plan_give(c, payload, n);
             else c->conn.open = 0; /* not something a client of ours says */
         }
         if (c->conn.open && !c->seat && now_ms() - c->since > 10000) c->conn.open = 0; /* knocked and said nothing */
@@ -2487,6 +2635,7 @@ static void net_host_send(Game* gm) {
     if (step_parts_on) send_part_ms[SEND_CHUNKS] += now_ms() - t, send_parts_steps++;
     int sent_states = 0;
     host.steps++;
+    host_plan_offers_step();
     net_people_make();
     host_stale(); /* each place is gathered anew, once, for its first client */
     for (int k = 0; k < MAX_PLAYERS; k++) {
@@ -2554,6 +2703,7 @@ static void net_host_idle(void) {
 
 static void net_host_stop(Game* gm) {
     lan_say_stop();
+    reset_plan_offers();
     land_tell = NULL;
     land_host_seat = NULL;
     if (!host.open) return;
@@ -2727,8 +2877,33 @@ static void net_plan_said(const char* text) {
         conn_send(&client.conn, MSG_SAY, &say, sizeof say);
         return;
     }
+    if ((text[0] == 'a' || text[0] == 'r') && !text[1]) { /* the plan offered to them: taken or refused, at the host */
+        NetSay say;
+        memset(&say, 0, sizeof say);
+        say.kind = SAY_PLAN;
+        snprintf(say.text, sizeof say.text, "%s", text);
+        conn_send(&client.conn, MSG_SAY, &say, sizeof say);
+        return;
+    }
     int i;
     if (sscanf(text + 1, "%d", &i) != 1) return;
+    if (text[0] == 'g') { /* one of theirs, offered to another: "g<i>:<name>" */
+        const char* colon = strchr(text, ':');
+        uint8_t* data = NULL;
+        size_t size = colon && sscanf(text + 1, "%d", &i) == 1 ? notebook_use_bytes(me->id, i, &data) : 0;
+        uint8_t* msg = size ? malloc(sizeof(NetPlanGive) + size) : NULL;
+        if (msg) {
+            NetPlanGive g;
+            memset(&g, 0, sizeof g);
+            snprintf(g.to, sizeof g.to, "%s", colon + 1);
+            memcpy(msg, &g, sizeof g);
+            memcpy(msg + sizeof g, data, size);
+            conn_send(&client.conn, MSG_PLAN_GIVE, msg, sizeof g + size);
+        }
+        free(msg);
+        free(data);
+        return;
+    }
     if (text[0] == 'u') { /* its mod blocks, kept by name, as this host's (notebook_use_bytes) */
         uint8_t* data;
         size_t size = notebook_use_bytes(me->id, i, &data);
@@ -3188,6 +3363,9 @@ static void mend_seat(Seat* s) {
         }
         for (int k = 0; k < 3; k++) MEND_INT(s->build_ghost_size[k], 0, k == 1 ? WY_MOST : PLAN_SIDE_MOST, 0);
         for (int k = 0; k < 3; k++) MEND_INT(s->build_copy_size[k], 0, k == 1 ? WY_MOST : PLAN_SIDE_MOST, 0);
+        MEND_INT(s->plan_offer_from, 0, MAX_PLAYERS, 0);
+        s->plan_offer_name[sizeof s->plan_offer_name - 1] = 0;
+        for (int k = 0; k < 3; k++) MEND_INT(s->plan_offer_size[k], 0, k == 1 ? WY_MOST : PLAN_SIDE_MOST, 0);
     }
     MEND_INT(s->build_said, 0, BUILD_SAIDS - 1, 0);
     MEND_INT(s->build_undos, 0, DRAFT_UNDO_MOST, 0);
@@ -3323,13 +3501,15 @@ static void net_mend_state(Game* gm) {
     MEND_INT(this_dim->kind, 0, DIM_KINDS - 1, DIM_WORLD);
     hide_here = hide_here != 0;
     MEND_FLOATS(exit_x, -NET_FAR, NET_FAR, 0); MEND_FLOATS(exit_y, -NET_FAR, NET_FAR, 0); MEND_FLOATS(exit_z, -NET_FAR, NET_FAR, 0);
-    /* The Light in the world (haven.c; y -1: none). */
-    MEND_INT(haven_x, 0, MAX_CHUNKS * CHUNK - 1, 0); MEND_INT(haven_y, -1, WY - 1, -1); MEND_INT(haven_z, 0, MAX_CHUNKS * CHUNK - 1, 0);
+    /* The Light in the world (haven.c; y -1: none). What is only the
+     * world's goes by the highest a world is (WY_MOST), not by the place
+     * the player is in now (the other side, a laboratory: 48 high). */
+    MEND_INT(haven_x, 0, MAX_CHUNKS * CHUNK - 1, 0); MEND_INT(haven_y, -1, WY_MOST - 1, -1); MEND_INT(haven_z, 0, MAX_CHUNKS * CHUNK - 1, 0);
     for (int k = 0; k < SAVED_BEACONS; k++) MEND_INT(beacon_level[k], 1, BEACON_LEVELS, 1); /* wards.c */
     MEND_FLOATS(beacon_grew_at, -1, 1e9f, -1);
     for (int i = 0; i < LAMPPOSTS_MOST; i++) { /* wards.c */
         MEND_INT(lamppost_here[i], 0, 1, 0);
-        MEND_INT(lamppost_x[i], 0, MAX_CHUNKS * CHUNK - 1, 0); MEND_INT(lamppost_y[i], 0, WY - 1, 0);
+        MEND_INT(lamppost_x[i], 0, MAX_CHUNKS * CHUNK - 1, 0); MEND_INT(lamppost_y[i], 0, WY_MOST - 1, 0);
         MEND_INT(lamppost_z[i], 0, MAX_CHUNKS * CHUNK - 1, 0); MEND_INT(lamppost_level[i], 0, WARD_STEPS - 1, 0);
     }
     MEND_FLOATS(lamppost_grew_at, -1, 1e9f, -1);
@@ -3341,7 +3521,7 @@ static void net_mend_state(Game* gm) {
     if (ante.built != 0 && ante.built != 1) ante.built = 0, net_mended++;
     if (ante.number < 0 || ante.number >= ANTESSALAS_MOST || ante.spare) ante.number = ante.spare = 0, net_mended++;
     net_mended += portals_sane(portals);
-    if (station_y != -1 && (station_x < 0 || station_x >= MAX_W || station_z < 0 || station_z >= MAX_W || station_y < 0 || station_y >= WY)) {
+    if (station_y != -1 && (station_x < 0 || station_x >= MAX_W || station_z < 0 || station_z >= MAX_W || station_y < 0 || station_y >= WY_MOST)) {
         station_x = station_z = 0;
         station_y = -1; /* none */
         net_mended++;
@@ -3846,7 +4026,33 @@ static void alone_land_tell(Seat* to, int what, const char* a, const char* b, in
     chat_take(&said);
 }
 
+static void chat_send(int kind, const char* text);
+
+/* The words that give a plan of the notebook, typed on the chat line (the
+ * PC has no other way): "/dar <n> <who>" (give: plan n, from 1, to that
+ * player), "/aceitar" (accept) and "/recusar" (refuse) the one offered.
+ * They go as SAY_PLAN, as the app's buttons send them. Returns 1 when the
+ * line was one. */
+static int plan_chat_command(const char* text) {
+    char w[16], who[PLAYER_NAME];
+    int n;
+    if (!text || text[0] != '/' || sscanf(text + 1, "%15s", w) != 1) return 0;
+    if (!strcmp(w, "aceitar") || !strcmp(w, "accept")) chat_send(SAY_PLAN, "a");
+    else if (!strcmp(w, "recusar") || !strcmp(w, "refuse")) chat_send(SAY_PLAN, "r");
+    else if (!strcmp(w, "dar") || !strcmp(w, "give")) {
+        char words[CHAT_TEXT];
+        if (sscanf(text + 1, "%*s %d %23[^\n]", &n, who) == 2 && n >= 1) {
+            snprintf(words, sizeof words, "g%d:%s", n - 1, who);
+            chat_send(SAY_PLAN, words);
+        } else {
+            draft_tell(BUILD_SAID_OFFER_NONE);
+        }
+    } else return 0;
+    return 1;
+}
+
 static void chat_send(int kind, const char* text) {
+    if (kind == SAY_TEXT && plan_chat_command(text)) return;
     if (client.open && kind == SAY_PLAN) {
         net_plan_said(text);
     } else if (client.open) {
@@ -3858,7 +4064,8 @@ static void chat_send(int kind, const char* text) {
     } else if (kind == SAY_PORTAL_NAME && !host.open) { /* alone: no one to tell it to, the rules take it */
         portal_rename(me, text);
     } else if (kind == SAY_PLAN && !host.open) {
-        build_notebook_said(me, text);
+        if (text && text[0] == 'g') draft_tell(BUILD_SAID_OFFER_NONE); /* alone: nobody to give it to */
+        else build_notebook_said(me, text);
     } else if (kind == SAY_TEXT && !host.open && me) {
         /* Alone: a command ("/sociedade ...", "/land ...") goes to the rules as at a host;
          * words are shown on the player's own screen, as said to nobody. */

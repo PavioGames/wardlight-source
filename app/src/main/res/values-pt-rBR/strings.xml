@@ -475,6 +475,7 @@
     <string name="item_half_roof">Meio telhado</string>
     <string name="item_half_plaster">Meio reboco</string>
     <string name="item_chisel">Formão</string>
+    <string name="item_hammer">Martelo</string>
     <string name="item_pocket_key">Chave de bolso</string>
     <string name="item_draft_board">Prancheta</string>
     <string name="item_ante_key">Chave de Antessala</string>
@@ -680,6 +681,18 @@
     <string name="blocks_build_said_no_saw">Um bloco com forma pede a serra, na bolsa ou na base</string>
     <string name="blocks_build_said_no_chisel">Um bloco entalhado pede o formão, na bolsa ou na base</string>
     <string name="blocks_build_said_in_way">Outro bloco está onde o rascunho tem um</string>
+    <string name="blocks_build_said_offered">A planta foi oferecida: espera que a pessoa a aceite.</string>
+    <string name="blocks_build_said_given">A pessoa aceitou a planta: está no caderno dela.</string>
+    <string name="blocks_build_said_refused">A pessoa não aceitou a planta.</string>
+    <string name="blocks_build_said_offer_busy">Outra planta já espera por essa pessoa.</string>
+    <string name="blocks_build_said_offer_none">Ninguém com esse nome joga aqui.</string>
+    <string name="blocks_plan_offer">%1$s oferece a planta %2$s (%3$d × %4$d × %5$d). /aceitar fica com ela, /recusar não.</string>
+    <string name="blocks_plan_offer_app">%1$s oferece a planta %2$s (%3$d × %4$d × %5$d).</string>
+    <string name="blocks_plan_offer_take">Ficar com ela</string>
+    <string name="blocks_plan_offer_refuse">Recusar</string>
+    <string name="blocks_build_notebook_give">Dar</string>
+    <string name="blocks_build_notebook_give_to">Dar para</string>
+    <string name="blocks_build_notebook_give_none">Mais ninguém está jogando.</string>
     <string name="blocks_build_tab_buildings">Construções</string>
     <string name="blocks_build_tab_objects">Objetos</string>
     <string name="blocks_build_notebook_tag">Etiqueta (em árvore: metal/cano)</string>

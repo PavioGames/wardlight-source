@@ -170,6 +170,11 @@ typedef struct {
     int build_aim_ok, build_aim[3], build_hit[3], build_ghost, build_ghost_at[3], build_ghost_size[3];
     int build_said, build_said_n, build_undos, build_redos, build_busy;
     int build_copy_size[3];
+    /* A plan another player offers them (net.c, host_plan_offer): that
+     * player's seat + 1 (0: none), the plan's name and its size. */
+    int plan_offer_from;
+    char plan_offer_name[24]; /* PLAN_NAME */
+    int plan_offer_size[3];
     /* The land's edges their screen draws (land_border, land.c): the
      * rectangles of the claims near them, inclusive columns, and whether
      * they may build in each; filled only while it matters (a tool in hand,

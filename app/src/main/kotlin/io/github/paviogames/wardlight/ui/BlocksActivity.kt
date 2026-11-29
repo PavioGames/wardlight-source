@@ -790,6 +790,7 @@ private fun BlocksScreen(
                 } else {
                     Hud(stats, session, controller.used.value, mouse, settings.showStats, meters, onMenu = { pause.show() })
                 }
+                PlanOfferCard(build.offer) // a plan another player offers, anywhere they are
                 Hotbar(
                     selection,
                     stats.counts, // only what the bag carries: the chests stay at home

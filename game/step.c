@@ -105,6 +105,20 @@ static int game_open_world(Game* gm, const char* save_path, int plain) {
     return loaded;
 }
 
+/* Whether grass at x, y, z is open ground to begin on: in the free
+ * geography (terrain 2, where a river may cut a gully by the start), no
+ * water and no step of more than 2 within 3 blocks; any grass in the
+ * first terrain, as ever. */
+static int start_open(int x, int y, int z) {
+    if (world_terrain != TERRAIN_GEOGRAPHY) return 1;
+    for (int dx = -3; dx <= 3; dx++)
+        for (int dz = -3; dz <= 3; dz++) {
+            int g = ground_top(x + dx, z + dz);
+            if (abs(g - y) > 2 || block_at(x + dx, g, z + dz) == WATER) return 0;
+        }
+    return 1;
+}
+
 /* Finds where the world starts and puts a new player there (a loaded one
  * stays where the save left them); then the notes, the portal and, for a
  * player saved on the other side, the other side again. */
@@ -120,7 +134,7 @@ static void game_place_player(Game* gm, int loaded) {
             for (int dz = -r; dz <= r && !found; dz++) {
                 int x = WX / 2 + dx, z = WZ / 2 + dz, y = WY - 3;
                 while (y > 0 && block_at(x, y, z) == AIR) y--;
-                if (block_at(x, y, z) == GRASS && block_at(x, y + 1, z) == AIR && block_at(x, y + 2, z) == AIR) {
+                if (block_at(x, y, z) == GRASS && block_at(x, y + 1, z) == AIR && block_at(x, y + 2, z) == AIR && start_open(x, y, z)) {
                     gm->spawn_x = x + 0.5f;
                     gm->spawn_z = z + 0.5f;
                     gm->spawn_y = y + 1.0f;
@@ -580,6 +594,11 @@ static void step_use(Game* gm, SharedIo* io) {
         }
         if (block_hit && breaks != me->seen_breaks && chisel_in_hand(io)) { /* the chisel takes a little cube (chisel.c) */
             step_chisel(io);
+            block_hit = 0;
+        }
+        if (block_hit && breaks != me->seen_breaks && hammer_in_hand(io)) { /* the hammer looses a block or fixes it (parts.c) */
+            int struck = land_lets(me, hit[0], hit[1], hit[2], LAND_BUILD) ? parts_strike(hit[0], hit[1], hit[2]) : -1;
+            play_at(struck >= 0 ? SND_PLACE : SND_NO_TOOL, &me->body, hit[0] + 0.5f, hit[1] + 0.5f, hit[2] + 0.5f, struck ? 1.1f : 0.8f);
             block_hit = 0;
         }
         if (block_hit) {
@@ -1375,6 +1394,7 @@ static void game_step_all(Game* gm, float dt) {
     t = part_begin();
     laws_step(gm->frames, dt, paused); /* heat (laws.c) */
     pressure_step(gm->frames, dt, paused); /* pressure (pressure.c) */
+    parts_step(gm->frames, dt, paused); /* what is loose moves (parts.c) */
     part_end(PART_LAWS, t);
     t = part_begin();
     if (gm->frames % 120 == 0) land_tick(); /* whose people are here (land.c) */

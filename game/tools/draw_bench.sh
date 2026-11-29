@@ -13,6 +13,9 @@
 # TIMES="day" and LOOKS="ground cave" measure only those. CAVES="test"
 # (the default) digs caves under the start for the test; "real" takes the
 # world's own caves, as the seed makes them; "none", no caves dug.
+# TERRAIN=2 measures the free geography, a new world's in the game (384
+# high, the sea at 128); 1, the default, the first terrain, as measured
+# before.
 # WARDLIGHT_BENCH_COLETORS=4 puts a pack of Coletors in front of the camera
 # (two running); WARDLIGHT_BENCH_TOWER=100 a lit beacon tower 100 blocks
 # along +x (drawn from afar past the view's reach).
@@ -26,6 +29,7 @@ w=${2:-720}
 h=${3:-360}
 mkdir -p "$dir"
 caves="WARDLIGHT_TEST_CAVES=0"
+terrain="WARDLIGHT_TEST_TERRAIN=${TERRAIN:-1}"
 [ "${CAVES:-test}" = test ] || caves=""
 [ -x "$here/out/blocks-headless" ] || "$here/build.sh" > /dev/null
 printf '%-14s %9s %6s %6s %6s %6s %6s %6s %7s %6s\n' view triangles draws chunks fps ms rules mesh terrain worst
@@ -42,7 +46,7 @@ for time in ${TIMES:-day night}; do
         esac
         name=$time-$look
         env EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 WARDLIGHT_BENCH=1 WARDLIGHT_CHUNKS=24 \
-            $caves WARDLIGHT_TIME=$t WARDLIGHT_TIME_LOCK=$t $extra ${GRAPHICS:+WARDLIGHT_GRAPHICS=$GRAPHICS} \
+            $caves $terrain WARDLIGHT_TIME=$t WARDLIGHT_TIME_LOCK=$t $extra ${GRAPHICS:+WARDLIGHT_GRAPHICS=$GRAPHICS} \
             WARDLIGHT_BENCH_PITCH=$pitch HEADLESS_SHOT="$dir/$name.ppm" HEADLESS_SHOT_FRAMES="${SHOTS:-200}" \
             timeout 300 "$here/out/blocks-headless" "$w" "$h" 0 ${FRAMES:-200} > "$dir/$name.log" 2>&1 || {
             cat "$dir/$name.log"

@@ -150,6 +150,7 @@ object BlocksRecipes {
         Recipe(listOf(BuildBlock.PLANKS to 1, BuildBlock.FLINT to 2), BuildBlock.SAW, 1, station = BuildBlock.WORKBENCH),
         // The chisel: a flint point bound to a stick. It takes little cubes out of blocks where they stand.
         Recipe(listOf(BuildBlock.STICK to 1, BuildBlock.FLINT to 2), BuildBlock.CHISEL, 1, station = BuildBlock.WORKBENCH),
+        Recipe(listOf(BuildBlock.STICK to 1, BuildBlock.STONE to 2), BuildBlock.HAMMER, 1, station = BuildBlock.WORKBENCH),
         // The drafting board: a board of planks and a stick of charcoal to draw with (game/build.c).
         Recipe(listOf(BuildBlock.PLANKS to 2, BuildBlock.STICK to 1), BuildBlock.DRAFT_BOARD, 1, station = BuildBlock.WORKBENCH),
         Recipe(listOf(BuildBlock.PORTAL_PARTS to 2, BuildBlock.METAL to 2), BuildBlock.ANTE_KEY, 1, station = BuildBlock.WORKBENCH),

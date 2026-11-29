@@ -88,6 +88,9 @@ enum class BuildBlock(
     // Held and used in a safe zone, it opens the build mode (game/build.c).
     DRAFT_BOARD(R.string.item_draft_board, Color(0xFFB08A58), Color(0xFFF2EEE2), Kind.TOOL),
     ANTE_KEY(R.string.item_ante_key, Color(0xFF6E7A8C), Color(0xFFA0E8FF), Kind.TOOL),
+
+    // Struck on a block, it looses it from the world, to move as a part, or fixes it again (game/parts.c).
+    HAMMER(R.string.item_hammer, Color(0xFF7D828A), Color(0xFF7A5230), Kind.TOOL),
     ;
 
     enum class Kind {
@@ -108,7 +111,7 @@ enum class BuildBlock(
     }
 
     /** Worth a place in the hotbar: something to place or to eat, or the saw, which cuts blocks where they stand. */
-    val usable: Boolean get() = kind == Kind.BLOCK || kind == Kind.FOOD || this == SAW || this == CHISEL || this == POCKET_KEY || this == DRAFT_BOARD || this == ANTE_KEY
+    val usable: Boolean get() = kind == Kind.BLOCK || kind == Kind.FOOD || this == SAW || this == CHISEL || this == HAMMER || this == POCKET_KEY || this == DRAFT_BOARD || this == ANTE_KEY
 
     /** The SURVIVAL_NEAR_* bit of a workstation (0 for anything else), as in [BlocksStats.survivalFlags]. */
     val stationBit: Int

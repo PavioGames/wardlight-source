@@ -10,12 +10,12 @@
  * world; the one going up has as many of its blocks as the wood put into
  * it pays for.
  *
- * Blocks go into the world only where a player is near (SOC_WORK_NEAR),
- * through soc_work_put: what went up while nobody was there appears at
- * once when someone comes; while someone watches, a builder of the
- * sanctuary walks to it and puts the blocks one by one. Later soc_work_put
- * goes through the B's journal of the column (world_put_far, perguntas-
- * fable 97), and the far blocks go in too.
+ * Blocks go in through soc_work_put: far from every player through the
+ * world's journal of each column that waits out of memory (world_put_far),
+ * a few a step, so the column is not opened; near one, what went up while
+ * nobody was there appears at once when someone comes, and while someone
+ * watches a builder of the sanctuary walks to it and puts the blocks one
+ * by one. The world may say to wait for a player instead.
  *
  * What the stock makes (planks and logs of its wood, stone bricks of its
  * stone) the account pays for; what it does not (the glass of a window) is
@@ -42,7 +42,7 @@
  * world's choice (society.c, SOC_WORKS_FAR_*). The game's own is to wait
  * until the world has the column's journal; then
  * soc_work_put goes through it and this says yes for the game's too. */
-static int soc_works_go_far(void) { return soc_works_far == SOC_WORKS_FAR_PUT; }
+static int soc_works_go_far(void) { return soc_works_far != SOC_WORKS_FAR_WAIT; }
 
 /* SocWork.kind: how the house is drawn from the seed. */
 #define WORK_STONE 1u      /* stone brick walls and floor (the stock had the stone) */
@@ -159,17 +159,57 @@ static int soc_plan_blocks(const Plan* p, int at) {
 /* ---- Where a house stands ---------------------------------------------------- */
 
 static int soc_work_near(const SocWork* w);
+static int soc_work_kind(int s, int house); /* Each resident's notebook, below */
 
 /* The ground a work may stand on: what the land is made of, never what
  * someone built. */
 static int soc_work_ground(int b) { return b == GRASS || b == DIRT || b == SAND || b == STONE || b == COAL_STONE; }
+
+/* Column ci, cj of the world as it is, without bringing it into memory:
+ * the one in memory, or else read as it waits (its journal over it) into
+ * one of this part's, kept for the next calls (the last SOC_WORK_SEEN
+ * columns read). A search for a site reads the few columns it stands on
+ * once each; it starts with soc_work_columns_anew, since a column may have
+ * changed. NULL for a column nobody has been near: made from the seed it
+ * would cost too much to read (no site is looked for there). */
+#define SOC_WORK_SEEN 4
+static Column soc_work_seen[SOC_WORK_SEEN];
+static int soc_work_seen_at[SOC_WORK_SEEN][2], soc_work_seen_next;
+static void soc_work_columns_anew(void) {
+    for (int k = 0; k < SOC_WORK_SEEN; k++) soc_work_seen_at[k][0] = -1;
+}
+static int soc_work_opens; /* the search is near a player: columns may be brought into memory, as they are for them */
+static const Column* soc_work_column(int ci, int cj) {
+    const Slot* sl = slot_seen(this_dim, ci, cj);
+    if (sl->column) return sl->column;
+    if (soc_work_opens) return world_column(ci, cj);
+    if (sl->fresh) return NULL;
+    for (int k = 0; k < SOC_WORK_SEEN; k++)
+        if (soc_work_seen_at[k][0] == ci && soc_work_seen_at[k][1] == cj) return &soc_work_seen[k];
+    const Column* c = column_peek(this_dim, ci, cj);
+    int k = soc_work_seen_next++ % SOC_WORK_SEEN;
+    if (!column_copy(&soc_work_seen[k], c)) {
+        soc_work_seen_at[k][0] = -1;
+        return c;
+    }
+    soc_work_seen_at[k][0] = ci, soc_work_seen_at[k][1] = cj;
+    return &soc_work_seen[k];
+}
+
+/* What may not change at x, y, z (block_may_change) is asked only of a
+ * column in memory: asking reads blocks, and would bring one that waits
+ * into memory. world_put_far asks it all the same before it puts. */
+static int soc_work_may(int x, int y, int z) {
+    return !slot_seen(this_dim, x / CHUNK, z / CHUNK)->column || block_may_change(x, y, z);
+}
 
 /* The ground of column x, z under any leaves (a tree's crown over it), or
  * -1; a trunk there is no ground, and nor is anything in the [tall] blocks
  * above it but air and leaves. */
 static int soc_work_top(int x, int z, int tall) {
     if (x < 0 || z < 0 || x >= WX || z >= WZ) return -1;
-    const Column* c = world_column(x / CHUNK, z / CHUNK);
+    const Column* c = soc_work_column(x / CHUNK, z / CHUNK);
+    if (!c) return -1;
     int top = column_top(c, x % CHUNK, z % CHUNK);
     for (int b; top > 0 && ((b = column_get(c, x % CHUNK, top, z % CHUNK)) == LEAVES || b == AIR);) top--; /* the crown, and the air under it */
     for (int y = top + 1; y <= top + tall && y < WY; y++) {
@@ -190,7 +230,7 @@ static int soc_work_site_fits(int s, int x0, int z0, int lot, int* y) {
     for (int dx = 0; dx < WORK_SX; dx++)
         for (int dz = 0; dz < WORK_SZ; dz++) {
             int x = x0 + dx, z = z0 + dz, top = soc_work_top(x, z, WORK_SY);
-            if (top < 1 || top + WORK_SY >= WY || !soc_work_ground(block_at(x, top, z)) || !block_may_change(x, top, z)) return 0;
+            if (top < 1 || top + WORK_SY >= WY || !soc_work_ground(block_peek(x, top, z)) || !soc_work_may(x, top, z)) return 0;
             if (!lot) {
                 int c = land_claim_at(x, z);
                 if (c >= 0 && c != village) return 0; /* someone's land */
@@ -211,6 +251,7 @@ static int soc_work_site_fits(int s, int x0, int z0, int lot, int* y) {
  * yet, in a village, or somewhere near its middle, drawn from the seed.
  * Returns 1 with the corner in *x, *y, *z. Columns near a player only. */
 static int soc_work_site(int s, int house, int* x, int* y, int* z) {
+    soc_work_columns_anew();
     float cx, cz, r = soc_radius(s);
     soc_center(s, &cx, &cz);
     int v = soc_places[s].village - 1, c = v >= 0 && v < LAND_INSTS ? soc_village_claim_of(v) : -1;
@@ -219,7 +260,11 @@ static int soc_work_site(int s, int house, int* x, int* y, int* z) {
             const LandClaim* l = &land_claims[k];
             if (!l->used || l->parent != c || l->owner.kind != LP_PERSON || (l->owner.person & SOC_ID_MASK) != SOC_ID_TAG) continue;
             if (l->rect[0][2] - l->rect[0][0] + 1 != WORK_SX || l->rect[0][3] - l->rect[0][1] + 1 != WORK_SZ) continue;
-            if (soc_work_site_fits(s, l->rect[0][0], l->rect[0][1], 1, y)) {
+            SocWork probe = {.x = l->rect[0][0], .z = l->rect[0][1]};
+            soc_work_opens = soc_work_near(&probe);
+            int fits = soc_work_site_fits(s, l->rect[0][0], l->rect[0][1], 1, y);
+            soc_work_opens = 0;
+            if (fits) {
                 *x = l->rect[0][0], *z = l->rect[0][1];
                 return 1;
             }
@@ -231,7 +276,10 @@ static int soc_work_site(int s, int house, int* x, int* y, int* z) {
         float a = rand01(world_seed, salt, 360) * 6.2831853f, d = SOC_WORK_FROM + (reach - SOC_WORK_FROM) * rand01(world_seed, salt, 361);
         int x0 = (int)floorf(cx + cosf(a) * d) - WORK_SX / 2, z0 = (int)floorf(cz + sinf(a) * d) - WORK_SZ / 2;
         SocWork probe = {.x = x0, .z = z0};
-        if ((soc_works_go_far() || soc_work_near(&probe)) && soc_work_site_fits(s, x0, z0, 0, y)) { /* columns a player has open */
+        soc_work_opens = soc_work_near(&probe);
+        int fits = (soc_work_opens || soc_works_go_far()) && soc_work_site_fits(s, x0, z0, 0, y);
+        soc_work_opens = 0;
+        if (fits) {
             *x = x0, *z = z0;
             return 1;
         }
@@ -285,10 +333,7 @@ static int soc_work_near(const SocWork* w) {
 /* Puts block b, form [form], at x, y, z for a work: now, with the column
  * open (a player near). Later, the B's journal of the column for one that
  * is closed. */
-static void soc_work_put(int x, int y, int z, int b, int form) {
-    set_block(x, y, z, b);
-    if (form) set_form(x, y, z, form);
-}
+static void soc_work_put(int x, int y, int z, int b, int form) { world_put_far(x, y, z, b, form); }
 
 /* Whether cell [y] of a work may take a block where the world has [b]:
  * air, leaves (a crown over it is cut back), or, for the floor, the
@@ -337,7 +382,7 @@ static int soc_work_go_batch(int k, const Plan* p, float dt, int batch) {
         int x, y, z;
         const PlanRun* cell = soc_plan_cell(p, w->placed, &x, &y, &z);
         int wx = w->x + x, wy = w->y + y, wz = w->z + z, b = cell->block;
-        if (b == AIR && y > 0 && block_at(wx, wy, wz) == LEAVES && block_may_change(wx, wy, wz))
+        if (b == AIR && y > 0 && block_peek(wx, wy, wz) == LEAVES && soc_work_may(wx, wy, wz))
             soc_work_put(wx, wy, wz, AIR, 0); /* inside the house: the crown cut back */
         if (b != AIR) {
             if (done >= paid) return done - was; /* the account has not paid for more */
@@ -359,8 +404,8 @@ static int soc_work_go_batch(int k, const Plan* p, float dt, int batch) {
                 me = was;
             }
             done++;
-            int now = block_at(wx, wy, wz);
-            if (!soc_work_takes(now, y) || !block_may_change(wx, wy, wz)) {
+            int now = block_peek(wx, wy, wz);
+            if (!soc_work_takes(now, y) || !soc_work_may(wx, wy, wz)) {
                 /* someone else's block there: it stays, and counts as put */
             } else if (b == GLASS) {
                 w->waits[w->placed / 8] |= (uint8_t)(1u << (w->placed % 8)); /* the stock makes none: asked for */
@@ -382,7 +427,10 @@ static void society_works_step(float dt) {
     if (away || !at_home) return;
     if ((soc_work_tend -= dt) <= 0) {
         soc_work_tend = SOC_WORK_TEND;
-        for (int s = 0; s < SOC_PLACES; s++) {
+        static int from; /* the places looked at in turn, so that one with no room never keeps the others waiting */
+        int searches = 2; /* a search reads the ground: two a look at the most */
+        for (int t = 0; t < SOC_PLACES && searches > 0; t++) {
+            int s = (from + t) % SOC_PLACES;
             const SocPlace* pl = &soc_places[s];
             if (!pl->people || !soc_active(s)) continue;
             int have = soc_place_works(s), want = pl->homes + (pl->building > 0);
@@ -396,23 +444,27 @@ static void society_works_step(float dt) {
             for (int k = 0; k < SOC_WORKS_MOST && slot < 0; k++)
                 if (!soc_works[k].place) slot = k;
             int x, y, z;
-            if (slot < 0 || !soc_work_site(s, have, &x, &y, &z)) continue;
+            if (slot < 0) continue;
+            searches--;
+            if (!soc_work_site(s, have, &x, &y, &z)) continue;
             SocWork* w = &soc_works[slot];
             memset(w, 0, sizeof *w);
             w->place = (uint16_t)(s + 1), w->house = (uint8_t)have, w->x = x, w->y = y, w->z = z;
             w->turn = (uint8_t)soc_work_facing(s, x, z);
-            int kind = (int)(hash3(world_seed, s * 7 + have, 362) % WORK_KINDS) & ~(int)WORK_STONE;
-            int stone = soc_plan_count(soc_house_plan(kind | WORK_STONE, 0), STONE_BRICKS);
-            if (stone > 0 && hash3(world_seed, s * 7 + have, 363) % 2 && soc_places[s].stock[GOOD_STONE] >= stone * 100) {
+            int kind = soc_work_kind(s, have);
+            int stone = kind & WORK_STONE ? soc_plan_count(soc_house_plan(kind, 0), STONE_BRICKS) : 0;
+            if (stone > 0 && soc_places[s].stock[GOOD_STONE] >= stone * 100)
                 soc_places[s].stock[GOOD_STONE] -= stone * 100; /* stone bricks, of the stock's stone */
-                kind |= WORK_STONE;
-            }
+            else
+                kind &= ~(int)WORK_STONE; /* no stone for it: the same house, of wood */
             w->kind = (uint8_t)kind;
             soc_work_far[slot] = 1;
             soc_work_wait[slot] = 0;
             printf("blocks: sanctuary %d's house %d has a site at %d %d %d\n", s, have, x, y, z);
+            from = s; /* the same place first at the next look: it may have more to go */
             break; /* one a look */
         }
+        if (searches <= 0) from = (from + 1) % SOC_PLACES;
     }
     int far_left = SOC_WORK_FAR_STEP;
     for (int k = 0; k < SOC_WORKS_MOST; k++) {
@@ -499,12 +551,132 @@ static int soc_work_given(int s, int thing, int n) {
             const PlanRun* cell = soc_plan_cell(p, at, &x, &y, &z);
             if (cell->block != thing) continue;
             w->waits[at / 8] &= (uint8_t)~(1u << (at % 8));
-            if (block_at(w->x + x, w->y + y, w->z + z) != AIR) continue; /* filled meanwhile */
+            if (block_peek(w->x + x, w->y + y, w->z + z) != AIR) continue; /* filled meanwhile */
             soc_work_put(w->x + x, w->y + y, w->z + z, thing, cell->form);
             put++;
         }
     }
     return put;
+}
+
+/* ---- Each resident's notebook ---------------------------------------------------- */
+
+/* What a resident knows how to build is in their own notebook: the house
+ * plans of the game's they have seen go up, been taught by someone of
+ * theirs, or made up to their own taste (Person.plans, a bit a kind).
+ * The houses of their sanctuary go up from its best builder's notebook. It
+ * is the same notebook as a player's (plans.c: a tab, and a tag of their
+ * own, a tree), made when asked for (soc_notebook_of), so that what a
+ * resident knows can be shown or passed on as a player's plans are. */
+
+/* The house a person would make up, by how they are: windows for the
+ * curious and the sociable (to see out, to be seen), a roof of ramps for
+ * the patient, stone for the stubborn. */
+static int soc_plan_taste(const Person* p) {
+    int kind = 0;
+    if (p->trait[TRAIT_CURIOUS] >= 8) kind |= WORK_WINDOW_L | WORK_WINDOW_R;
+    if (p->trait[TRAIT_SOCIABLE] >= 8) kind |= WORK_WINDOW_B;
+    if (p->trait[TRAIT_PATIENT] >= 8) kind |= WORK_RAMPS;
+    if (p->trait[TRAIT_STUBBORN] >= 10) kind |= WORK_STONE;
+    return kind;
+}
+
+/* The plans someone comes knowing: the plainest house, and, for one with
+ * a knack for building, the one they would make up. */
+static uint32_t soc_plans_start(const void* person) {
+    const Person* p = person;
+    uint32_t plans = 1u; /* kind 0: wood, no window, a roof of half blocks */
+    if (p->affinity[JOB_BUILD] >= 10) plans |= 1u << soc_plan_taste(p);
+    return plans;
+}
+
+/* The account's hours for the notebooks of place s's people: a house of
+ * theirs done is learned by whoever looks at it (the curious more), a plan
+ * is taught to someone of theirs (the sociable more), and a patient,
+ * curious builder who has built enough makes up the house of their taste. */
+static void soc_plans_learn(int s, int hours) {
+    uint32_t built = 0;
+    for (int k = 0; k < SOC_WORKS_MOST; k++)
+        if (soc_works[k].place == s + 1 && soc_works[k].placed >= WORK_CELLS) built |= 1u << soc_works[k].kind;
+    for (int i = 0; i < SOC_PEOPLE_MOST; i++) {
+        Person* p = &people[i];
+        if (p->home != s + 1 || (p->flags & PERSON_CHILD)) continue;
+        uint32_t seen = built & ~p->plans;
+        if (seen && soc_chance(i, hours, 30 + 10 * p->trait[TRAIT_CURIOUS], 370))
+            p->plans |= 1u << __builtin_ctz(seen);
+        int k = (int)(hash3(world_seed, i * 3 + 371, soc_hour_now()) % 4), o = p->tie[k] - 1;
+        if (o >= 0 && o < SOC_PEOPLE_MOST && people[o].home == s + 1 && p->trust[k] >= 0) {
+            uint32_t taught = people[o].plans & ~p->plans;
+            if (taught && soc_chance(i, hours, 20 + 10 * people[o].trait[TRAIT_SOCIABLE], 372))
+                p->plans |= 1u << __builtin_ctz(taught);
+        }
+        int taste = soc_plan_taste(p);
+        if (p->job == JOB_BUILD && !(p->plans & (1u << taste)) && p->skill[JOB_BUILD] >= 64 &&
+            p->trait[TRAIT_PATIENT] + p->trait[TRAIT_CURIOUS] >= 16 && soc_chance(i, hours, 25, 373)) {
+            p->plans |= 1u << taste; /* their own */
+            soc_remember(p, MEM_LEARNED);
+            printf("blocks: a builder of sanctuary %d made up a house of their own (%d)\n", s, taste);
+        }
+    }
+}
+
+/* The house [house] of place s goes up as: its best builder's own, if they
+ * have made one up, or else one of their notebook's, drawn from the seed;
+ * with no builder, the one most of its people know. */
+static int soc_work_kind(int s, int house) {
+    int best = -1, counts[WORK_KINDS] = {0};
+    for (int i = 0; i < SOC_PEOPLE_MOST; i++) {
+        const Person* p = &people[i];
+        if (p->home != s + 1) continue;
+        for (int k = 0; k < WORK_KINDS; k++) counts[k] += (p->plans >> k) & 1;
+        if (p->job == JOB_BUILD && (best < 0 || p->skill[JOB_BUILD] > people[best].skill[JOB_BUILD])) best = i;
+    }
+    if (best >= 0) {
+        const Person* b = &people[best];
+        int taste = soc_plan_taste(b), n = __builtin_popcount(b->plans);
+        if (b->plans & (1u << taste)) return taste;
+        if (n) {
+            int pick = (int)(hash3(world_seed, s * 7 + house, 362) % (uint32_t)n);
+            for (int k = 0; k < WORK_KINDS; k++)
+                if (((b->plans >> k) & 1) && pick-- == 0) return k;
+        }
+    }
+    int most = 0;
+    for (int k = 1; k < WORK_KINDS; k++)
+        if (counts[k] > counts[most]) most = k;
+    return most;
+}
+
+/* How a person files their notebook, the tag of a house of [kind]: by
+ * what it is made of first ("house/wood"), or by what it has
+ * ("house/windows"), as they like. */
+static void soc_plan_tag(const Person* p, int kind, char* tag, size_t size) {
+    const char* made = kind & WORK_STONE ? "stone" : "wood";
+    const char* has = kind & (WORK_WINDOW_L | WORK_WINDOW_R | WORK_WINDOW_B) ? "windows" : "plain";
+    if (p->trait[TRAIT_CAREFUL] >= 8) snprintf(tag, size, "house/%s/%s", made, has);
+    else snprintf(tag, size, "house/%s", has);
+}
+
+/* Person i's notebook as a player's (plans.c): each house they know a plan
+ * under the buildings' tab, with their tag. nb is the caller's, emptied
+ * first. Returns how many plans it has. */
+static int soc_notebook_of(int i, Notebook* nb) {
+    notebook_empty(nb);
+    if (i < 0 || i >= SOC_PEOPLE_MOST || !people[i].home) return 0;
+    const Person* p = &people[i];
+    nb->used = 1;
+    nb->owner = soc_person_id(p);
+    static uint8_t data[4096];
+    for (int k = 0; k < WORK_KINDS; k++) {
+        if (!((p->plans >> k) & 1)) continue;
+        const Plan* plan = soc_house_plan(k, 0);
+        if (!plan || plan_encode(plan, NULL) > sizeof data) continue;
+        size_t size = plan_encode(plan, data);
+        char tag[NOTEBOOK_TAG];
+        soc_plan_tag(p, k, tag, sizeof tag);
+        if (notebook_put(nb, data, size, NOTEBOOK_BUILDINGS, tag, NULL, 0) < 0) break;
+    }
+    return nb->count;
 }
 
 /* ---- The save ------------------------------------------------------------------ */

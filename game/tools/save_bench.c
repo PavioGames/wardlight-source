@@ -93,6 +93,7 @@ static void fifty_far(int run) {
 int main(int argc, char** argv) {
     setvbuf(stdout, NULL, _IOLBF, 0);
     if (argc < 2) return 1;
+    world_new_default = TERRAIN_FIRST; /* as measured before; WARDLIGHT_TEST_TERRAIN=2 (the game's) for the free geography */
     static char path[4096];
     snprintf(path, sizeof path, "%s/bench.hpbw", argv[1]);
     world_chunks = env_int("BENCH_CHUNKS", 24);

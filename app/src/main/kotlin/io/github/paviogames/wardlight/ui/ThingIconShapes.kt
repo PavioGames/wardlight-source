@@ -293,6 +293,12 @@ object ThingIconShapes {
             path base+0.3 M 0.76 0.18 L 0.9 0.1 L 0.86 0.28 Z
         """,
 
+        BuildBlock.HAMMER to """
+            line accent 0.24 0.86 0.6 0.4 0.12 round
+            path base M 0.44 0.3 L 0.66 0.08 L 0.92 0.34 L 0.7 0.56 Z
+            path base+0.3 M 0.66 0.08 L 0.74 0.12 L 0.96 0.38 L 0.92 0.34 Z
+        """,
+
         BuildBlock.POCKET_KEY to """
             line base 0.44 0.46 0.86 0.84 0.1 round
             line base 0.66 0.64 0.56 0.74 0.08

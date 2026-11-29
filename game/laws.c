@@ -220,11 +220,13 @@ static void laws_drop(int k) {
 }
 
 static void pressure_clear(int d); /* pressure.c */
+static void parts_clear(int d); /* parts.c */
 static void pressure_reset(void);
 
 /* Clears what place d kept (dims.c, dim_clear). */
 static void laws_clear(int d) {
     pressure_clear(d);
+    parts_clear(d);
     free(heat_in[d].hot);
     free(heat_in[d].slot);
     memset(&heat_in[d], 0, sizeof heat_in[d]);

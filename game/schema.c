@@ -83,7 +83,8 @@ static const NetField fields_seat[] = {
     NF(Seat, build_tool_now), NF(Seat, build_corner_set), NF(Seat, build_corner), NF(Seat, build_sel), NF(Seat, build_sel_lo),
     NF(Seat, build_sel_hi), NF(Seat, build_aim_ok), NF(Seat, build_aim), NF(Seat, build_hit), NF(Seat, build_ghost),
     NF(Seat, build_ghost_at), NF(Seat, build_ghost_size), NF(Seat, build_said), NF(Seat, build_said_n), NF(Seat, build_undos),
-    NF(Seat, build_redos), NF(Seat, build_busy), NF(Seat, build_copy_size),
+    NF(Seat, build_redos), NF(Seat, build_busy), NF(Seat, build_copy_size), NF(Seat, plan_offer_from),
+    NF(Seat, plan_offer_name), NF(Seat, plan_offer_size),
     NF(Seat, land_shown), NF(Seat, land_shown_may), NF(Seat, land_shown_count), NF(Seat, land_claim_was), NF(Seat, land_entered_for),
 };
 

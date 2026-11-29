@@ -482,6 +482,7 @@
     <string name="item_half_roof">Half roof</string>
     <string name="item_half_plaster">Half plaster</string>
     <string name="item_chisel">Chisel</string>
+    <string name="item_hammer">Hammer</string>
     <string name="item_pocket_key">Pocket key</string>
     <string name="item_draft_board">Drafting board</string>
     <string name="item_ante_key">Antessala key</string>
@@ -687,6 +688,18 @@
     <string name="blocks_build_said_no_saw">A shaped block needs the saw, in the bag or the base</string>
     <string name="blocks_build_said_no_chisel">A carved block needs the chisel, in the bag or the base</string>
     <string name="blocks_build_said_in_way">Another block stands where the draft has one</string>
+    <string name="blocks_build_said_offered">The plan is offered: it waits for them to take it.</string>
+    <string name="blocks_build_said_given">They took the plan: it is in their notebook.</string>
+    <string name="blocks_build_said_refused">They did not take the plan.</string>
+    <string name="blocks_build_said_offer_busy">Another plan already waits for them.</string>
+    <string name="blocks_build_said_offer_none">Nobody of that name plays here.</string>
+    <string name="blocks_plan_offer">%1$s offers you the plan %2$s (%3$d × %4$d × %5$d). /accept takes it, /refuse does not.</string>
+    <string name="blocks_plan_offer_app">%1$s offers you the plan %2$s (%3$d × %4$d × %5$d).</string>
+    <string name="blocks_plan_offer_take">Take it</string>
+    <string name="blocks_plan_offer_refuse">Refuse</string>
+    <string name="blocks_build_notebook_give">Give</string>
+    <string name="blocks_build_notebook_give_to">Give it to</string>
+    <string name="blocks_build_notebook_give_none">Nobody else is playing.</string>
     <string name="blocks_build_tab_buildings">Buildings</string>
     <string name="blocks_build_tab_objects">Objects</string>
     <string name="blocks_build_notebook_tag">Tag (a tree: metal/pipe)</string>

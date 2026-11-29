@@ -79,6 +79,7 @@
 #include "materials.c"
 #include "laws.c"
 #include "pressure.c"
+#include "parts.c"
 #include "dims.c"
 #include "other_side.c"
 #include "antessala.c"

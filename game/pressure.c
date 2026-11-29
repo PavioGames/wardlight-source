@@ -83,6 +83,7 @@ static Vessels vessels_in[MAX_DIMS];
 #define place_vessels (vessels_in[here_i])
 
 static int land_claim_at(int x, int z); /* land.c */
+static int loose_find(int x, int y, int z); /* parts.c */
 
 static void pressure_clear(int d) {
     free(vessels_in[d].v);
@@ -270,7 +271,8 @@ static int vessel_search(Vessel* v, int x, int y, int z) {
         }
         int kind = b->y < 0 ? STONE : block_at(b->x, b->y, b->z);
         float strength = block_strength(kind), holds = 1e9f;
-        if (strength >= 0 && block_may_change(b->x, b->y, b->z) && b->y >= 0) {
+        /* A loose block moves rather than tears (parts.c). */
+        if (strength >= 0 && block_may_change(b->x, b->y, b->z) && b->y >= 0 && loose_find(b->x, b->y, b->z) < 0) {
             /* As a shell, its matter across its thickness against the size
              * of the space (megapascals: the pull times the thickness over
              * the radius). */
@@ -514,105 +516,4 @@ static float pressure_at(int x, int y, int z) {
         if (v->used && v->closed && v->seed[0] == x && v->seed[1] == y && v->seed[2] == z) return v->p;
     }
     return 1;
-}
-
-/* ---- What the save keeps of the laws (version 36) -------------------------- */
-
-/* The world's heat and its closed spaces, as bytes (save.c keeps them
- * after the survivors' words): a head, then a HotRecord for each hot spot
- * and a VesselRecord for each closed space. What a block is made of and
- * how much heat it holds come again from the block when it is read; a
- * closed space is looked for again round its seed, and only one that still
- * closes keeps its water, steam and air. Other places start at the air's
- * temperature. */
-typedef struct {
-    uint32_t hot_record, hot_count, vessel_record, vessel_count;
-} LawsHead;
-typedef struct {
-    int16_t x, y, z;
-    uint8_t kind, unused;
-    float t, fuel;
-} HotRecord;
-typedef struct {
-    int16_t x, y, z, unused;
-    float water, steam, air, t;
-} VesselRecord;
-#define LAWS_SAVE_MOST (sizeof(LawsHead) + LAWS_HOTS * sizeof(HotRecord) + VESSELS * sizeof(VesselRecord))
-_Static_assert(LAWS_SAVE_MOST <= LAWS_SAVE_BYTES, "save.c reads at most LAWS_SAVE_BYTES of the laws");
-
-/* Writes the world's laws into out (NULL: only counts). Returns the bytes. */
-static size_t laws_encode(uint8_t* out) {
-    const Heat* h = &heat_in[0];
-    const Vessels* vs = &vessels_in[0];
-    LawsHead head = {sizeof(HotRecord), (uint32_t)h->count, sizeof(VesselRecord), 0};
-    for (int i = 0; i < vs->count; i++) head.vessel_count += vs->v[i].used && vs->v[i].closed;
-    size_t size = sizeof head + head.hot_count * sizeof(HotRecord) + head.vessel_count * sizeof(VesselRecord);
-    if (!out) return size;
-    memcpy(out, &head, sizeof head);
-    out += sizeof head;
-    for (int k = 0; k < h->count; k++) {
-        const Hot* o = &h->hot[k];
-        HotRecord r = {o->x, o->y, o->z, o->kind, 0, o->t, o->fuel};
-        memcpy(out, &r, sizeof r);
-        out += sizeof r;
-    }
-    for (int i = 0; i < vs->count; i++) {
-        const Vessel* v = &vs->v[i];
-        if (!v->used || !v->closed) continue;
-        VesselRecord r = {v->seed[0], v->seed[1], v->seed[2], 0, v->water, v->steam, v->air, v->t};
-        memcpy(out, &r, sizeof r);
-        out += sizeof r;
-    }
-    return size;
-}
-
-static int laws_number(float f, float lo, float hi) { return f == f && f >= lo && f <= hi; }
-
-/* Reads what laws_encode wrote into the world (its blocks already read).
- * What does not fit is left out; returns 0 when the bytes are not that. */
-static int laws_decode(const uint8_t* data, size_t size) {
-    LawsHead head;
-    if (size < sizeof head) return 0;
-    memcpy(&head, data, sizeof head);
-    if (head.hot_record < sizeof(HotRecord) || head.hot_record > 256 || head.vessel_record < sizeof(VesselRecord) ||
-        head.vessel_record > 256 || head.hot_count > LAWS_HOTS || head.vessel_count > VESSELS ||
-        sizeof head + (size_t)head.hot_count * head.hot_record + (size_t)head.vessel_count * head.vessel_record > size)
-        return 0;
-    int was = here_i, all = 1;
-    here_i = 0;
-    const uint8_t* p = data + sizeof head;
-    for (uint32_t k = 0; k < head.hot_count; k++, p += head.hot_record) {
-        HotRecord r;
-        memcpy(&r, p, sizeof r);
-        if (r.kind > HOT_BURNING || !laws_number(r.t, -100, 5000) || !laws_number(r.fuel, 0, 1e7f)) {
-            all = 0;
-            continue;
-        }
-        int m = r.y >= 0 && r.y < WY ? matter_at(r.x, r.y, r.z) : MATTER_NONE;
-        int i = laws_find(r.x, r.y, r.z) < 0 ? laws_add(r.x, r.y, r.z, m, r.t, r.kind) : -1;
-        if (i >= 0) place_heat.hot[i].fuel = r.fuel;
-        else all = 0;
-    }
-    for (uint32_t k = 0; k < head.vessel_count; k++, p += head.vessel_record) {
-        VesselRecord r;
-        memcpy(&r, p, sizeof r);
-        if (!laws_number(r.water, 0, 1e7f) || !laws_number(r.steam, 0, 1e6f) || !laws_number(r.air, 0, 1e7f) ||
-            !laws_number(r.t, -100, 5000) || r.x < 0 || r.z < 0 || r.x >= WX || r.z >= WZ || r.y < 0 || r.y >= WY) {
-            all = 0;
-            continue;
-        }
-        int i = vessel_add(r.x, r.y, r.z, 0);
-        if (i < 0) { /* it no longer closes */
-            all = 0;
-            continue;
-        }
-        Vessel* v = &place_vessels.v[i];
-        v->water = fminf(r.water, (v->waters + 1) * WATER_KG);
-        v->steam = r.steam;
-        v->air = r.air;
-        v->t = r.t;
-        v->p = vessel_pressure(v);
-    }
-    here_i = was;
-    return all;
 }

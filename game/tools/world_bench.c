@@ -43,6 +43,7 @@ static int ground_at(int x, int z) {
 
 int main(void) {
     setvbuf(stdout, NULL, _IOLBF, 0);
+    world_new_default = TERRAIN_FIRST; /* as measured before; WARDLIGHT_TEST_TERRAIN=2 (the game's) for the free geography */
     world_chunks = env_int("BENCH_CHUNKS", 24);
     if (world_chunks < 4 || world_chunks > MAX_CHUNKS) world_chunks = 24;
     world_seed = env_int("BENCH_SEED", 7);

@@ -374,6 +374,7 @@ enum {
     STR_item_half_roof,
     STR_item_half_plaster,
     STR_item_chisel,
+    STR_item_hammer,
     STR_item_pocket_key,
     STR_item_draft_board,
     STR_item_ante_key,
@@ -490,6 +491,18 @@ enum {
     STR_blocks_build_said_no_saw,
     STR_blocks_build_said_no_chisel,
     STR_blocks_build_said_in_way,
+    STR_blocks_build_said_offered,
+    STR_blocks_build_said_given,
+    STR_blocks_build_said_refused,
+    STR_blocks_build_said_offer_busy,
+    STR_blocks_build_said_offer_none,
+    STR_blocks_plan_offer,
+    STR_blocks_plan_offer_app,
+    STR_blocks_plan_offer_take,
+    STR_blocks_plan_offer_refuse,
+    STR_blocks_build_notebook_give,
+    STR_blocks_build_notebook_give_to,
+    STR_blocks_build_notebook_give_none,
     STR_blocks_build_tab_buildings,
     STR_blocks_build_tab_objects,
     STR_blocks_build_notebook_tag,
@@ -958,6 +971,7 @@ static const char* const strings_en[STR_COUNT] = {
     "Half roof",
     "Half plaster",
     "Chisel",
+    "Hammer",
     "Pocket key",
     "Drafting board",
     "Antessala key",
@@ -1074,6 +1088,18 @@ static const char* const strings_en[STR_COUNT] = {
     "A shaped block needs the saw, in the bag or the base",
     "A carved block needs the chisel, in the bag or the base",
     "Another block stands where the draft has one",
+    "The plan is offered: it waits for them to take it.",
+    "They took the plan: it is in their notebook.",
+    "They did not take the plan.",
+    "Another plan already waits for them.",
+    "Nobody of that name plays here.",
+    "%s offers you the plan %s (%d × %d × %d). /accept takes it, /refuse does not.",
+    "%s offers you the plan %s (%d × %d × %d).",
+    "Take it",
+    "Refuse",
+    "Give",
+    "Give it to",
+    "Nobody else is playing.",
     "Buildings",
     "Objects",
     "Tag (a tree: metal/pipe)",
@@ -1541,6 +1567,7 @@ static const char* const strings_pt[STR_COUNT] = {
     "Meio telhado",
     "Meio reboco",
     "Formão",
+    "Martelo",
     "Chave de bolso",
     "Prancheta",
     "Chave de Antessala",
@@ -1657,6 +1684,18 @@ static const char* const strings_pt[STR_COUNT] = {
     "Um bloco com forma pede a serra, na bolsa ou na base",
     "Um bloco entalhado pede o formão, na bolsa ou na base",
     "Outro bloco está onde o rascunho tem um",
+    "A planta foi oferecida: espera que a pessoa a aceite.",
+    "A pessoa aceitou a planta: está no caderno dela.",
+    "A pessoa não aceitou a planta.",
+    "Outra planta já espera por essa pessoa.",
+    "Ninguém com esse nome joga aqui.",
+    "%s oferece a planta %s (%d × %d × %d). /aceitar fica com ela, /recusar não.",
+    "%s oferece a planta %s (%d × %d × %d).",
+    "Ficar com ela",
+    "Recusar",
+    "Dar",
+    "Dar para",
+    "Mais ninguém está jogando.",
     "Construções",
     "Objetos",
     "Etiqueta (em árvore: metal/cano)",
@@ -1891,7 +1930,7 @@ typedef struct {
     int kind;                /* THING_* */
 } UiThing;
 
-#define UI_THINGS 55
+#define UI_THINGS 56
 static const UiThing ui_things[UI_THINGS] = { /* in palette order */
     {STR_block_planks, 0xFFB38A52u, 0xFF7A5C34u, THING_BLOCK}, /* PLANKS */
     {STR_block_stone_bricks, 0xFF8F8F8Fu, 0xFF5E5E5Eu, THING_BLOCK}, /* STONE_BRICKS */
@@ -1948,6 +1987,7 @@ static const UiThing ui_things[UI_THINGS] = { /* in palette order */
     {STR_item_coal, 0xFF1E1E22u, 0xFF5A5A62u, THING_MATERIAL}, /* COAL */
     {STR_item_draft_board, 0xFFB08A58u, 0xFFF2EEE2u, THING_TOOL}, /* DRAFT_BOARD */
     {STR_item_ante_key, 0xFF6E7A8Cu, 0xFFA0E8FFu, THING_TOOL}, /* ANTE_KEY */
+    {STR_item_hammer, 0xFF7D828Au, 0xFF7A5230u, THING_TOOL}, /* HAMMER */
 };
 
 /* The things' icons, as the app draws them (ThingIconShapes.kt): filled
@@ -1959,7 +1999,7 @@ typedef struct {
     uint16_t first, count; /* in ui_icon_points, pairs */
 } UiIconShape;
 
-#define UI_ICON_SHAPES 269
+#define UI_ICON_SHAPES 272
 static const UiIconShape ui_icon_shapes[UI_ICON_SHAPES] = {
     {0, 0xFFB38A52u, 0, 4}, /* PLANKS */
     {0, 0xFF6E532Fu, 4, 4}, /* PLANKS */
@@ -2230,8 +2270,11 @@ static const UiIconShape ui_icon_shapes[UI_ICON_SHAPES] = {
     {54, 0xFF6E7A8Cu, 5282, 4}, /* ANTE_KEY */
     {54, 0xFF6E7A8Cu, 5286, 48}, /* ANTE_KEY */
     {54, 0xFFA0E8FFu, 5334, 48}, /* ANTE_KEY */
+    {55, 0xFF7A5230u, 5382, 50}, /* HAMMER */
+    {55, 0xFF7D828Au, 5432, 4}, /* HAMMER */
+    {55, 0xFFA2A6ACu, 5436, 4}, /* HAMMER */
 };
-#define UI_ICON_POINTS 5382
+#define UI_ICON_POINTS 5440
 static const float ui_icon_points[UI_ICON_POINTS * 2] = {
     0.08f, 0.3f, 0.5f, 0.54f, 0.5f, 0.94f, 0.08f, 0.7f, 0.92f, 0.3f, 0.5f, 0.54f, 0.5f, 0.94f, 0.92f, 0.7f,
     0.5f, 0.06f, 0.92f, 0.3f, 0.5f, 0.54f, 0.08f, 0.3f, 0.0701f, 0.4494f, 0.4901f, 0.6894f, 0.5099f, 0.6546f, 0.0899f, 0.4146f,
@@ -2905,11 +2948,18 @@ static const float ui_icon_points[UI_ICON_POINTS * 2] = {
     0.2351f, 0.4049f, 0.2248f, 0.3931f, 0.2161f, 0.38f, 0.2091f, 0.3659f, 0.2041f, 0.3511f, 0.201f, 0.3357f, 0.2f, 0.32f, 0.201f, 0.3043f,
     0.2041f, 0.2889f, 0.2091f, 0.2741f, 0.2161f, 0.26f, 0.2248f, 0.2469f, 0.2351f, 0.2351f, 0.2469f, 0.2248f, 0.26f, 0.2161f, 0.2741f, 0.2091f,
     0.2889f, 0.2041f, 0.3043f, 0.201f, 0.32f, 0.2f, 0.3357f, 0.201f, 0.3511f, 0.2041f, 0.3659f, 0.2091f, 0.38f, 0.2161f, 0.3931f, 0.2248f,
-    0.4049f, 0.2351f, 0.4152f, 0.2469f, 0.4239f, 0.26f, 0.4309f, 0.2741f, 0.4359f, 0.2889f, 0.439f, 0.3043f,
+    0.4049f, 0.2351f, 0.4152f, 0.2469f, 0.4239f, 0.26f, 0.4309f, 0.2741f, 0.4359f, 0.2889f, 0.439f, 0.3043f, 0.6473f, 0.437f, 0.6517f, 0.4305f,
+    0.6552f, 0.4235f, 0.6578f, 0.4161f, 0.6594f, 0.4084f, 0.66f, 0.4006f, 0.6596f, 0.3927f, 0.6581f, 0.385f, 0.6556f, 0.3776f, 0.6522f, 0.3705f,
+    0.6479f, 0.3639f, 0.6428f, 0.358f, 0.637f, 0.3527f, 0.6305f, 0.3483f, 0.6235f, 0.3448f, 0.6161f, 0.3422f, 0.6084f, 0.3406f, 0.6006f, 0.34f,
+    0.5927f, 0.3404f, 0.585f, 0.3419f, 0.5776f, 0.3444f, 0.5705f, 0.3478f, 0.5639f, 0.3521f, 0.558f, 0.3572f, 0.5527f, 0.363f, 0.1927f, 0.823f,
+    0.1883f, 0.8295f, 0.1848f, 0.8365f, 0.1822f, 0.8439f, 0.1806f, 0.8516f, 0.18f, 0.8594f, 0.1804f, 0.8673f, 0.1819f, 0.875f, 0.1844f, 0.8824f,
+    0.1878f, 0.8895f, 0.1921f, 0.8961f, 0.1972f, 0.902f, 0.203f, 0.9073f, 0.2095f, 0.9117f, 0.2165f, 0.9152f, 0.2239f, 0.9178f, 0.2316f, 0.9194f,
+    0.2394f, 0.92f, 0.2473f, 0.9196f, 0.255f, 0.9181f, 0.2624f, 0.9156f, 0.2695f, 0.9122f, 0.2761f, 0.9079f, 0.282f, 0.9028f, 0.2873f, 0.897f,
+    0.44f, 0.3f, 0.66f, 0.08f, 0.92f, 0.34f, 0.7f, 0.56f, 0.66f, 0.08f, 0.74f, 0.12f, 0.96f, 0.38f, 0.92f, 0.34f,
 };
 
 /* Their names in data packs and scripts (BuildBlock's, lower case). */
-static const char* const ui_thing_names[UI_THINGS] = {"planks", "stone_bricks", "bricks", "glass", "roof", "plaster", "lamp", "wood", "stone", "dirt", "sand", "leaves", "shade", "kiln", "stove", "campfire", "stick", "flint", "knife", "saw", "axe", "pick", "berries", "raw_meat", "cooked_meat", "fried_meat", "fat", "hide", "wool", "coat", "chest", "portal_parts", "half_wood", "half_planks", "half_stone", "half_stone_bricks", "half_bricks", "half_glass", "workbench", "half_roof", "half_plaster", "chisel", "portal", "pocket_key", "lamppost", "crystal_shards", "concrete", "metal", "lit_window", "cot", "sign", "lume", "coal", "draft_board", "ante_key"};
+static const char* const ui_thing_names[UI_THINGS] = {"planks", "stone_bricks", "bricks", "glass", "roof", "plaster", "lamp", "wood", "stone", "dirt", "sand", "leaves", "shade", "kiln", "stove", "campfire", "stick", "flint", "knife", "saw", "axe", "pick", "berries", "raw_meat", "cooked_meat", "fried_meat", "fat", "hide", "wool", "coat", "chest", "portal_parts", "half_wood", "half_planks", "half_stone", "half_stone_bricks", "half_bricks", "half_glass", "workbench", "half_roof", "half_plaster", "chisel", "portal", "pocket_key", "lamppost", "crystal_shards", "concrete", "metal", "lit_window", "cot", "sign", "lume", "coal", "draft_board", "ante_key", "hammer"};
 
 typedef struct {
     int8_t input[2], amount[2]; /* palette indices (-1: none) and how many */
@@ -2919,7 +2969,7 @@ typedef struct {
     int8_t note;                /* the note the player must have read to know it, -1: none */
 } UiRecipe;
 
-#define UI_RECIPES 28
+#define UI_RECIPES 29
 static const UiRecipe ui_recipes[UI_RECIPES] = {
     {{16, 17}, {1, 1}, 18, 1, -1, -1, 0, -1},
     {{16, 17}, {2, 2}, 21, 1, -1, -1, 0, -1},
@@ -2931,6 +2981,7 @@ static const UiRecipe ui_recipes[UI_RECIPES] = {
     {{0, -1}, {1, 0}, 16, 8, 38, 19, 0, -1},
     {{0, 17}, {1, 2}, 19, 1, 38, -1, 0, -1},
     {{16, 17}, {1, 2}, 41, 1, 38, -1, 0, -1},
+    {{16, 8}, {1, 2}, 55, 1, 38, -1, 0, -1},
     {{0, 16}, {2, 1}, 53, 1, 38, -1, 0, -1},
     {{31, 47}, {2, 2}, 54, 1, 38, -1, 0, -1},
     {{8, 9}, {6, 2}, 13, 1, 38, -1, 0, -1},

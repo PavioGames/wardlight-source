@@ -68,8 +68,11 @@ static int soc_work_waits(int s, int* thing, int* n);
 static int soc_work_given(int s, int thing, int n);
 static int soc_work_goal(int i, float* x, float* z);
 static int soc_work_lot(int s, int16_t* rect);
-/* The world's choice for works far from every player: the game's (till then, waiting), waiting for a player
- * (they appear when one comes), or put even far. */
+static uint32_t soc_plans_start(const void* person);
+static void soc_plans_learn(int s, int hours);
+/* The world's choice for works far from every player: the game's (through
+ * the columns' journal, works.c), waiting for a player (they appear when
+ * one comes), or put even far (the same journal today). */
 enum { SOC_WORKS_FAR_GAME, SOC_WORKS_FAR_WAIT, SOC_WORKS_FAR_PUT, SOC_WORKS_FARS };
 static int soc_works_far = SOC_WORKS_FAR_GAME;
 #define PERSON_CURIOUS 1u /* one of the few who try things until they understand them */
@@ -116,8 +119,12 @@ typedef struct {
     /* From here on, not in saves of 72-byte people: what they heard a
      * player do, and how they call the player (Talk, below). */
     SocHeard heard;
+    /* From here on, not in saves of 84-byte people: the house plans in
+     * their notebook (works.c, a bit for each of the game's WORK_KINDS); 0 in
+     * an older record, which gets the ones they start with. */
+    uint32_t plans;
 } Person;
-_Static_assert(sizeof(Person) == 84, "a person is 84 bytes");
+_Static_assert(sizeof(Person) == 88, "a person is 88 bytes");
 #define SOC_PERSON_FIRST 64 /* how long a person's record was in the first saves of version 30 */
 
 typedef struct {
@@ -494,6 +501,7 @@ static int soc_arrive(int s, int hour) {
     if (p->trait[TRAIT_CURIOUS] >= 14) p->flags |= PERSON_CURIOUS; /* about 1 in 8 */
     if (hash3(world_seed, salt, 255) % 10 == 0) p->flags |= PERSON_CHILD;
     p->came = hour;
+    p->plans = soc_plans_start(p); /* the houses they know how to build (works.c) */
     soc_remember(p, MEM_ARRIVED);
     /* Someone already there may be family or a friend (the newest few). */
     for (int j = i - 1, ties = 0; j >= 0 && j >= i - 8 && ties < 2; j--)
@@ -1026,6 +1034,7 @@ static void soc_account(int s, int now) {
         for (int i = 0; i < SOC_PEOPLE_MOST; i++)
             if (people[i].home == s + 1 && people[i].hungry >= SOC_LEAVE_HUNGRY) soc_leave(i);
         society_learn(s, hours);
+        soc_plans_learn(s, hours);
         soc_gossip_pass(s, hours);
         society_expand(s);
     }
@@ -1200,6 +1209,7 @@ static int society_decode(const uint8_t* data, size_t size) {
         for (int j = 0; j < SOC_JOB_SLOTS; j++) p.affinity[j] &= 15;
         for (int j = 0; j < 4; j++)
             if (p.tie[j] > SOC_PEOPLE_MOST) p.tie[j] = 0;
+        if (!p.plans) p.plans = soc_plans_start(&p); /* a record from before their notebook */
         people[n++] = p;
     }
     soc_born = head.born;

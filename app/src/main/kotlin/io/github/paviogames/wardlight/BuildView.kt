@@ -12,6 +12,7 @@ import java.nio.ByteOrder
  * notebook is looking (its tab and tag, where the next copy is kept); and
  * the notebook's plans, each its name, size, tab and tag. The notebook is
  * the player's profile's ([profile]: kept on the device, for any world).
+ * Last, a plan another player offers this one ([offer]), to take or not.
  */
 data class BuildView(
     val flags: Int = 0,
@@ -23,7 +24,11 @@ data class BuildView(
     val plans: List<Plan> = emptyList(),
     val tab: Int = TAB_BUILDINGS,
     val tag: String = "",
+    val offer: Offer? = null,
 ) {
+    /** A plan [from] (a player's name) offers: its [name] and [size]. */
+    data class Offer(val from: String, val name: String, val size: Triple<Int, Int, Int>)
+
     /** A plan of the notebook: [index] is its place, as the game counts them; [tag] a tree, "metal/pipe". */
     data class Plan(val index: Int, val name: String, val size: Triple<Int, Int, Int>, val tab: Int = TAB_BUILDINGS, val tag: String = "")
 
@@ -105,6 +110,11 @@ data class BuildView(
         const val SAID_NO_SAW = 15
         const val SAID_NO_CHISEL = 16
         const val SAID_IN_WAY = 17
+        const val SAID_OFFERED = 18
+        const val SAID_GIVEN = 19
+        const val SAID_REFUSED = 20
+        const val SAID_OFFER_BUSY = 21
+        const val SAID_OFFER_NONE = 22
 
         /** What the notebook is told (build_notebook_said in game/drafts.c), sent with [NativeGame.SAY_PLAN]. */
         fun keep(name: String) = "s$name"
@@ -113,6 +123,9 @@ data class BuildView(
         fun use(index: Int) = "u$index"
         fun folder(tab: Int, tag: String) = "f$tab:$tag"
         fun move(index: Int, tab: Int, tag: String) = "m$index:$tab:$tag"
+        fun give(index: Int, to: String) = "g$index:$to"
+        const val TAKE = "a"
+        const val REFUSE = "r"
 
         /** The most a line to the notebook holds (CHAT_TEXT in game/net.c, its end left out). */
         const val SAID_MOST = 120
@@ -121,6 +134,8 @@ data class BuildView(
         private const val HEAD = 15 + TAG
         private const val NAME = 24
         private const val ENTRY = NAME + 7 + TAG
+        private const val PLAYER = 24
+        private const val OFFER = PLAYER + NAME + 6
 
         private fun text(bytes: ByteArray, from: Int, size: Int): String {
             var end = from
@@ -147,6 +162,10 @@ data class BuildView(
                 plans = List(count) { k ->
                     val at = HEAD + k * ENTRY
                     Plan(k, text(bytes, at, NAME), size(at + NAME), bytes[at + NAME + 6].toInt() and 0xFF, text(bytes, at + NAME + 7, TAG))
+                },
+                offer = (HEAD + count * ENTRY).let { at ->
+                    if (bytes.size < at + OFFER || bytes[at] == 0.toByte()) null
+                    else Offer(text(bytes, at, PLAYER), text(bytes, at + PLAYER, NAME), size(at + PLAYER + NAME))
                 },
             )
         }

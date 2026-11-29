@@ -37,6 +37,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.github.paviogames.wardlight.BlocksGroup
 import io.github.paviogames.wardlight.BlocksSession
 import io.github.paviogames.wardlight.BuildView
 import io.github.paviogames.wardlight.NativeGame
@@ -75,6 +76,11 @@ private fun saidText(said: Int): Int = when (said) {
     BuildView.SAID_NO_SAW -> R.string.blocks_build_said_no_saw
     BuildView.SAID_NO_CHISEL -> R.string.blocks_build_said_no_chisel
     BuildView.SAID_IN_WAY -> R.string.blocks_build_said_in_way
+    BuildView.SAID_OFFERED -> R.string.blocks_build_said_offered
+    BuildView.SAID_GIVEN -> R.string.blocks_build_said_given
+    BuildView.SAID_REFUSED -> R.string.blocks_build_said_refused
+    BuildView.SAID_OFFER_BUSY -> R.string.blocks_build_said_offer_busy
+    BuildView.SAID_OFFER_NONE -> R.string.blocks_build_said_offer_none
     else -> 0
 }
 
@@ -215,6 +221,32 @@ fun BuildBar(
  * words ([NativeGame.SAY_PLAN]); the notebook is the player's own game's.
  */
 @OptIn(ExperimentalLayoutApi::class)
+/**
+ * A plan another player offers this one (Seat.plan_offer_* in the game): whose,
+ * which and how big, to take into the notebook or refuse. The host lets it
+ * wait a minute.
+ */
+@Composable
+fun PlanOfferCard(offer: BuildView.Offer?) {
+    if (offer == null) return
+    fun say(text: String) = NativeGame.say(NativeGame.SAY_PLAN, text)
+    Box(Modifier.fillMaxSize().padding(top = 56.dp), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier.widthIn(max = 420.dp).background(Color(0xF0202530), RoundedCornerShape(8.dp)).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                stringResource(R.string.blocks_plan_offer_app, offer.from, offer.name, offer.size.first, offer.size.second, offer.size.third),
+                color = Color.White,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { say(BuildView.TAKE) }) { Text(stringResource(R.string.blocks_plan_offer_take)) }
+                OutlinedButton(onClick = { say(BuildView.REFUSE) }) { Text(stringResource(R.string.blocks_plan_offer_refuse), color = Color.White) }
+            }
+        }
+    }
+}
+
 @Composable
 private fun NotebookPanel(view: BuildView, onTool: (Int) -> Unit, onClose: () -> Unit) {
     val defaultName = stringResource(R.string.blocks_build_plan_name, view.plans.size + 1)
@@ -223,6 +255,7 @@ private fun NotebookPanel(view: BuildView, onTool: (Int) -> Unit, onClose: () ->
     var moving by remember { mutableIntStateOf(-1) }
     var newName by remember { mutableStateOf("") }
     var newTag by remember { mutableStateOf("") }
+    var giving by remember { mutableIntStateOf(-1) }
     fun say(text: String) = NativeGame.say(NativeGame.SAY_PLAN, text.take(BuildView.SAID_MOST))
     fun look(tab: Int, tag: String) = say(BuildView.folder(tab, BuildView.cleanTag(tag)))
     val tab = view.tab
@@ -329,6 +362,26 @@ private fun NotebookPanel(view: BuildView, onTool: (Int) -> Unit, onClose: () ->
                         }
                         OutlinedButton(onClick = { say(BuildView.drop(plan.index)); if (moving == plan.index) moving = -1 }) {
                             Text(stringResource(R.string.blocks_build_notebook_delete), color = Color.White)
+                        }
+                        OutlinedButton(onClick = { giving = if (giving == plan.index) -1 else plan.index }) {
+                            Text(stringResource(R.string.blocks_build_notebook_give), color = Color.White)
+                        }
+                    }
+                    if (giving == plan.index) {
+                        // To whom: the others playing (the group panel's list); they take it or not.
+                        val others = remember(giving) {
+                            BlocksGroup.members(if (NativeGame.isAvailable) runCatching { NativeGame.groupView() }.getOrNull() else null)
+                                .filter { !it.isYou }
+                        }
+                        if (others.isEmpty()) {
+                            Text(stringResource(R.string.blocks_build_notebook_give_none), color = Color.White.copy(alpha = 0.75f))
+                        } else {
+                            Text(stringResource(R.string.blocks_build_notebook_give_to), color = Color.White.copy(alpha = 0.75f))
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                for (other in others) {
+                                    Button(onClick = { say(BuildView.give(plan.index, other.name)); giving = -1 }) { Text(other.name) }
+                                }
+                            }
                         }
                     }
                 }

@@ -12,7 +12,7 @@
  * Part of the rules (sim.c): no drawing here. */
 
 #define PLAN_SIDE_MOST 256          /* across x and z: the widest zone (two radii of 128) */
-#define PLAN_NAME 24                /* bytes of a plan's name, its end included */
+#define PLAN_NAME 24                /* bytes of a plan's name, its end included (Seat.plan_offer_name too) */
 #define PLAN_MAGIC 0x314E4C50u      /* "PLN1": the first bytes of a plan as data */
 #define PLAN_BYTES_MOST (256 * 1024) /* a plan as data, at the most */
 #define PLAN_CARVINGS_MOST 1024     /* different carvings in one plan */

@@ -287,12 +287,16 @@ static void portal_show(void) {
  * (PLAN_NAME bytes), its size (16-bit x, y, z), its tab and its tag. The
  * notebook is this player's own, here, joined or not; the copy is the
  * host's, told in the seat (Seat.build_copy_size), and the notices are the
- * host's and the notebook's here (build_said_shown, net.c). */
+ * host's and the notebook's here (build_said_shown, net.c). Last, a plan
+ * another player offers them (Seat.plan_offer_*): that player's name
+ * (PLAYER_NAME bytes; none: zeros), the plan's name and its size. */
 #define BUILD_VIEW_HEAD (15 + NOTEBOOK_TAG)
 #define BUILD_VIEW_ENTRY (PLAN_NAME + 7 + NOTEBOOK_TAG)
-_Static_assert(BUILD_VIEW_HEAD + PLANS_EACH * BUILD_VIEW_ENTRY == 63 + 128 * 79, "platform_android.c keeps the build view in as many bytes");
+#define BUILD_VIEW_OFFER (PLAYER_NAME + PLAN_NAME + 6)
+_Static_assert(BUILD_VIEW_HEAD + PLANS_EACH * BUILD_VIEW_ENTRY + BUILD_VIEW_OFFER == 63 + 128 * 79 + 54,
+               "platform_android.c keeps the build view in as many bytes");
 static void build_show(void) {
-    static uint8_t told[BUILD_VIEW_HEAD + PLANS_EACH * BUILD_VIEW_ENTRY], now[sizeof told];
+    static uint8_t told[BUILD_VIEW_HEAD + PLANS_EACH * BUILD_VIEW_ENTRY + BUILD_VIEW_OFFER], now[sizeof told];
     static int told_size = -1;
     if (!blocks_platform->build_view) return;
     const Notebook* nb = notebook_of(me->id, 0);
@@ -326,6 +330,20 @@ static void build_show(void) {
         e[PLAN_NAME + 6] = nb->kind[i];
         memcpy(e + PLAN_NAME + 7, nb->tag[i], NOTEBOOK_TAG - 1);
         size += BUILD_VIEW_ENTRY;
+    }
+    { /* the plan offered to them, if any */
+        uint8_t* o = now + size;
+        memset(o, 0, BUILD_VIEW_OFFER);
+        int from = me->plan_offer_from - 1;
+        if (from >= 0 && from < MAX_PLAYERS) {
+            snprintf((char*)o, PLAYER_NAME, "%s", seats[from].name[0] ? seats[from].name : "?");
+            memcpy(o + PLAYER_NAME, me->plan_offer_name, PLAN_NAME - 1);
+            for (int k = 0; k < 3; k++) {
+                uint16_t v = (uint16_t)me->plan_offer_size[k];
+                memcpy(o + PLAYER_NAME + PLAN_NAME + 2 * k, &v, 2);
+            }
+        }
+        size += BUILD_VIEW_OFFER;
     }
     if (size == told_size && !memcmp(now, told, (size_t)size)) return;
     memcpy(told, now, (size_t)size);

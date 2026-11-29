@@ -81,6 +81,7 @@ __attribute__((noinline)) static void bench_steps(Game* gm, int steps, int night
 
 int main(void) {
     setvbuf(stdout, NULL, _IOLBF, 0);
+    world_new_default = TERRAIN_FIRST; /* as measured before; WARDLIGHT_TEST_TERRAIN=2 (the game's) for the free geography */
     int players = env_int("BENCH_PLAYERS", 1), together = env_int("BENCH_TOGETHER", 0);
     int posts = env_int("BENCH_LAMPPOSTS", 0), lit = env_int("BENCH_LIT", 0), creatures_n = env_int("BENCH_CREATURES", 60);
     int night_on = env_int("BENCH_NIGHT", 0), steps = env_int("BENCH_STEPS", 1200);

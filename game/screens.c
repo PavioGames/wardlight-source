@@ -541,6 +541,7 @@ static char hotbar_path[4200], settings_path[4200];
 static int seen_bags, seen_bag_full, seen_chest_events, seen_portal_waits, seen_group_ask, seen_group, seen_portal_opens;
 static int seen_build_refusals, seen_build_closes; /* the build mode (build.c): times it did not open, and closed by itself */
 static int seen_build_said; /* its notices (drafts.c, Seat.build_said_n) */
+static int seen_plan_offer; /* the plan offered to them (Seat.plan_offer_from) already shown */
 static int build_plan_chosen; /* the notebook's plan the keys [ and ] chose */
 
 /* What a notice of the build mode says (BUILD_SAID_*, build.c), or 0. */
@@ -550,7 +551,9 @@ static int build_said_text(int said) {
                                            STR_blocks_build_said_full, STR_blocks_build_said_taken, STR_blocks_build_said_dropped,
                                            STR_blocks_build_said_busy, STR_blocks_build_said_nothing,
                                            STR_blocks_build_said_no_paste, STR_blocks_build_said_built, STR_blocks_build_said_lacks,
-                                           STR_blocks_build_said_no_saw, STR_blocks_build_said_no_chisel, STR_blocks_build_said_in_way};
+                                           STR_blocks_build_said_no_saw, STR_blocks_build_said_no_chisel, STR_blocks_build_said_in_way,
+                                           STR_blocks_build_said_offered, STR_blocks_build_said_given, STR_blocks_build_said_refused,
+                                           STR_blocks_build_said_offer_busy, STR_blocks_build_said_offer_none};
     return said > 0 && said < BUILD_SAIDS ? texts[said] : 0;
 }
 
@@ -824,6 +827,7 @@ static void screens_start(SharedIo* io, const char* save_path) {
     seen_build_refusals = me->build_refusals;
     seen_build_closes = me->build_closes;
     build_said_shown(&seen_build_said);
+    seen_plan_offer = me->plan_offer_from;
     seen_chest_events = io->chest_events;
     seen_takes = io->takes;
     seen_saves = io->saves;
@@ -1240,6 +1244,17 @@ static void draw_hud(SharedIo* io, float dt) {
         if (said_n != seen_build_said) {
             seen_build_said = said_n;
             if (build_said_text(said)) notice(0xFF9FC4FF, T(build_said_text(said)));
+        }
+    }
+    /* A plan another player offers them: whose, which, and how to answer. */
+    if (me->plan_offer_from != seen_plan_offer) {
+        seen_plan_offer = me->plan_offer_from;
+        int from = me->plan_offer_from - 1;
+        if (from >= 0 && from < MAX_PLAYERS) {
+            char line[PLAYER_NAME + PLAN_NAME + 160];
+            snprintf(line, sizeof line, T(STR_blocks_plan_offer), seats[from].name, me->plan_offer_name, me->plan_offer_size[0],
+                     me->plan_offer_size[1], me->plan_offer_size[2]);
+            notice(0xFFFFE3A8, line);
         }
     }
     /* The player's group: an invitation that came, and joining or leaving one. */

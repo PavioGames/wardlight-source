@@ -75,6 +75,7 @@ enum { STICK = ITEM_BASE, FLINT, KNIFE, SAW, AXE, PICK, BERRIES, RAW_MEAT, COOKE
        COAL, /* carvão de pedra, from COAL_STONE: a fuel that lasts longer (its uses come later) */
        DRAFT_BOARD, /* the prancheta: held and used, it opens the build mode in a safe zone (build.c) */
        ANTE_KEY,    /* used, it gives its holder one more Antessala, up to three (land.c) */
+       HAMMER,      /* struck on a block, it looses it from the world or fixes it again (parts.c) */
        ITEM_END };
 #define THING_TYPES 96 /* blocks and items: the size of the inventory */
 
@@ -84,7 +85,7 @@ static int gives_light(int b);
 /* What the player carries and builds with, in the order the app shows it
  * (must match BlocksPalette.kt): blocks first, then items. */
 /* Mods add their things after these (see mods.c), up to MAX_PALETTE in all. */
-#define BASE_PALETTE 55
+#define BASE_PALETTE 56
 #define MAX_PALETTE 64
 static int palette[MAX_PALETTE] = {PLANKS, STONE_BRICKS, BRICKS, GLASS, ROOF, PLASTER, LAMP,
                           WOOD, STONE, DIRT, SAND, LEAVES, SHADE, KILN, STOVE, CAMPFIRE,
@@ -92,7 +93,7 @@ static int palette[MAX_PALETTE] = {PLANKS, STONE_BRICKS, BRICKS, GLASS, ROOF, PL
                           FAT, HIDE, WOOL, COAT, CHEST, PORTAL_PARTS,
                           HALF_WOOD, HALF_PLANKS, HALF_STONE, HALF_STONE_BRICKS, HALF_BRICKS, HALF_GLASS, WORKBENCH,
                           HALF_ROOF, HALF_PLASTER, CHISEL, PORTAL, POCKET_KEY, LAMPPOST,
-                          CRYSTAL_SHARDS, CONCRETE, METAL, LIT_WINDOW, COT, SIGN, LUME, COAL, DRAFT_BOARD, ANTE_KEY};
+                          CRYSTAL_SHARDS, CONCRETE, METAL, LIT_WINDOW, COT, SIGN, LUME, COAL, DRAFT_BOARD, ANTE_KEY, HAMMER};
 static int palette_size = BASE_PALETTE;
 #define PALETTE_SIZE palette_size
 
@@ -1917,6 +1918,8 @@ static int32_t ramp16(int32_t v, int32_t lo, int32_t hi) {
 typedef struct {
     int ground, water, top;
 } Geo;
+#define START_CALM 120
+#define START_RANGES 260
 static Geo geography_at(int x, int z) {
     const int sea = SEA_GEOGRAPHY, top = dims[0].height - 12, mid = dims[0].chunks * CHUNK / 2;
     /* Land or sea: the land a continent's width across; the heart of the world, round the start, always land. */
@@ -1936,6 +1939,11 @@ static Geo geography_at(int x, int z) {
      * range or river runs along a straight line. */
     int wx = x + (int)((int64_t)gnoise(x, z, 520, SEEDED(51)) * 140 >> 15), wz = z + (int)((int64_t)gnoise(x, z, 520, SEEDED(52)) * 140 >> 15);
     int32_t range = (int32_t)((int64_t)ramp16(ifbm(wx, wz, 1600, 3, SEEDED(43)), 30000, 46000) * ramp16(land, 3000, 16000) >> 16);
+    /* None right at the start: a player begins in the hills, the ranges in
+     * sight, rising from START_CALM blocks to their whole height at
+     * START_RANGES (the beacons stand where they rise), on a bent ring. */
+    double wdx = wx - mid, wdz = wz - mid; /* (read bent, as the ranges are: no ring round the start) */
+    range = (int32_t)((int64_t)range * ramp16((int32_t)sqrt(wdx * wdx + wdz * wdz), START_CALM, START_RANGES) >> 16);
     int32_t rock = 0;
     if (range > 0) {
         int32_t r1 = gridge(wx, wz, 420, SEEDED(44)), r2 = gridge(wx, wz, 170, SEEDED(45)), r3 = gridge(wx, wz, 64, SEEDED(46));
@@ -2229,12 +2237,18 @@ static int world_new_height(void) {
     return h >= SECTION && h <= WY_MOST && h % SECTION == 0 ? h : WY_BEFORE_28;
 }
 
-/* Which terrain a new world has: the first, until the drawing shows a place
- * higher than 48; for the tests, WARDLIGHT_TEST_TERRAIN=2
- * makes it the free geography. */
+/* Which terrain a new world has: the free geography (terrain 2,
+ * WY_GEOGRAPHY high, its sea at SEA_GEOGRAPHY), since the drawing shows a
+ * place that high. A world keeps the terrain it was made with (the save
+ * says it), so the worlds of before keep the first. WARDLIGHT_TEST_TERRAIN
+ * (1 or 2) says which, for measuring and testing; the tests and the
+ * benchmarks built on the rules alone start from the first
+ * (world_new_default), to go on comparing with what they measured. */
+static int world_new_default = TERRAIN_GEOGRAPHY;
 static int world_new_terrain(void) {
     const char* v = getenv("WARDLIGHT_TEST_TERRAIN");
-    return v && atoi(v) == TERRAIN_GEOGRAPHY ? TERRAIN_GEOGRAPHY : TERRAIN_FIRST;
+    int t = v ? atoi(v) : 0;
+    return t == TERRAIN_FIRST || t == TERRAIN_GEOGRAPHY ? t : world_new_default;
 }
 
 /* The height and the sea a world of [terrain] has. */

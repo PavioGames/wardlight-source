@@ -264,7 +264,7 @@ static void journal_flush_fullest(void) {
  * that is not simple or a full journal take set_block (a column that
  * waited waits again after). Returns 0 when nothing was put (outside the
  * place, or what may not change there). */
-__attribute__((unused)) static int world_put_far(int x, int y, int z, int b, int form) { /* (until the society's works use it) */
+static int world_put_far(int x, int y, int z, int b, int form) {
     if (x < 0 || z < 0 || y < 0 || x >= WX || z >= WZ || y >= WY) return 0;
     if (!form_known(form) || form_carved(form) || b == AIR) form = 0;
     Dim* d = this_dim;
