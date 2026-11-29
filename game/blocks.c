@@ -1030,7 +1030,8 @@ int blocks_main(int argc, char** argv) {
      * peaceful worlds (WARDLIGHT_PEACEFUL) keep falls but no attackers. */
     int peaceful = getenv("WARDLIGHT_PEACEFUL") != NULL;
     if (!join) night_limit = creative || peaceful || (max_frames && getenv("WARDLIGHT_BENCH")) ? 0 : heavy ? MAX_NIGHT : 10;
-    if (!join) laws_options(getenv("WARDLIGHT_COLD"), getenv("WARDLIGHT_FIRE")); /* the world's cold and fire (laws.c) */
+    if (!join) laws_options(getenv("WARDLIGHT_COLD"), getenv("WARDLIGHT_FIRE"), getenv("WARDLIGHT_FURNACES")); /* the world's cold and fire (laws.c) */
+    if (!join) laws_options_more(getenv("WARDLIGHT_FURNACES"), getenv("WARDLIGHT_PARTS")); /* furnaces and parts (laws.c) */
     if (!join && !loaded) society_options(getenv("WARDLIGHT_SOCIETY")); /* a new world's society (society.c) */
     if (!join) scripts_load(); /* a script runs only where the world is: never in a joined game */
     if (platform && platform->game_screens) script_say = screens_say;
@@ -1119,6 +1120,35 @@ int blocks_main(int argc, char** argv) {
         for (int k = 0; k < count; k++) piece_vertices += piece_mesh(&test[k], verts + piece_vertices, 60000 - piece_vertices);
         p_glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)piece_vertices * sizeof verts[0], verts, GL_STATIC_DRAW);
         printf("blocks: %d test pieces at %d %d %d, %d triangles\n", count, px, py, pz, piece_vertices / 3);
+    }
+    /* Measuring a wall carved by hand (tools/draw_bench.sh): WARDLIGHT_BENCH_CARVED=1
+     * raises a wall of stone bricks 16 wide and 6 high 6 blocks along -z from
+     * where the benchmark looks, and carves each block's front at 16 into a
+     * relief of its own (=2: the same relief on all, which a column keeps
+     * once), as many as the columns have room for. */
+    if (bench && getenv("WARDLIGHT_BENCH_CARVED") && !join) {
+        int same = atoi(getenv("WARDLIGHT_BENCH_CARVED")) == 2, x0 = (int)game.bench_x - 8, z = (int)game.bench_z - 6, carved = 0, tried = 0;
+        int y0 = column_top(world_column((x0 + 8) / CHUNK, z / CHUNK), (x0 + 8) % CHUNK, z % CHUNK) + 1;
+        static uint8_t relief[512];
+        for (int dx = 0; dx < 16; dx++)
+            for (int dy = 0; dy < 6; dy++) {
+                int x = x0 + dx, y = y0 + dy;
+                if (x < 0 || z < 0 || x >= WX || z >= WZ || y >= WY) continue;
+                world_put(x, y, z, STONE_BRICKS);
+                memset(relief, 0xFF, sizeof relief);
+                uint32_t h = same ? 7u : (uint32_t)(dx * 73856093u ^ dy * 19349663u);
+                for (int i = 0; i < 16; i++) /* the front (+z) cut in to a depth of 0 to 5 cubes, a tile of 4 x 4 at a time */
+                    for (int j = 0; j < 16; j++) {
+                        uint32_t t = (h ^ (uint32_t)((i / 4) * 31 + (j / 4) * 17)) * 2654435761u;
+                        int depth = (int)(t >> 29) % 6;
+                        for (int k = 16 - depth; k < 16; k++) relief[(i * 16 + j) * 2 + k / 8] &= (uint8_t)~(1u << (k % 8));
+                    }
+                tried++;
+                carved += carve_block(x, y, z, 16, relief);
+            }
+        for (int i = x0 / CHUNK; i <= (x0 + 15) / CHUNK; i++) /* meshed already: again, with it */
+            if (i >= 0 && i < CHUNKS) slot_for(this_dim, i, z / CHUNK)->dirty = 2;
+        printf("blocks: a wall carved at 16, %d of %d blocks (%s), %d blocks away\n", carved, tried, same ? "one relief" : "each its own", 6);
     }
     /* Measuring what drawing them costs (tools/draw_bench.sh): WARDLIGHT_BENCH_COLETORS=n
      * puts a pack of n Coletors in front of the camera every frame, two of them
@@ -2249,6 +2279,7 @@ int blocks_main(int argc, char** argv) {
                 p_glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)ghost_vertices[1] * sizeof ghosts[0], ghosts, GL_DYNAMIC_DRAW);
             }
             int tools_vertices = me->build ? ghost_tools(ghosts) : 0;
+            tools_vertices = ghost_loose(ghosts, tools_vertices, eye_body.x, eye_body.y + EYE_HEIGHT, eye_body.z);
             if (ghost_vertices[0] || (me->build_ghost && ghost_vertices[1]) || tools_vertices) {
                 p_glUseProgram(ghost_program);
                 p_glUniformMatrix4fv(ugh_view_proj, 1, GL_FALSE, vp);

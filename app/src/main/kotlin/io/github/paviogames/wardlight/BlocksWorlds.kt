@@ -23,6 +23,8 @@ data class BlocksWorld(
     val cold: String = BlocksWorlds.COLD_SIMPLE,
     /** Fire spreads through what burns (laws.c). */
     val fireSpreads: Boolean = false,
+    /** Kilns and stoves burn what they are fed instead of being always hot (laws.c). Worlds made before this choice keep them always hot. */
+    val furnacesBurn: Boolean = false,
     /** The society's choices for a new world (society.c, WARDLIGHT_SOCIETY): "ask=0 people=12 election=20 lots=8 far=0". */
     val society: String = "",
     /** The hotbar's blocks, as indices into the building palette; empty for the default. */
@@ -75,6 +77,7 @@ class BlocksWorlds(private val directory: File) {
         cold: String = COLD_TEMPERATURE,
         fireSpreads: Boolean = false,
         society: String = "",
+        furnacesBurn: Boolean = false,
     ): BlocksWorld {
         require(chunks in SIZES) { "unsupported world size $chunks" }
         directory.mkdirs()
@@ -89,6 +92,7 @@ class BlocksWorlds(private val directory: File) {
             setProperty(KEY_PEACEFUL, peaceful.toString())
             setProperty(KEY_COLD, cold.takeIf { it in COLDS } ?: COLD_SIMPLE)
             setProperty(KEY_FIRE, fireSpreads.toString())
+            setProperty(KEY_FURNACES, furnacesBurn.toString())
             setProperty(KEY_SOCIETY, cleanSociety(society))
         }
         File(directory, id + META).outputStream().use { properties.store(it, "Wardlight world") }
@@ -184,6 +188,7 @@ class BlocksWorlds(private val directory: File) {
             peaceful = properties.getProperty(KEY_PEACEFUL)?.toBooleanStrictOrNull() ?: false,
             cold = properties.getProperty(KEY_COLD)?.takeIf { it in COLDS } ?: COLD_SIMPLE,
             fireSpreads = properties.getProperty(KEY_FIRE)?.toBooleanStrictOrNull() ?: false,
+            furnacesBurn = properties.getProperty(KEY_FURNACES)?.toBooleanStrictOrNull() ?: false,
             society = cleanSociety(properties.getProperty(KEY_SOCIETY).orEmpty()),
             hotbar = properties.getProperty(KEY_HOTBAR).orEmpty().split(",").mapNotNull { it.trim().toIntOrNull() },
         )
@@ -223,6 +228,7 @@ class BlocksWorlds(private val directory: File) {
         private const val KEY_PEACEFUL = "peaceful"
         private const val KEY_COLD = "cold"
         private const val KEY_FIRE = "fire_spreads"
+        private const val KEY_FURNACES = "furnaces_burn" // the same word as game/world_options.c
         private const val KEY_SOCIETY = "society"
 
         /** Only "word=number" pairs, short: what reaches the game's environment. */

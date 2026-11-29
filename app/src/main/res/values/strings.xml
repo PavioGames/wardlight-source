@@ -149,6 +149,12 @@
     <string name="blocks_fire_spreads">Fire spreads</string>
     <string name="blocks_fire_spreads_on">Wood and leaves that get hot enough catch fire, and the fire spreads to what burns beside it. Keep campfires away from wooden walls.</string>
     <string name="blocks_fire_spreads_off">Fires stay where they are lit.</string>
+    <string name="blocks_furnaces_burn" tools:ignore="UnusedResources">Furnaces burn fuel</string>
+    <string name="blocks_furnaces_burn_on" tools:ignore="UnusedResources">Kilns and stoves are hot only while they burn what you feed them: touch one with coal, sticks or wood in hand. Coal burns hottest and longest.</string>
+    <string name="blocks_furnaces_burn_off" tools:ignore="UnusedResources">Kilns and stoves are always hot, as before.</string>
+    <string name="blocks_parts_fixed" tools:ignore="UnusedResources">Parts are fixed when put</string>
+    <string name="blocks_parts_fixed_on" tools:ignore="UnusedResources">A part you make stays fixed where you put it, as a block does.</string>
+    <string name="blocks_parts_fixed_off" tools:ignore="UnusedResources">A part you make is loose when you put it: it stands still if something holds it up, a wheel turns, a piston slides. Nail, weld or fit it to fix it.</string>
     <string name="blocks_society">Society</string>
     <string name="blocks_society_ask">Asking people for work</string>
     <string name="blocks_society_ask_suggest">Suggest</string>

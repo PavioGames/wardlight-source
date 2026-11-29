@@ -468,7 +468,8 @@ int main(int argc, char** argv) {
     if (getenv("WARDLIGHT_DAY_SECONDS") && atof(getenv("WARDLIGHT_DAY_SECONDS")) >= 10)
         gm.day_seconds = (float)atof(getenv("WARDLIGHT_DAY_SECONDS"));
     night_limit = creative || getenv("WARDLIGHT_PEACEFUL") ? 0 : 10;
-    laws_options(getenv("WARDLIGHT_COLD"), getenv("WARDLIGHT_FIRE")); /* the world's cold and fire (laws.c) */
+    laws_options(getenv("WARDLIGHT_COLD"), getenv("WARDLIGHT_FIRE"), getenv("WARDLIGHT_FURNACES")); /* the world's cold and fire (laws.c) */
+    laws_options_more(getenv("WARDLIGHT_FURNACES"), getenv("WARDLIGHT_PARTS")); /* furnaces and parts (laws.c) */
     if (getenv("WARDLIGHT_CREATURES")) {
         int n = atoi(getenv("WARDLIGHT_CREATURES"));
         spawn_creatures(n < 0 ? 0 : n > MAX_CREATURES ? MAX_CREATURES : n);

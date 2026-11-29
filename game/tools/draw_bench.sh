@@ -19,6 +19,8 @@
 # WARDLIGHT_BENCH_COLETORS=4 puts a pack of Coletors in front of the camera
 # (two running); WARDLIGHT_BENCH_TOWER=100 a lit beacon tower 100 blocks
 # along +x (drawn from afar past the view's reach).
+# WARDLIGHT_BENCH_CARVED=1 a wall 16 x 6 carved at 16 before the camera,
+# each block its own relief (=2: the same relief on all).
 #
 # Prints one table line per view; the pictures go in <out dir> as PNG
 # (ImageMagick's convert) or PPM (always with KEEP_PPM=1).

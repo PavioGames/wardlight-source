@@ -300,6 +300,10 @@ static void laws_kindle(Hot* h) {
  * flame: what is above takes most. */
 static float laws_flame_to(int f) { return LAWS_PACE * (f == 2 ? flame_up : f == 3 ? flame_down : flame_side); }
 
+/* Whether hot spot h is a furnace with something in it to burn: the block
+ * over it is in its flame, as iron in a forge. */
+static int laws_fed(const Hot* h) { return h->kind == HOT_PLAIN && h->fuel > 0 && h->grade; }
+
 /* Updates hot spot k for dt seconds. */
 static void laws_update(int k, float dt) {
     Hot* h = &place_heat.hot[k];
@@ -340,6 +344,11 @@ static void laws_update(int k, float dt) {
             if (o->kind != HOT_PLAIN) { /* from the flame, whole: it never takes its half */
                 q = laws_exchange(h->t, h->holds, o->t, 0, laws_flame_to(f ^ 1), dt);
                 laws_flames_gave -= q;
+            } else if (f == 3 && laws_fed(o)) {
+                continue; /* a fed furnace under it gives it its flame when the furnace is updated */
+            } else if (f == 2 && laws_fed(h)) { /* the block over a fed furnace is in its flame, whole */
+                q = laws_exchange(h->t, h->holds, o->t, o->holds, laws_flame_to(2), dt);
+                o->t += q / o->holds;
             } else {
                 q = laws_exchange(h->t, h->holds, o->t, o->holds, laws_between(h->matter, o->matter) * 0.5f, dt);
                 o->t += q / o->holds;
@@ -368,7 +377,7 @@ static void laws_update(int k, float dt) {
         int wake = fabsf(h->t - air) >= LAWS_WAKE && place_heat.count < LAWS_HOTS;
         if (wake && world && f != 2 && f != 3) ndepth = laws_depth(nx, ny, nz);
         nair = laws_air(ny, ndepth);
-        if (plain) q = laws_exchange(h->t, h->holds, nair, nholds, laws_between(h->matter, nm), dt);
+        if (plain) q = laws_exchange(h->t, h->holds, nair, nholds, f == 2 && laws_fed(h) ? laws_flame_to(2) : laws_between(h->matter, nm), dt);
         else q = -laws_exchange(nair, nholds, h->t, 0, laws_flame_to(f), dt); /* the flame holds its heat */
         if (!(wake && laws_add(nx, ny, nz, nm, nair + q / nholds, HOT_PLAIN) >= 0)) laws_given_out += q;
         h = &place_heat.hot[k];
@@ -388,7 +397,9 @@ static void laws_update(int k, float dt) {
     }
     /* Let go near the air's temperature, unless it is being warmed (or
      * cooled) away from it: what a flame warms is kept from the start. */
-    if (fabsf(h->t - air) < LAWS_LET_GO && fabsf(h->t - air) <= fabsf(was - air) && h->fuel <= 0) {
+    int under = laws_find(x, y - 1, z); /* a fed furnace under it warms it in the furnace's own turn */
+    if (fabsf(h->t - air) < LAWS_LET_GO && fabsf(h->t - air) <= fabsf(was - air) && h->fuel <= 0 &&
+        !(under >= 0 && laws_fed(&place_heat.hot[under]))) {
         laws_given_out += (double)h->holds * (h->t - air);
         laws_drop(k);
     }
@@ -630,8 +641,25 @@ static float laws_body_rate(const Seat* s, uint32_t frame, float mist, int shelt
 
 /* The world's choices for its laws, as the app or the server was told them
  * (WARDLIGHT_COLD: "temperature", "simple" or "off"; WARDLIGHT_FIRE:
- * "spreads"). NULL: the default, the simple cold and fire that stays. */
-static void laws_options(const char* cold, const char* fire) {
+ * "spreads"; WARDLIGHT_FURNACES: "burn", kilns and stoves burn what they are
+ * fed). NULL: the default, the simple cold, fire that stays, furnaces
+ * always hot. */
+static void laws_options(const char* cold, const char* fire, const char* furnaces) {
     laws_cold_mode = cold && !strcmp(cold, "temperature") ? COLD_TEMPERATURE : cold && !strcmp(cold, "off") ? COLD_OFF : COLD_SIMPLE;
     laws_fire_spreads = fire && !strcmp(fire, "spreads");
+    laws_furnaces_burn = furnaces && !strcmp(furnaces, "burn");
+}
+
+/* A made part (a tube, a wheel) is loose when it is put, and stands still
+ * where it was put if something holds it up; it is fixed by a nail, a
+ * weld or a fit. A world may have them fixed when put instead, as blocks
+ * are (WARDLIGHT_PARTS "fixed"); read when made parts are in the world. */
+static int parts_born_fixed;
+
+/* The world's choices about furnaces and parts (WARDLIGHT_FURNACES "burn":
+ * kilns and stoves only warm with what they are fed; WARDLIGHT_PARTS
+ * "fixed"). NULL: as before. */
+static void laws_options_more(const char* furnaces, const char* parts) {
+    laws_furnaces_burn = furnaces && !strcmp(furnaces, "burn");
+    parts_born_fixed = parts && !strcmp(parts, "fixed");
 }

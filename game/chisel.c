@@ -13,10 +13,10 @@
  * the cubes its shape holds. The last cube out leaves air. Whoever plays
  * only asks: the host carves and the blocks reach everyone (net.c). */
 
-/* How fine the chisel cuts: CARVE_RES (8) little cubes a side, or 16 (a
- * carving keeps either). What draws a cell reads it at CARVE_RES
- * (cell_cubes), so the game cuts at 8 until the drawing reads 16. */
-static int chisel_res = CARVE_RES;
+/* How fine the chisel cuts: 16 little cubes a side (a carving keeps 8 or
+ * 16, and the drawing shows either as it is); a block carved at 8 is cut
+ * as its cubes of 8 made two of 16 each way. */
+static int chisel_res = 2 * CARVE_RES;
 
 /* Bit i, j, k of cubes of [res] a side (as cell_bits gives them). */
 static int bit_at(const uint8_t* bits, int res, int i, int j, int k) {

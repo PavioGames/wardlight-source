@@ -274,6 +274,7 @@ class BlocksActivity : ComponentActivity() {
                         peaceful = world?.peaceful ?: false,
                         cold = world?.cold ?: BlocksWorlds.COLD_SIMPLE,
                         fireSpreads = world?.fireSpreads ?: false,
+                        furnacesBurn = world?.furnacesBurn ?: false,
                         society = world?.society.orEmpty(),
                         dayMode = dayMode,
                         creatures = if (heavy) 0 else NORMAL_CREATURES,

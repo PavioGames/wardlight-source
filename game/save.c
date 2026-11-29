@@ -207,7 +207,7 @@ typedef struct {
     uint32_t size;
     uint32_t bytes;
 } LawsSave;
-#define LAWS_SAVE_BYTES (16 + 2048 * 16 + 32 * 24 + 8 + 1024 * 8) /* LAWS_SAVE_MOST (parts.c), which comes after */
+#define LAWS_SAVE_BYTES (16 + 2048 * 16 + 32 * 24 + 8 + 1024 * 8 + 8 + 2048 * 8) /* LAWS_SAVE_MOST (parts.c), which comes after */
 /* The survivors' words (voice.c), kept from version 33 after the society:
  * the size of this head, of one mould, and how many follow. */
 typedef struct {

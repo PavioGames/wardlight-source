@@ -46,6 +46,12 @@ static const WorldOption world_options[] = {
      {"temperature", "simple", "off"}, {1, 0, 2}, 0, 1},
     {"fire_spreads", NULL, WOPT_FIRE, STR_blocks_fire_spreads, 0, 2, {"false", "true"}, {STR_blocks_off, STR_blocks_on},
      {STR_blocks_fire_spreads_off, STR_blocks_fire_spreads_on}, "WARDLIGHT_FIRE", {NULL, "spreads"}, {0, 1, 0}, 0, 1},
+    /* Kilns and stoves burn what they are fed (laws.c, laws_feed) instead of being always hot; a world made
+     * before this line has no word for it and stays as it was. */
+    {"furnaces_burn", NULL, WOPT_FIRE, STR_blocks_furnaces_burn, 0, 2, {"false", "true"}, {STR_blocks_off, STR_blocks_on},
+     {STR_blocks_furnaces_burn_off, STR_blocks_furnaces_burn_on}, "WARDLIGHT_FURNACES", {NULL, "burn"}, {1, 1, 0}, 0, 1},
+    {"parts_fixed", NULL, WOPT_BUILD, STR_blocks_parts_fixed, 0, 2, {"false", "true"}, {STR_blocks_off, STR_blocks_on},
+     {STR_blocks_parts_fixed_off, STR_blocks_parts_fixed_on}, "WARDLIGHT_PARTS", {NULL, "fixed"}, {0, 0, 0}, 0, 0},
     {"society", "ask", WOPT_SOCIETY, STR_blocks_society_ask, 0, 3, {"0", "1", "2"},
      {STR_blocks_society_ask_suggest, STR_blocks_society_ask_bargain, STR_blocks_society_ask_command}, {0}, NULL, {0},
      {0, 0, 0}, 1, 1},

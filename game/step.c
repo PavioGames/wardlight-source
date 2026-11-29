@@ -362,6 +362,11 @@ static int step_move(Game* gm, SharedIo* io, float dt, int paused) {
 
 /* The break and place actions: talking, notes, pickups, eating, hitting a
  * creature, chests, beacons, and blocks broken and placed. */
+/* What a player feeds a kiln or a stove by hand, touching it with it: the
+ * coal, sticks and logs. Not planks, leaves or fat, which are held for
+ * building or the stove's recipes: those open the recipes as before. */
+static int furnace_fuel(int thing) { return thing == COAL || thing == STICK || thing == WOOD || thing == HALF_WOOD; }
+
 static void step_use(Game* gm, SharedIo* io) {
     int breaks = io->breaks, places = io->places;
     if (breaks != me->seen_breaks || places != me->seen_places) {
@@ -549,6 +554,17 @@ static void step_use(Game* gm, SharedIo* io) {
             block_hit = 0;
             target_block = AIR;
         }
+        if (block_hit && (target_block == KILN || target_block == STOVE) && places != me->seen_places && io->selected >= 0 &&
+            io->selected < PALETTE_SIZE && furnace_fuel(palette[io->selected]) && (creative || me->inventory[palette[io->selected]] > 0) &&
+            laws_feed(hit[0], hit[1], hit[2], palette[io->selected], 1) > 0) {
+            /* Fuel in hand on a kiln or a stove that burns what it is fed: one goes in, a touch at a time. */
+            if (!creative) me->inventory[palette[io->selected]]--;
+            static const float flame[3] = {1.0f, 0.55f, 0.15f};
+            spawn_puff(hit[0] + 0.5f, hit[1] + 1.0f, hit[2] + 0.5f, flame, 6, (uint32_t)gm->frames);
+            play_at(SND_PLACE, &me->body, hit[0] + 0.5f, hit[1] + 0.5f, hit[2] + 0.5f, 0.6f);
+            world_changed = 1;
+            block_hit = 0;
+        }
         if (block_hit && station_place_of(target_block) >= 0 && places != me->seen_places) {
             /* Place on a workstation opens its recipes: they are made there, not from the bag. */
             me->station_opens++;
@@ -620,7 +636,14 @@ static void step_use(Game* gm, SharedIo* io) {
         }
         if (block_hit && breaks != me->seen_breaks && hammer_in_hand(io)) { /* the hammer looses a block or fixes it (parts.c) */
             int struck = land_lets(me, hit[0], hit[1], hit[2], LAND_BUILD) ? parts_strike(hit[0], hit[1], hit[2]) : -1;
-            play_at(struck >= 0 ? SND_PLACE : SND_NO_TOOL, &me->body, hit[0] + 0.5f, hit[1] + 0.5f, hit[2] + 0.5f, struck ? 1.1f : 0.8f);
+            play_at(struck >= 0 ? SND_PLACE : SND_NO_TOOL, &me->body, hit[0] + 0.5f, hit[1] + 0.5f, hit[2] + 0.5f, struck == 2 ? 1.4f : struck ? 1.1f : 0.8f);
+            block_hit = 0;
+        }
+        if (block_hit && breaks != me->seen_breaks && holds_in_hand(io, FAT) && loose_find(hit[0], hit[1], hit[2]) >= 0) { /* fat on a loose part (parts.c) */
+            if (land_lets(me, hit[0], hit[1], hit[2], LAND_BUILD) && parts_grease(hit[0], hit[1], hit[2])) {
+                if (!creative) me->inventory[FAT]--;
+                play_at(SND_PLACE, &me->body, hit[0] + 0.5f, hit[1] + 0.5f, hit[2] + 0.5f, 0.7f);
+            }
             block_hit = 0;
         }
         if (block_hit) {

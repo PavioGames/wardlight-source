@@ -149,7 +149,8 @@ static const char* ghost_fs =
     "    else if (kind == 3) { c = vec3(0.62, 0.70, 1.0); fill = 0.55; lines = 1.0; }\n" /* a handle */
     "    else if (kind == 4) { c = mix(vec3(0.85, 0.9, 1.0), vec3(1.0), pulse); fill = 0.7 + 0.2 * pulse; lines = 1.0; }\n" /* the handle in use */
     "    else if (kind == 5) { c = vec3(1.0); fill = 0.10; lines = 0.8; }\n" /* where the finger points */
-    "    else { c = vec3(0.56, 0.48, 1.0); fill = 0.16; lines = 0.5; }\n" /* a plan put in the world, out of the mode */
+    "    else if (kind == 6) { c = vec3(0.56, 0.48, 1.0); fill = 0.16; lines = 0.5; }\n" /* a plan put in the world, out of the mode */
+    "    else { c = vec3(0.06, 0.05, 0.04); fill = 0.0; lines = 0.85; }\n" /* a loose block's seam */
     "    color = vec4(mix(c * 0.8, c, line), mix(fill, lines, line));\n"
     "}\n";
 

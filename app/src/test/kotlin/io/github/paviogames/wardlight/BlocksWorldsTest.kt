@@ -61,6 +61,13 @@ class BlocksWorldsTest {
     }
 
     @Test
+    fun furnacesBurnIsChosenWhenCreatedAndOffInOlderWorlds() {
+        val worlds = BlocksWorlds(folder.root)
+        assertTrue(worlds.create("A", 8, furnacesBurn = true).furnacesBurn)
+        assertFalse(worlds.create("B", 8).furnacesBurn) // a world made before the choice has no word for it
+    }
+
+    @Test
     fun creativeIsChosenWhenCreated() {
         val worlds = BlocksWorlds(folder.root)
         assertFalse(worlds.create("A", 8).creative)

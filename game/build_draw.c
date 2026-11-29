@@ -53,7 +53,7 @@ static int build_wall(const BuildZone* zn, float (*out)[4]) {
 #define GHOST_REACH 48    /* blocks from the eye a ghost shows within */
 #define GHOST_FLOATS 6    /* a vertex: x, y, z, u, v, kind */
 #define GHOST_EVERY 30    /* frames between looks at what the world has built */
-enum { GHOST_DRAFT, GHOST_COPY, GHOST_BOX, GHOST_HANDLE, GHOST_HANDLE_ON, GHOST_AIM, GHOST_PLACED };
+enum { GHOST_DRAFT, GHOST_COPY, GHOST_BOX, GHOST_HANDLE, GHOST_HANDLE_ON, GHOST_AIM, GHOST_PLACED, GHOST_LOOSE };
 
 /* One face of the box lo..hi (its corners as face_corners has them) into
  * out at n, as two triangles. Returns n + 6. */
@@ -222,6 +222,28 @@ static int ghost_tools(float (*out)[GHOST_FLOATS]) {
     } else if (tool != DRAW_PASTE && tool != DRAW_TOP && tool != DRAW_FOOT) {
         float lo[3] = {at[0] - 0.02f, at[1] - 0.02f, at[2] - 0.02f}, hi[3] = {at[0] + 1.02f, at[1] + 1.02f, at[2] + 1.02f};
         n = ghost_box(out, n, lo, hi, GHOST_AIM);
+    }
+    return n;
+}
+
+/* Loose blocks (parts.c: struck loose with the hammer, they may move) near
+ * the eye, so a player sees which are: a thin dark seam round each, a hair
+ * outside the block, as a block standing apart from the wall. Into out at
+ * n, the nearest first as the list goes, up to LOOSE_SHOWN within
+ * LOOSE_SHOWN_NEAR blocks. Returns the new n. The host's alone: the list
+ * does not reach a client yet. */
+#define LOOSE_SHOWN 64
+#define LOOSE_SHOWN_NEAR 16.0f
+#define GHOST_LOOSE_MOST (LOOSE_SHOWN * 36)
+static int ghost_loose(float (*out)[GHOST_FLOATS], int n, float ex, float ey, float ez) {
+    int shown = 0;
+    for (int k = 0; k < place_loose.count && shown < LOOSE_SHOWN; k++) {
+        const Loose* l = &place_loose.at[k];
+        float dx = l->x + 0.5f - ex, dy = l->y + 0.5f - ey, dz = l->z + 0.5f - ez;
+        if (dx * dx + dy * dy + dz * dz > LOOSE_SHOWN_NEAR * LOOSE_SHOWN_NEAR) continue;
+        float lo[3] = {l->x - 0.012f, l->y - 0.012f, l->z - 0.012f}, hi[3] = {l->x + 1.012f, l->y + 1.012f, l->z + 1.012f};
+        n = ghost_box(out, n, lo, hi, GHOST_LOOSE);
+        shown++;
     }
     return n;
 }

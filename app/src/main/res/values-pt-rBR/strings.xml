@@ -148,6 +148,12 @@
     <string name="blocks_fire_spreads">O fogo se espalha</string>
     <string name="blocks_fire_spreads_on">Madeira e folhas quentes demais pegam fogo, e o fogo passa para o que queima ao lado. Deixe as fogueiras longe das paredes de madeira.</string>
     <string name="blocks_fire_spreads_off">O fogo fica onde foi aceso.</string>
+    <string name="blocks_furnaces_burn" tools:ignore="UnusedResources">Fornos gastam combustível</string>
+    <string name="blocks_furnaces_burn_on" tools:ignore="UnusedResources">O forno e o fogão só esquentam enquanto queimam o que você põe: toque neles com carvão, graveto ou madeira na mão. O carvão queima mais quente e por mais tempo.</string>
+    <string name="blocks_furnaces_burn_off" tools:ignore="UnusedResources">O forno e o fogão ficam sempre quentes, como antes.</string>
+    <string name="blocks_parts_fixed" tools:ignore="UnusedResources">Peças nascem presas</string>
+    <string name="blocks_parts_fixed_on" tools:ignore="UnusedResources">Uma peça que você faz fica presa onde a pôs, como um bloco.</string>
+    <string name="blocks_parts_fixed_off" tools:ignore="UnusedResources">Uma peça que você faz nasce solta: fica parada se algo a apoia, a roda gira, o pistão desliza. Pregue, solde ou encaixe para prender.</string>
     <string name="blocks_society">Sociedade</string>
     <string name="blocks_society_ask">Pedir trabalho aos moradores</string>
     <string name="blocks_society_ask_suggest">Sugerir</string>

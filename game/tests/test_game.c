@@ -2664,6 +2664,7 @@ static void test_carving_pieces(void) {
     flat_world(3);
     world_put(20, 4, 20, STONE_BRICKS);
     me->body = (Player){20.53f, 6.0f, 20.53f, 0, 0, -1.5707f, 1};
+    int res_was = chisel_res;
     chisel_res = 16;
     int hit[3], before[3], cube[3];
     EXPECT(raycast(&me->body, hit, before) && hit[1] == 4 && chisel_aim(&me->body, hit, cube) && cube[0] == 8 && cube[1] == 15 && cube[2] == 8);
@@ -2679,7 +2680,7 @@ static void test_carving_pieces(void) {
         for (int j = 0; j < 16; j++)
             for (int k = 0; k < 16; k++) same = same && bit_at(back, 16, i, j, k) == CUBE_AT(eight, i / 2, j / 2, k / 2);
     EXPECT(same);
-    chisel_res = CARVE_RES;
+    chisel_res = res_was;
     flat_world(3);
 }
 
@@ -3235,6 +3236,9 @@ static void test_chisel(void) {
     current = "the chisel";
     static Game gm;
     static SharedIo io;
+    int res_was = chisel_res;
+    EXPECT(chisel_res == 16); /* the game cuts at 16; this test walks the cuts of 8 */
+    chisel_res = CARVE_RES;
     flat_world(3);
     shared_world = 0;
     game_init(&gm);
@@ -3347,6 +3351,7 @@ static void test_chisel(void) {
     EXPECT(!shelter_at(20.5f, 4.0f, 20.5f));
     memset(me->inventory, 0, sizeof me->inventory);
     io.selected = 0;
+    chisel_res = res_was;
     flat_world(3);
 }
 
@@ -11925,6 +11930,76 @@ static void draft_steps(SharedIo* io, int n) {
 /* How many cells the draft of the player the rules act for has. */
 static int draft_count(void) { return draft_of(me)->count; }
 
+/* Feeding a kiln or a stove by hand (step.c, furnace_fuel; laws.c,
+ * laws_feed): with the world's furnaces burning, a touch with coal, a
+ * stick or wood in hand puts one in; planks or fat in hand, or furnaces
+ * always hot, and the touch opens the recipes as before. */
+static void test_furnace_feed(void) {
+    current = "feeding a furnace";
+    static Game g;
+    static SharedIo io;
+    flat_world(0);
+    world_chunks = 4;
+    creative = 0;
+    game_init(&g);
+    game_open_world(&g, NULL, 0);
+    game_place_player(&g, 0);
+    game_for(&g, me);
+    flat_world(3);
+    memset(&io, 0, sizeof io);
+    SharedIo* io_before = me->io;
+    me->io = &io;
+    me->build = 0;
+    memset(me->inventory, 0, sizeof me->inventory);
+    set_block(20, 4, 18, KILN);
+    me->body = (Player){20.5f, 4, 20.5f, 0, 0, -0.75f, 0}; /* looking at the kiln, two blocks ahead and a little down */
+    int hit[3], before[3];
+    EXPECT(raycast(&me->body, hit, before) && hit[0] == 20 && hit[1] == 4 && hit[2] == 18);
+    me->inventory[COAL] = 2;
+    me->inventory[PLANKS] = 1;
+    /* The world's furnaces always hot: the touch opens the recipes, and the coal stays. */
+    laws_options(NULL, NULL, NULL);
+    EXPECT(!laws_furnaces_burn);
+    int opens = me->station_opens;
+    io.selected = palette_index(COAL);
+    io.places++;
+    step_use(&g, &io);
+    EXPECT(me->inventory[COAL] == 2 && me->station_opens == opens + 1);
+    /* Burning what they are fed: one lump a touch goes in. */
+    laws_options(NULL, NULL, "burn");
+    EXPECT(laws_furnaces_burn);
+    io.places++;
+    step_use(&g, &io);
+    int k = laws_find(20, 4, 18);
+    EXPECT(me->inventory[COAL] == 1 && me->station_opens == opens + 1 && k >= 0 && place_heat.hot[k].fuel > 0);
+    float fuel = k >= 0 ? place_heat.hot[k].fuel : 0;
+    io.places++;
+    step_use(&g, &io);
+    k = laws_find(20, 4, 18);
+    EXPECT(me->inventory[COAL] == 0 && k >= 0 && place_heat.hot[k].fuel > fuel);
+    /* None left: nothing goes in, and the recipes open. */
+    io.places++;
+    step_use(&g, &io);
+    EXPECT(me->station_opens == opens + 2);
+    /* Planks in hand are for building: the recipes open, the planks stay. */
+    io.selected = palette_index(PLANKS);
+    io.places++;
+    step_use(&g, &io);
+    EXPECT(me->inventory[PLANKS] == 1 && me->station_opens == opens + 3);
+    /* The world's choice: a line of the options, on in the two survival modes, off in a world made before it. */
+    int line = -1;
+    for (int i = 0; i < WORLD_OPTIONS; i++)
+        if (!strcmp(world_options[i].key, "furnaces_burn")) line = i;
+    EXPECT(line >= 0 && world_options[line].preset[PRESET_CLASSIC] == 1 && world_options[line].preset[PRESET_HARD] == 1 &&
+           world_options[line].category == WOPT_FIRE && !strcmp(world_options[line].env, "WARDLIGHT_FURNACES") &&
+           !strcmp(world_options[line].env_values[1], "burn") && world_options[line].env_values[0] == NULL);
+
+    laws_options(NULL, NULL, NULL);
+    set_block(20, 4, 18, AIR);
+    memset(me->inventory, 0, sizeof me->inventory);
+    me->io = io_before;
+}
+
 /* The animals (creatures.c): sheep shorn with a knife, their wool growing
  * back; hens laying eggs near people, a few at a time; and what each gives
  * hunted. */
@@ -16591,13 +16666,13 @@ static void test_cold(void) {
     EXPECT(laws_body_rate(s, 2, 0, 0, 0, 0, 1) == fire);
     EXPECT(laws_body_rate(s, 1 + BODY_FELT_EVERY, 0, 0, 0, 0, 1) < fire);
     /* The world's choice. */
-    laws_options("temperature", "spreads");
+    laws_options("temperature", "spreads", NULL);
     EXPECT(laws_cold_mode == COLD_TEMPERATURE && laws_fire_spreads);
-    laws_options("off", NULL);
+    laws_options("off", NULL, NULL);
     EXPECT(laws_cold_mode == COLD_OFF && !laws_fire_spreads);
-    laws_options(NULL, NULL);
+    laws_options(NULL, NULL, NULL);
     EXPECT(laws_cold_mode == COLD_SIMPLE && !laws_fire_spreads);
-    laws_options("nonsense", "nonsense");
+    laws_options("nonsense", "nonsense", NULL);
     EXPECT(laws_cold_mode == COLD_SIMPLE && !laws_fire_spreads);
     /* In play: none keeps the body warm; by the temperature the night
      * takes; the simple one is as before. */
@@ -16607,15 +16682,15 @@ static void test_cold(void) {
     me = s;
     game_for(&g, s);
     s->warmth = 5;
-    laws_options("off", NULL);
+    laws_options("off", NULL, NULL);
     step_survival(&g, 1, 0);
     EXPECT(s->warmth == MAX_WARMTH && s->cold_rate == 0);
-    laws_options("temperature", NULL);
+    laws_options("temperature", NULL, NULL);
     laws_felt_forget();
     s->warmth = 5;
     step_survival(&g, 1, 0);
     EXPECT(s->cold_rate < 0 && s->warmth < 5);
-    laws_options(NULL, NULL);
+    laws_options(NULL, NULL, NULL);
     g.is_night = 1;
     s->sheltered = 0;
     s->warmth = 5;
@@ -16932,6 +17007,134 @@ static void test_furnace(void) {
     flat_world(0);
 }
 
+/* Joints and rubbing (parts.c): water and fat rub less, fat wears off with
+ * the way; a red hot block struck is welded to the red hot ones beside it,
+ * not a cold one; a welded boiler holds as its iron does; a loose block
+ * welded to a fixed one does not fall; the block over a fed furnace gets hot
+ * enough to weld; the save keeps the fat and the welds; the world's choices
+ * about furnaces and parts. */
+static void test_joints(void) {
+    current = "joints";
+    materials_init();
+    /* Rubbing: water beside, less; fat on it, less still. */
+    heat_world(20.5f, 24.5f);
+    set_block(20, 11, 20, METAL);
+    parts_strike(20, 11, 20);
+    int k = loose_find(20, 11, 20);
+    EXPECT(k >= 0 && part_rubs(&loose_in[0].at[k]) == 1);
+    set_block(21, 11, 20, WATER);
+    EXPECT(part_rubs(&loose_in[0].at[k]) == WET_RUBS);
+    EXPECT(parts_grease(20, 11, 20) && part_rubs(&loose_in[0].at[k]) == GREASE_RUBS && !parts_grease(25, 11, 25));
+    /* A piston in its pipe: dry it holds more than its weight (it does not
+     * drop), greased less (it slides down), wet in between; the fat wears
+     * with the way. */
+    piston_world();
+    int pk = loose_find(31, 15, 31), piston[1] = {pk};
+    float weight = part_block_mass(31, 15, 31) * GRAVITY, dry = part_holds(piston, 1, 3, -1);
+    parts_grease(31, 15, 31);
+    float greased = part_holds(piston, 1, 3, -1);
+    EXPECT(dry > weight && greased < weight && greased < dry * 0.3f);
+    parts_steps(30 * 3);
+    EXPECT(loose_find(31, 14, 31) >= 0 && loose_in[0].at[loose_find(31, 14, 31)].grease == GREASE_WAY - 1);
+
+    /* Welding: cold, the hammer looses; red hot, it welds to the red hot. */
+    heat_world(20.5f, 24.5f);
+    set_block(20, 12, 20, METAL);
+    set_block(21, 12, 20, METAL);
+    set_block(19, 12, 20, METAL); /* cold: not welded */
+    EXPECT(weld_heat(20, 12, 20) > 1000 && weld_heat(20, 12, 20) < 1200 && weld_heat(25, 12, 25) == 0);
+    laws_add(20, 12, 20, matter_at(20, 12, 20), 1200, HOT_SOURCE);
+    laws_add(21, 12, 20, matter_at(21, 12, 20), 1200, HOT_SOURCE);
+    EXPECT(parts_strike(20, 12, 20) == 2);
+    EXPECT(weld_has(20, 12, 20, 0) && weld_has(21, 12, 20, 1) && !weld_has(20, 12, 20, 1));
+    EXPECT(parts_strike(19, 12, 20) == 1); /* cold: loose */
+    /* Welded to a fixed block, a loose one does not fall; its twin does. */
+    set_block(23, 15, 20, METAL);
+    set_block(22, 15, 20, METAL);
+    set_block(22, 15, 24, METAL);
+    EXPECT(parts_strike(22, 15, 20) == 1 && parts_strike(22, 15, 24) == 1);
+    laws_add(22, 15, 20, matter_at(22, 15, 20), 1200, HOT_SOURCE);
+    laws_add(23, 15, 20, matter_at(23, 15, 20), 1200, HOT_SOURCE);
+    EXPECT(parts_strike(22, 15, 20) == 2 && weld_has(22, 15, 20, 0));
+    parts_steps(30 * 3);
+    EXPECT(block_at(22, 15, 20) == METAL && block_at(22, 15, 24) == AIR && block_at(22, 11, 24) == METAL);
+    /* The weld goes with the block it held. */
+    set_block(20, 13, 20, METAL);
+    laws_add(20, 13, 20, matter_at(20, 13, 20), 1200, HOT_SOURCE);
+    EXPECT(parts_strike(20, 13, 20) == 2 && weld_has(20, 13, 20, 3)); /* to the one under it */
+    set_block(20, 12, 20, AIR); /* the block it was welded to is gone, and the weld with it */
+    EXPECT(!weld_has(20, 13, 20, 3));
+    parts_steps(2);
+    set_block(20, 12, 20, METAL);
+    EXPECT(!weld_has(20, 13, 20, 3)); /* a block put back is not welded */
+    laws_add(20, 12, 20, matter_at(20, 12, 20), 1200, HOT_SOURCE);
+    EXPECT(parts_strike(20, 13, 20) == 2 && weld_has(20, 13, 20, 3)); /* welded anew, red hot again */
+
+    /* A boiler with its lid welded to the pipe holds as its iron does,
+     * not as laid blocks do. */
+    boiler_world(METAL);
+    Vessel v;
+    memset(&v, 0, sizeof v);
+    EXPECT(vessel_search(&v, 31, 14, 31));
+    float laid = 0;
+    for (int w = 0; w < v.walls; w++)
+        if (v.wall[w].x == 31 && v.wall[w].y == 15 && v.wall[w].z == 31) laid = v.wall[w].holds;
+    laws_add(31, 15, 31, matter_at(31, 15, 31), 1200, HOT_SOURCE);
+    for (int f = 0; f < 6; f++) {
+        int x = 31 + face_d[f][0], y = 15 + face_d[f][1], z = 31 + face_d[f][2];
+        if (y == 15) laws_add(x, y, z, matter_at(x, y, z), 1200, HOT_SOURCE);
+    }
+    EXPECT(parts_strike(31, 15, 31) == 2);
+    memset(&v, 0, sizeof v);
+    EXPECT(vessel_search(&v, 31, 14, 31));
+    float welded = 0;
+    for (int w = 0; w < v.walls; w++)
+        if (v.wall[w].x == 31 && v.wall[w].y == 15 && v.wall[w].z == 31) welded = v.wall[w].holds;
+    EXPECT(laid > 0 && welded > laid * 10);
+
+    /* A forge: the iron over a furnace fed with coal gets hot enough to weld. */
+    heat_world(20.5f, 24.5f);
+    laws_furnaces_burn = 1;
+    set_block(20, 11, 20, KILN);
+    set_block(20, 12, 20, METAL);
+    EXPECT(laws_feed(20, 11, 20, COAL, 4) > 0);
+    float hottest = 0;
+    for (int i = 0; i < 30 * 360; i++) {
+        heat_steps(1);
+        hottest = fmaxf(hottest, laws_temp_at(20, 12, 20));
+    }
+    EXPECT(hottest >= weld_heat(20, 12, 20));
+
+    /* The save keeps the fat and the welds. */
+    heat_world(20.5f, 24.5f);
+    laws_furnaces_burn = 0;
+    set_block(20, 11, 20, METAL);
+    set_block(21, 11, 20, METAL);
+    laws_add(20, 11, 20, matter_at(20, 11, 20), 1200, HOT_SOURCE);
+    laws_add(21, 11, 20, matter_at(21, 11, 20), 1200, HOT_SOURCE);
+    EXPECT(parts_strike(20, 11, 20) == 2);
+    set_block(24, 11, 24, METAL);
+    parts_strike(24, 11, 24);
+    parts_grease(24, 11, 24);
+    const char* path = tmp_path("joints.hpbw");
+    unlink(path);
+    Player p = seats[0].body, q = {0};
+    EXPECT(save_as(path, &p));
+    laws_reset();
+    EXPECT(load_into(path, &q));
+    EXPECT(weld_has(20, 11, 20, 0) && weld_has(21, 11, 20, 1));
+    k = loose_find(24, 11, 24);
+    EXPECT(k >= 0 && loose_in[0].at[k].grease == GREASE_WAY);
+    unlink(path);
+
+    /* The world's choices. */
+    laws_options_more("burn", "fixed");
+    EXPECT(laws_furnaces_burn && parts_born_fixed);
+    laws_options_more(NULL, "nonsense");
+    EXPECT(!laws_furnaces_burn && !parts_born_fixed);
+    flat_world(0);
+}
+
 int main(int argc, char** argv) {
     if (argc < 3) {
         fprintf(stderr, "usage: %s <empty directory> <mods/example>\n", argv[0]);
@@ -16971,6 +17174,7 @@ int main(int argc, char** argv) {
     test_pressure();
     test_parts();
     test_furnace();
+    test_joints();
     test_save_round_trip();
     test_old_saves();
     test_save_unchanged();
@@ -17061,6 +17265,7 @@ int main(int argc, char** argv) {
     test_notebook_profile();
     test_draft_fill();
     test_animals();
+    test_furnace_feed();
     test_coletores();
     test_land();
     test_friends_antessala();

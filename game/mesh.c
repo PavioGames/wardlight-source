@@ -580,6 +580,22 @@ static int carved_emit(int count, int cx, int cz, int x, int y, int z, int block
     return count;
 }
 
+/* Writes a vertex at a[] sixteenths of a block along x, y and z from the
+ * corner of the chunk being meshed (or the block a preview is drawn at):
+ * its quarters, the eighth in the face's bits 3-5 and the sixteenth in
+ * uv's bits 0-2; the face has bit 6 set, so the shader takes the texture
+ * from where the vertex is, which leaves uv free. */
+static void sixteenth_vertex(Vertex* v, const int* a, int face, int layer, int light) {
+    v->x = (uint8_t)(a[0] >> 2);
+    v->z = (uint8_t)(a[2] >> 2);
+    v->face = (uint8_t)(face | 64 | (a[0] >> 1 & 1) << 3 | (a[1] >> 1 & 1) << 4 | (a[2] >> 1 & 1) << 5);
+    v->uv = (uint8_t)((a[0] & 1) | (a[1] & 1) << 1 | (a[2] & 1) << 2);
+    v->layer = (uint8_t)layer;
+    v->ao = 3;
+    v->light = (uint8_t)light;
+    vertex_up(v, a[1] >> 2);
+}
+
 /* A carving of 16 (its cubes in fine) as carved_emit makes one of 8: each
  * layer's open faces merged into rectangles. A vertex is in sixteenths of
  * a block: its quarters in x, y, z, the eighth in the face's bits 3-5 and
@@ -636,14 +652,7 @@ static int carved_emit_fine(int count, int cx, int cz, int x, int y, int z, int 
                             local[a] = a == ax ? lo[a] : cc[a] ? hi[a] : lo[a];
                             at[a] = (a == 0 ? (x - cx) : a == 1 ? y : (z - cz)) * FINE_RES + local[a]; /* sixteenths */
                         }
-                        v[i].x = (uint8_t)(at[0] >> 2);
-                        v[i].z = (uint8_t)(at[2] >> 2);
-                        v[i].face = (uint8_t)(face | 64 | (at[0] >> 1 & 1) << 3 | (at[1] >> 1 & 1) << 4 | (at[2] >> 1 & 1) << 5);
-                        v[i].uv = (uint8_t)((at[0] & 1) | (at[1] & 1) << 1 | (at[2] & 1) << 2);
-                        v[i].layer = (uint8_t)layer;
-                        v[i].ao = 3;
-                        v[i].light = (uint8_t)light;
-                        vertex_up(&v[i], at[1] >> 2);
+                        sixteenth_vertex(&v[i], at, face, layer, light);
                         if (mesh_quality >= GRAPHICS_MEDIUM) { /* the corners' shadow and smooth light, as a cube's (vertex_shade takes eighths) */
                             float qv[3] = {(x * FINE_RES + local[0]) / 2.0f, (y * FINE_RES + local[1]) / 2.0f, (z * FINE_RES + local[2]) / 2.0f};
                             int ao, lit;
@@ -754,12 +763,12 @@ static int chisel_preview(const SharedIo* io, int* at, Vertex* out) {
     if (io->selected < 0 || io->selected >= PALETTE_SIZE || palette[io->selected] != CHISEL || !raycast(&me->body, hit, before)) return 0;
     int b = block_at(hit[0], hit[1], hit[2]);
     if (!half_of(b) || !lab_builds() || !block_may_change(hit[0], hit[1], hit[2]) || !chisel_aim(&me->body, hit, cube)) return 0;
-    for (int face = 0; face < 6; face++)
+    for (int face = 0; face < 6; face++) /* the little cube it would take out, as large as the chisel cuts (chisel_res) */
         for (int i = 0; i < 4; i++) {
             const int* c = face_corners[face][i];
             int p[3] = {cube[0] + c[0], cube[1] + c[1], cube[2] + c[2]};
-            eighth_vertex(&out[face * 4 + i], p, face, corner_uv[i][0] * 8, corner_uv[i][1] * 8,
-                          texture_for(b, face), LIGHT_MAX); /* lit, to stand out */
+            if (chisel_res == FINE_RES) sixteenth_vertex(&out[face * 4 + i], p, face, texture_for(b, face), LIGHT_MAX); /* lit, to stand out */
+            else eighth_vertex(&out[face * 4 + i], p, face, corner_uv[i][0] * 8, corner_uv[i][1] * 8, texture_for(b, face), LIGHT_MAX);
         }
     at[0] = hit[0];
     at[1] = hit[1];

@@ -298,9 +298,10 @@ fun BlocksHomeScreen(config: () -> BlocksConfig, modifier: Modifier = Modifier) 
 
     if (creating) {
         NewWorldDialog(
-            onCreate = { name, chunks, creative, peaceful, cold, fireSpreads, society ->
+            onCreate = { name, chunks, creative, peaceful, cold, fireSpreads, furnacesBurn, society ->
                 creating = false
-                val world = store.create(name, chunks, creative, peaceful, cold = cold, fireSpreads = fireSpreads, society = society)
+                val world = store.create(name, chunks, creative, peaceful, cold = cold, fireSpreads = fireSpreads, society = society,
+                    furnacesBurn = furnacesBurn)
                 worlds = store.list()
                 BlocksActivity.start(context, config(), heavy, world, dayMode, gameScreens)
             },
@@ -524,7 +525,7 @@ private fun RenameDialog(current: String, onRename: (String) -> Unit, onDismiss:
 }
 
 @Composable
-private fun NewWorldDialog(onCreate: (String, Int, Boolean, Boolean, String, Boolean, String) -> Unit, onDismiss: () -> Unit) {
+private fun NewWorldDialog(onCreate: (String, Int, Boolean, Boolean, String, Boolean, Boolean, String) -> Unit, onDismiss: () -> Unit) {
     val defaultName = stringResource(R.string.blocks_default_world_name)
     var name by rememberSaveable { mutableStateOf(defaultName) }
     var chunks by rememberSaveable { mutableIntStateOf(BlocksWorlds.SIZES[1]) }
@@ -532,6 +533,7 @@ private fun NewWorldDialog(onCreate: (String, Int, Boolean, Boolean, String, Boo
     var peaceful by rememberSaveable { mutableStateOf(false) }
     var cold by rememberSaveable { mutableStateOf(BlocksWorlds.COLD_TEMPERATURE) }
     var fireSpreads by rememberSaveable { mutableStateOf(false) }
+    var furnacesBurn by rememberSaveable { mutableStateOf(true) } // on in a new world, as game/world_options.c's modes
     // The society (society.c): how it is asked for work, and its villages.
     var asking by rememberSaveable { mutableIntStateOf(0) }
     var villagePeople by rememberSaveable { mutableIntStateOf(12) }
@@ -599,6 +601,14 @@ private fun NewWorldDialog(onCreate: (String, Int, Boolean, Boolean, String, Boo
                         stringResource(if (fireSpreads) R.string.blocks_fire_spreads_on else R.string.blocks_fire_spreads_off),
                         style = MaterialTheme.typography.bodySmall,
                     )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.blocks_furnaces_burn), modifier = Modifier.weight(1f))
+                        Switch(checked = furnacesBurn, onCheckedChange = { furnacesBurn = it })
+                    }
+                    Text(
+                        stringResource(if (furnacesBurn) R.string.blocks_furnaces_burn_on else R.string.blocks_furnaces_burn_off),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                     Text(stringResource(R.string.blocks_society), style = MaterialTheme.typography.labelLarge)
                     ChoiceRow(R.string.blocks_society_ask, listOf(0 to R.string.blocks_society_ask_suggest,
                         1 to R.string.blocks_society_ask_bargain, 2 to R.string.blocks_society_ask_command), asking) { asking = it }
@@ -619,6 +629,7 @@ private fun NewWorldDialog(onCreate: (String, Int, Boolean, Boolean, String, Boo
         },
         confirmButton = {
             TextButton(onClick = { onCreate(name, chunks, creative, peaceful && !creative, cold, fireSpreads && !creative,
+                furnacesBurn && !creative,
                 if (creative) "" else "ask=$asking people=$villagePeople election=$electionDays lots=$lots far=$worksFar") }) {
                 Text(stringResource(R.string.blocks_create))
             }

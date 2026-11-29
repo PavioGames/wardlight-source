@@ -515,6 +515,7 @@ class BlocksSession(context: Context) : AutoCloseable, VoiceMessages {
             if (options.peaceful) put("WARDLIGHT_PEACEFUL", "1")
             put("WARDLIGHT_COLD", options.cold)
             if (options.fireSpreads) put("WARDLIGHT_FIRE", "spreads")
+            if (options.furnacesBurn) put("WARDLIGHT_FURNACES", "burn")
             if (options.society.isNotBlank()) put("WARDLIGHT_SOCIETY", options.society)
             when (options.dayMode) {
                 DayMode.CYCLE -> {}
@@ -974,6 +975,8 @@ data class BlocksOptions(
     val cold: String = BlocksWorlds.COLD_SIMPLE,
     /** Fire spreads through what burns. */
     val fireSpreads: Boolean = false,
+    /** Kilns and stoves burn what they are fed (WARDLIGHT_FURNACES). */
+    val furnacesBurn: Boolean = false,
     /** The society's choices, taken by the game only when the world is new (BlocksWorlds.cleanSociety). */
     val society: String = "",
     /** Unlimited blocks, nothing collected (quick games, and worlds made creative). */

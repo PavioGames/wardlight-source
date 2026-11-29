@@ -84,6 +84,7 @@ static Vessels vessels_in[MAX_DIMS];
 
 static int land_claim_at(int x, int z); /* land.c */
 static int loose_find(int x, int y, int z); /* parts.c */
+static int weld_has(int x, int y, int z, int f);
 
 static void pressure_clear(int d) {
     free(vessels_in[d].v);
@@ -288,7 +289,8 @@ static int vessel_search(Vessel* v, int x, int y, int z) {
                     int nx = b->x + face_d[f][0], ny = b->y + face_d[f][1], nz = b->z + face_d[f][2];
                     int nb = ny < 0 ? STONE : block_at(nx, ny, nz);
                     if (!vessel_seals(nb)) continue;
-                    float j = joint_strength(kind, nb);
+                    /* Welded, the joint holds as much as the weaker of the two. */
+                    float j = weld_has(b->x, b->y, b->z, f) ? fminf(strength, fmaxf(block_strength(nb), 0)) : joint_strength(kind, nb);
                     joints += j < 0 ? 1e6f : j;
                 }
                 mpa = fminf(mpa, joints);
