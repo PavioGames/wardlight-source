@@ -638,6 +638,11 @@ enum {
     STR_blocks_wopt_society,
     STR_blocks_wopt_creatures,
     STR_blocks_wopt_together,
+    STR_blocks_setting_volume_ambient,
+    STR_blocks_setting_volume_effects,
+    STR_blocks_setting_volume_residents,
+    STR_blocks_setting_volume_players,
+    STR_blocks_setting_mute_away,
     STR_COUNT
 };
 
@@ -1271,6 +1276,11 @@ static const char* const strings_en[STR_COUNT] = {
     "Residents",
     "Creatures",
     "Playing together",
+    "Ambient",
+    "Effects",
+    "Residents",
+    "Players",
+    "Silent in the background",
 };
 
 static const char* const strings_pt[STR_COUNT] = {
@@ -1903,6 +1913,11 @@ static const char* const strings_pt[STR_COUNT] = {
     "Moradores",
     "Criaturas",
     "Jogar junto",
+    "Ambiente",
+    "Efeitos",
+    "Moradores",
+    "Jogadores",
+    "Silenciar em segundo plano",
 };
 
 enum {

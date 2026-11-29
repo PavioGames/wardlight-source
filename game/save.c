@@ -8,7 +8,7 @@
  * outermost, then y, then z. Version 14 starts with the same header.
  * Must match BlocksWorlds.kt, which reads the header. */
 #define SAVE_MAGIC 0x57425048u /* "HPBW" */
-#define SAVE_VERSION 38
+#define SAVE_VERSION 39
 /* Version 1 had no time of day (those fields were reserved and zero) and
  * starts in the morning; versions 1 and 2 had no inventory and start with an
  * empty one. Version 3 adds the inventory after the block data: one 16-bit
@@ -104,7 +104,14 @@
  * (world.c, PieceDict): a column's carving is its resolution with 0x80 set
  * and its pieces' numbers, and the dictionary is kept after the laws, a
  * PiecesSave and then each piece; a column of an older version keeps its
- * carvings as cubes, still read. */
+ * carvings as cubes, still read. Version 38 counts things by 128 ids
+ * instead of 96: the PlayerSave and the SurvivalSave keep the counts from
+ * 96 up at their end (their sizes say which), the owner's inventory says its
+ * bytes in the header, and the chests mark themselves wide (CHESTS_WIDE) and
+ * say how many counts each holds; a world of an older version reads its 96.
+ * Version 39 adds, after the carvings' pieces, the pieces made by their
+ * steps and their designs (made.c): a MadeSave, then that many bytes as
+ * made_encode makes them; a world of an older version has none. */
 typedef struct {
     uint32_t magic;
     uint32_t version;
@@ -236,6 +243,14 @@ typedef struct {
     uint32_t size;
     uint32_t count;
 } PiecesSave;
+/* The pieces made by their steps and their designs (made.c), kept from
+ * version 39 after the carvings' pieces: the size of this head, then that
+ * many bytes as made_encode makes them. (38 is the integrating session's.) */
+typedef struct {
+    uint32_t size;
+    uint32_t bytes;
+} MadeSave;
+#define MADE_SAVE_MOST (12 + MADE_DESIGNS_MOST * MADE_DESIGN_BYTES + MADE_MOST * sizeof(Made))
 /* Each person's friends and Antessala choices (land.c), kept from version
  * 35 after the journals: the size of this head and how many bytes follow. */
 typedef struct {
@@ -768,6 +783,14 @@ static void encode_rest(Bytes* out, const PlayerSave* o) {
     PiecesSave pcs = {sizeof pcs, world_pieces.count - 2};
     bytes_put(out, &pcs, sizeof pcs);
     if (pcs.count) bytes_put(out, world_pieces.bits, (size_t)pcs.count * sizeof *world_pieces.bits);
+    if (save_as_old && save_as_old < 39) return; /* saved as an older version (the tests): no pieces made by their steps */
+    MadeSave mds = {sizeof mds, (uint32_t)made_encode(NULL)};
+    uint8_t* made = malloc(mds.bytes);
+    if (!made) mds.bytes = 0; /* nothing kept rather than half */
+    else made_encode(made);
+    bytes_put(out, &mds, sizeof mds);
+    if (made) bytes_put(out, made, mds.bytes);
+    free(made);
 }
 
 /* The rest of a save as read, before any of it becomes the game's. */
@@ -795,6 +818,8 @@ typedef struct {
     VoiceMould moulds[VOICE_MOULDS_MOST];     /* version 33 */
     uint32_t mould_count;
     const uint8_t* journals; /* version 34: each column's JournalColumn and entries (JournalEntry), checked */
+    const uint8_t* made;     /* version 39: the pieces made by their steps (made_encode), not checked yet */
+    uint32_t made_size;
     uint32_t journal_columns;
     const uint8_t* persons;                   /* version 35: land_persons_encode's bytes (NULL: none), in rest_persons */
     uint32_t persons_size;
@@ -1045,6 +1070,23 @@ static int decode_rest(Cursor* c, uint32_t version, uint32_t inventory_size, Sav
             ok = cursor_take(c, &bits, sizeof bits) && piece_of(pieces, bits) == k + 2; /* none twice, none empty or full */
         }
     }
+    static uint8_t* rest_made; /* as rest_plans */
+    free(rest_made);
+    rest_made = NULL;
+    r->made = NULL;
+    r->made_size = 0;
+    if (ok && version >= 39) {
+        MadeSave mds = {0, 0};
+        ok = cursor_take(c, &mds.size, sizeof mds.size) && mds.size >= sizeof mds && mds.size - sizeof mds.size <= c->left &&
+             cursor_take(c, &mds.bytes, sizeof mds.bytes) && cursor_skip(c, mds.size - sizeof mds) && mds.bytes <= MADE_SAVE_MOST &&
+             mds.bytes <= c->left;
+        if (ok && mds.bytes) {
+            rest_made = malloc(mds.bytes);
+            ok = rest_made && cursor_take(c, rest_made, mds.bytes);
+            r->made = ok ? rest_made : NULL;
+            r->made_size = ok ? mds.bytes : 0;
+        }
+    }
     return ok;
 }
 
@@ -1183,6 +1225,8 @@ static void world_loaded(const SaveHeader* h, SaveRest* r) {
     if (h->version < 30) society_from_counts();
     else if (r->society && !society_decode(r->society, r->society_size)) printf("blocks: the society of the save did not hold together\n");
     journals_loaded(r); /* what was put in the columns while they waited (world.c, Journal) */
+    if (r->made && !made_decode(r->made, r->made_size)) /* (dim_free_blocks let go of the world's before) */
+        printf("blocks: the pieces made in the save did not hold together\n");
     reset_voice(); /* the words the survivors know, only those that can be one */
     for (uint32_t i = 0, n = 0; i < r->mould_count; i++) {
         const VoiceMould* m = &r->moulds[i];

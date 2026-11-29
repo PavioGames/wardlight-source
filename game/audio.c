@@ -33,6 +33,7 @@ typedef struct {
     const Sound* sound;
     int pos;
     float left, right, pitch, frac;
+    int kind; /* SOUND_*: its own volume */
 } Voice;
 
 #define VOICES 24
@@ -48,6 +49,10 @@ static const char* const loop_files[LOOPS] = {
     "ambient/wind.ogg", "sfx/campfire.ogg", "ambient/night_insects.ogg", "ambient/dawn.ogg", "ambient/water.ogg",
     "ambient/leaves.ogg", "ambient/mist.ogg", "ambient/hum.ogg", "ambient/other_side.ogg", "sfx/kiln.ogg",
     "ambient/sanctuary.ogg", "player/low_health.ogg", "ambient/survivors.ogg", NULL /* in the profile's voice: see load_player_voice */};
+/* Whose volume each loop follows (SOUND_*). */
+static const unsigned char loop_kinds[LOOPS] = {SOUND_AMBIENT, SOUND_EFFECTS, SOUND_AMBIENT, SOUND_AMBIENT, SOUND_AMBIENT,
+                                                SOUND_AMBIENT, SOUND_AMBIENT, SOUND_AMBIENT, SOUND_AMBIENT, SOUND_EFFECTS,
+                                                SOUND_AMBIENT, SOUND_EFFECTS, SOUND_RESIDENTS, SOUND_EFFECTS};
 
 /* A long loop is not decoded whole: its file stays open and is decoded a
  * little ahead of where it plays, mixed down to mono and resampled to the
@@ -102,7 +107,8 @@ static struct {
     long started, stolen, faint; /* sounds started, voices taken from one still playing, started under SOUND_UNHEARD */
     double mix_ms;               /* time spent mixing (the audio thread) */
     volatile float volume; /* 0-1, from the in-game settings */
-} audio = {.lock = PTHREAD_MUTEX_INITIALIZER, .noise = 22222, .volume = 1.0f};
+    volatile float kind_volume[SOUND_KINDS]; /* 0-1, each kind's under it (SharedIo sound_down) */
+} audio = {.lock = PTHREAD_MUTEX_INITIALIZER, .noise = 22222, .volume = 1.0f, .kind_volume = {1, 1, 1, 1}};
 
 static float audio_noise(void) {
     audio.noise = audio.noise * 1664525u + 1013904223u;
@@ -167,7 +173,7 @@ static Sound make_sound(float seconds, int kind) {
 }
 
 /* Starts a sound; pan -1 (left) to 1 (right). Callable from the game loop. */
-static void play_sound_data(const Sound* sound, float gain, float pan, float pitch) {
+static void play_sound_data(const Sound* sound, float gain, float pan, float pitch, int kind) {
     if (!audio.ring || !sound->data) return;
     pthread_mutex_lock(&audio.lock);
     Voice* v = NULL;
@@ -185,6 +191,7 @@ static void play_sound_data(const Sound* sound, float gain, float pan, float pit
     v->pos = 0;
     v->frac = 0;
     v->pitch = pitch;
+    v->kind = kind >= 0 && kind < SOUND_KINDS ? kind : SOUND_EFFECTS;
     v->left = gain * sqrtf(0.5f * (1 - pan));
     v->right = gain * sqrtf(0.5f * (1 + pan));
     pthread_mutex_unlock(&audio.lock);
@@ -197,7 +204,7 @@ static void play_sound(int id, float gain, float pan, float pitch) {
         id = sound_stand_in[id - MADE_SOUNDS];
     }
     if (!audio.takes[id]) return; /* no sound device: the made-up sounds were never made */
-    play_sound_data(&audio.sounds[id][audio.next_take[id]++ % audio.takes[id]], gain, pan, pitch);
+    play_sound_data(&audio.sounds[id][audio.next_take[id]++ % audio.takes[id]], gain, pan, pitch, SOUND_EFFECTS);
 }
 
 /* Whether a sound has a file (not a made-up stand-in). */
@@ -245,7 +252,7 @@ static void play_player(int which, float gain) {
     if (net_heard_elsewhere(EVENT_PLAYER, which, 0, gain, 0, 0)) return;
     if (!player_takes[which]) return;
     int k = player_next[which]++ % player_takes[which];
-    play_sound_data(&player_sounds[which][k], gain, 0, 1.0f);
+    play_sound_data(&player_sounds[which][k], gain, 0, 1.0f, SOUND_PLAYERS);
 }
 
 /* Short hint lines (voice-scripts.md, "Falas curtas de dica"): the
@@ -270,7 +277,7 @@ static void say_hint(int which, double again) {
     double now = now_ms() / 1000.0;
     if (!hint_sounds[which].data || now - hint_any < 6 || (hint_last[which] > 0 && now - hint_last[which] < again)) return;
     hint_last[which] = hint_any = now;
-    play_sound_data(&hint_sounds[which], 0.95f, 0, 1.0f);
+    play_sound_data(&hint_sounds[which], 0.95f, 0, 1.0f, SOUND_PLAYERS);
     printf("blocks: the player says hint_%s\n", hint_names[which]);
 }
 
@@ -342,7 +349,7 @@ static void mix(uint64_t start, int frames) {
         /* Wind: slowly varying, filtered noise; the gusts change over seconds. */
         audio.wind_phase += (float)n / audio.rate;
         float gust = 0.5f + 0.5f * sinf(audio.wind_phase * 0.23f) * sinf(audio.wind_phase * 0.071f + 1.0f);
-        float wind_gain = 0.12f + 0.25f * gust;
+        float wind_gain = (0.12f + 0.25f * gust) * audio.kind_volume[SOUND_AMBIENT];
         if (made_wind)
             for (int f = 0; f < n; f++) {
                 audio.wind_state += 0.012f * (audio_noise() - audio.wind_state);
@@ -356,9 +363,10 @@ static void mix(uint64_t start, int frames) {
         float ease = 1.0f - powf(1.0f - 0.0002f, (float)n);
         for (int k = 0; k < loud; k++) {
             Loop* lo = &audio.loops[playing[k]];
-            float g0 = lo->gain, g1 = g0 + (lo->target - g0) * ease, step = (g1 - g0) / n, g = g0 * one;
+            float g0 = lo->gain, g1 = g0 + (lo->target - g0) * ease, step = (g1 - g0) / n, kv = audio.kind_volume[loop_kinds[playing[k]]];
+            float g = g0 * one * kv;
             lo->gain = g1;
-            step *= one;
+            step *= one * kv;
             if (lo->stream.v) {
                 for (int f = 0; f < n; f++, g += step) bed[f] += stream_next(&lo->stream) * g;
                 continue;
@@ -376,7 +384,8 @@ static void mix(uint64_t start, int frames) {
         }
         if (audio.speech.data) {
             int f = 0;
-            for (; f < n && audio.speech_pos < audio.speech.length; f++) bed[f] += audio.speech.data[audio.speech_pos++] * one;
+            float said = one * audio.kind_volume[SOUND_RESIDENTS]; /* a note read aloud, a voice message: a resident's voice */
+            for (; f < n && audio.speech_pos < audio.speech.length; f++) bed[f] += audio.speech.data[audio.speech_pos++] * said;
             if (audio.speech_pos >= audio.speech.length) {
                 free(audio.speech.data);
                 audio.speech.data = NULL;
@@ -392,7 +401,7 @@ static void mix(uint64_t start, int frames) {
             if (!v->sound) continue;
             const int16_t* data = v->sound->data;
             int pos = v->pos, length = v->sound->length;
-            float frac = v->frac, pitch = v->pitch, l = v->left * one, r = v->right * one;
+            float kv = audio.kind_volume[v->kind], frac = v->frac, pitch = v->pitch, l = v->left * one * kv, r = v->right * one * kv;
             for (int f = 0; f < n && pos < length; f++) {
                 float s = data[pos];
                 left[f] += s * l;

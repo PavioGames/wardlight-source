@@ -78,6 +78,10 @@ static void frame(void* shared, int* width, int* height) {
         case SDL_QUIT:
             io->quit = 1;
             break;
+        case SDL_WINDOWEVENT: /* in front or not: the settings may silence the game while it is not */
+            if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) input.window_away = 1;
+            else if (e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) input.window_away = 0;
+            break;
         case SDL_TEXTINPUT:
             if (field_text && !input.typing) {
                 size_t have = strlen(input.text_in), more = strlen(e.text.text);

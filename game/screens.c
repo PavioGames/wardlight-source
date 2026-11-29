@@ -728,6 +728,8 @@ static void save_settings(SharedIo* io) {
     fprintf(f, "mist_more %d\nlight_glow %d\nair_sharp %d\n", io->mist_more, io->light_glow, io->air_sharp); /* "Avançado" */
     fprintf(f, "land_edges %d\n", !(io->draw_options & DRAW_LAND_EDGES_OFF));
     fprintf(f, "saw_wheel %d\n", saw_wheel);
+    fprintf(f, "sound_down %d %d %d %d\nmute_away %d\n", io->sound_down[0], io->sound_down[1], io->sound_down[2], io->sound_down[3],
+            (io->sound_flags & SOUND_MUTE_AWAY) != 0);
     if (player_name[0]) fprintf(f, "name %s\n", player_name);
     if (join_address[0]) fprintf(f, "join %s\n", join_address); /* the last game joined (the PC's screen) */
     fclose(f);
@@ -766,6 +768,11 @@ static void screens_settings(SharedIo* io) {
             else if (!strcmp(key, "fov")) io->fov_degrees = value;
             else if (!strcmp(key, "invert")) look_invert = value != 0;
             else if (!strcmp(key, "saw_wheel")) saw_wheel = value != 0;
+            else if (!strcmp(key, "sound_down")) {
+                int d[SOUND_KINDS];
+                if (sscanf(rest, "%d %d %d %d", &d[0], &d[1], &d[2], &d[3]) == SOUND_KINDS)
+                    for (int k = 0; k < SOUND_KINDS; k++) io->sound_down[k] = (uint8_t)(d[k] < 0 ? 0 : d[k] > 100 ? 100 : d[k]);
+            } else if (!strcmp(key, "mute_away")) io->sound_flags = value ? io->sound_flags | SOUND_MUTE_AWAY : io->sound_flags & ~SOUND_MUTE_AWAY;
             else if (!strcmp(key, "hud")) hud_size = value < 0 ? 0 : value > 2 ? 2 : value;
             else if (!strcmp(key, "graphics")) io->graphics_quality = value < 0 ? 0 : value > 2 ? 2 : value;
             else if (!strcmp(key, "glow")) glow_percent = value < 0 ? 0 : value > 200 ? 200 : value;
@@ -2229,6 +2236,27 @@ static void draw_settings(SharedIo* io) {
             changed = 1;
         }
         y += step;
+        /* Each kind of sound under the main volume. */
+        static const int kinds[SOUND_KINDS] = {STR_blocks_setting_volume_ambient, STR_blocks_setting_volume_effects,
+                                               STR_blocks_setting_volume_residents, STR_blocks_setting_volume_players};
+        for (int k = 0; k < SOUND_KINDS; k++) {
+            int up = 100 - io->sound_down[k];
+            snprintf(v, sizeof v, "%d%%", up);
+            if ((c = setting_row(x, y, w, T(kinds[k]), v))) {
+                up = up + c * 10 < 0 ? 0 : up + c * 10 > 100 ? 100 : up + c * 10;
+                io->sound_down[k] = (uint8_t)(100 - up);
+                changed = 1;
+            }
+            y += step;
+        }
+        if (!ui_touch()) { /* a window: silent while another program is in front */
+            snprintf(v, sizeof v, "%s", T(io->sound_flags & SOUND_MUTE_AWAY ? STR_blocks_on : STR_blocks_off));
+            if (setting_row(x, y, w, T(STR_blocks_setting_mute_away), v)) {
+                io->sound_flags ^= SOUND_MUTE_AWAY;
+                changed = 1;
+            }
+            y += step;
+        }
     }
     ui_unclip();
     settings_scroll = fmaxf(0, fminf(settings_scroll, (y - rows_start) - (bottom - top)));

@@ -1136,4 +1136,9 @@
     <string name="blocks_wopt_society" tools:ignore="UnusedResources">Moradores</string>
     <string name="blocks_wopt_creatures" tools:ignore="UnusedResources">Criaturas</string>
     <string name="blocks_wopt_together" tools:ignore="UnusedResources">Jogar junto</string>
+    <string name="blocks_setting_volume_ambient" tools:ignore="UnusedResources">Ambiente</string>
+    <string name="blocks_setting_volume_effects" tools:ignore="UnusedResources">Efeitos</string>
+    <string name="blocks_setting_volume_residents" tools:ignore="UnusedResources">Moradores</string>
+    <string name="blocks_setting_volume_players" tools:ignore="UnusedResources">Jogadores</string>
+    <string name="blocks_setting_mute_away" tools:ignore="UnusedResources">Silenciar em segundo plano</string>
 </resources>

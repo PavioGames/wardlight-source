@@ -59,6 +59,11 @@ class BlocksSettings(
         val voiceRight: Boolean = true,
         /** "Me ouvir como outro jogador": alone, each say heard back as another player would hear it (PlayerVoice.kt), to try the voice between players. */
         val voiceEcho: Boolean = false,
+        /** Each kind of sound under [volumePercent], in percent (game/shared_io.h, sound_down): ambient, effects, residents, players. */
+        val ambientPercent: Int = 100,
+        val effectsPercent: Int = 100,
+        val residentsPercent: Int = 100,
+        val playersPercent: Int = 100,
     )
 
     fun load(): Values = Values(
@@ -83,6 +88,10 @@ class BlocksSettings(
         landEdges = prefs.getBoolean(KEY_LAND_EDGES, true),
         voiceRight = prefs.getBoolean(KEY_VOICE_RIGHT, true),
         voiceEcho = prefs.getBoolean(KEY_VOICE_ECHO, false),
+        ambientPercent = prefs.getInt(KEY_AMBIENT, 100).coerceIn(0, 100),
+        effectsPercent = prefs.getInt(KEY_EFFECTS, 100).coerceIn(0, 100),
+        residentsPercent = prefs.getInt(KEY_RESIDENTS, 100).coerceIn(0, 100),
+        playersPercent = prefs.getInt(KEY_PLAYERS, 100).coerceIn(0, 100),
     )
 
     /** Keeps only what differs from [before], so untouched settings keep following the app. */
@@ -108,6 +117,10 @@ class BlocksSettings(
         if (after.landEdges != before.landEdges) putBoolean(KEY_LAND_EDGES, after.landEdges)
         if (after.voiceRight != before.voiceRight) putBoolean(KEY_VOICE_RIGHT, after.voiceRight)
         if (after.voiceEcho != before.voiceEcho) putBoolean(KEY_VOICE_ECHO, after.voiceEcho)
+        if (after.ambientPercent != before.ambientPercent) putInt(KEY_AMBIENT, after.ambientPercent)
+        if (after.effectsPercent != before.effectsPercent) putInt(KEY_EFFECTS, after.effectsPercent)
+        if (after.residentsPercent != before.residentsPercent) putInt(KEY_RESIDENTS, after.residentsPercent)
+        if (after.playersPercent != before.playersPercent) putInt(KEY_PLAYERS, after.playersPercent)
     }
 
     /** The first-time tips already shown (bit n: tip n), the same for every world. */
@@ -164,6 +177,10 @@ class BlocksSettings(
         private const val KEY_LAND_EDGES = "settings.land_edges"
         private const val KEY_VOICE_RIGHT = "settings.voice_right"
         private const val KEY_VOICE_ECHO = "settings.voice_echo"
+        private const val KEY_AMBIENT = "settings.volume_ambient"
+        private const val KEY_EFFECTS = "settings.volume_effects"
+        private const val KEY_RESIDENTS = "settings.volume_residents"
+        private const val KEY_PLAYERS = "settings.volume_players"
 
         /** "Avançado": how many steps "Névoa mais densa" has, and the glows "Brilho das luzes" offers. */
         const val MIST_MORE_LEVELS = 3

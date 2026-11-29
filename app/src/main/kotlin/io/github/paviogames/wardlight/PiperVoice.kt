@@ -145,7 +145,7 @@ class PiperSpeaker(private val context: Context) {
      */
     fun say(text: String, who: Int, name: Int): Boolean {
         val (pitch, pace) = PiperVoices.voiceOf(who, name)
-        return say(PiperVoices.parts(text).map { PlayerTune.Part(it) }, pitch, pace, 1f)
+        return say(PiperVoices.parts(text).map { PlayerTune.Part(it) }, pitch, pace, PiperVolume.residents)
     }
 
     /**
@@ -321,4 +321,10 @@ object VoiceMemory {
     private fun tell() {
         runCatching { NativeGame.voiceMemory(vosk + piper) }
     }
+}
+
+/** How loud the voices this plays are, the main volume and each kind's (BlocksSession.applySettings). */
+object PiperVolume {
+    @Volatile var residents = 1f
+    @Volatile var players = 1f
 }

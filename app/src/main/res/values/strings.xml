@@ -1143,4 +1143,9 @@
     <string name="blocks_wopt_society" tools:ignore="UnusedResources">Residents</string>
     <string name="blocks_wopt_creatures" tools:ignore="UnusedResources">Creatures</string>
     <string name="blocks_wopt_together" tools:ignore="UnusedResources">Playing together</string>
+    <string name="blocks_setting_volume_ambient" tools:ignore="UnusedResources">Ambient</string>
+    <string name="blocks_setting_volume_effects" tools:ignore="UnusedResources">Effects</string>
+    <string name="blocks_setting_volume_residents" tools:ignore="UnusedResources">Residents</string>
+    <string name="blocks_setting_volume_players" tools:ignore="UnusedResources">Players</string>
+    <string name="blocks_setting_mute_away" tools:ignore="UnusedResources">Silent in the background</string>
 </resources>

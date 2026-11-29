@@ -296,6 +296,19 @@ private fun SettingsPage(
                 ChoiceRow(R.string.blocks_setting_volume, BlocksSettings.VOLUMES, settings.volumePercent, { "$it%" }) {
                     onSettings(settings.copy(volumePercent = it))
                 }
+                // Each kind of sound under the main volume (game/shared_io.h, sound_down).
+                ChoiceRow(R.string.blocks_setting_volume_ambient, BlocksSettings.VOLUMES, settings.ambientPercent, { "$it%" }) {
+                    onSettings(settings.copy(ambientPercent = it))
+                }
+                ChoiceRow(R.string.blocks_setting_volume_effects, BlocksSettings.VOLUMES, settings.effectsPercent, { "$it%" }) {
+                    onSettings(settings.copy(effectsPercent = it))
+                }
+                ChoiceRow(R.string.blocks_setting_volume_residents, BlocksSettings.VOLUMES, settings.residentsPercent, { "$it%" }) {
+                    onSettings(settings.copy(residentsPercent = it))
+                }
+                ChoiceRow(R.string.blocks_setting_volume_players, BlocksSettings.VOLUMES, settings.playersPercent, { "$it%" }) {
+                    onSettings(settings.copy(playersPercent = it))
+                }
                 io.github.paviogames.wardlight.VoiceModelRow() // speaking to the residents: the game's own recognizer (VoskVoice.kt)
                 // The residents' own voice (Piper, PiperVoice.kt): one package, Portuguese only.
                 val voicePack = io.github.paviogames.wardlight.PiperVoices.forApp(androidx.compose.ui.platform.LocalContext.current)

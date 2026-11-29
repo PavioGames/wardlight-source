@@ -528,6 +528,8 @@ int blocks_main(int argc, char** argv) {
                    "must match BlocksSession.kt");
     _Static_assert(sizeof(((SharedIo*)0)->group_seats) <= MAX_PLAYERS, "a byte for each of the first seats");
     _Static_assert(BASE_PALETTE <= MAX_PALETTE && BLOCK_TYPES <= ITEM_BASE && ITEM_END <= THING_TYPES, "room for every thing");
+    _Static_assert(__builtin_offsetof(SharedIo, sound_down) == 1146 && __builtin_offsetof(SharedIo, sound_flags) == 1150,
+                   "must match BlocksSession.kt (OFF_SOUND_DOWN)");
     _Static_assert(__builtin_offsetof(SharedIo, crafts) == 52 && __builtin_offsetof(SharedIo, craft) == 56,
                    "must match BlocksSession.kt");
     int w = argc > 1 ? atoi(argv[1]) : 1200;
@@ -1344,7 +1346,9 @@ int blocks_main(int argc, char** argv) {
             }
         }
         int volume = io->volume_percent;
-        audio.volume = (volume < 0 ? 0 : volume > 100 ? 100 : volume) / 100.0f;
+        int silent = (io->sound_flags & SOUND_MUTE_AWAY) && platform && platform->input && platform->input->window_away;
+        audio.volume = silent ? 0 : (volume < 0 ? 0 : volume > 100 ? 100 : volume) / 100.0f;
+        for (int k = 0; k < SOUND_KINDS; k++) audio.kind_volume[k] = (100 - (io->sound_down[k] > 100 ? 100 : io->sound_down[k])) / 100.0f;
         int fps_setting = io->fps_setting;
         fps_limit = fps_setting == 0 ? launch_fps_limit : fps_setting < 0 ? 0 : fps_setting < 15 ? 15 : fps_setting;
         target_fps = fps_limit > 0 ? fps_limit : 60;

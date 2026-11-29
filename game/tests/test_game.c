@@ -1926,6 +1926,26 @@ static void test_old_saves(void) {
         reset_known_players();
         flat_world(2);
     }
+    /* Version 37: no pieces made by their steps; saved as 37, a world that
+     * has some opens with none. */
+    {
+        flat_world(2);
+        world_chunks = 4; /* (as becomes_new expects) */
+        world_seed = 77;
+        MadeStep rod[2] = {{MADE_ROUND, 8, 0, 0}, {MADE_LINE, 64, 0, 0}};
+        int32_t at[3] = {8 * MADE_UNIT, 10 * MADE_UNIT, 8 * MADE_UNIT};
+        EXPECT(made_put(made_design(rod, 2, WOOD, NULL, 0), at, 0, 0, 0) == 1);
+        Player p = {9.5f, 7.0f, 9.5f, 0, 0, 0, 0}, q = {0};
+        unlink(path);
+        save_as_old = 37;
+        EXPECT(save_as(path, &p));
+        save_as_old = 0;
+        flat_world(2);
+        EXPECT(file_version(path) == 37 && load_into(path, &q) && made_count == 0 && made_design_count == 0);
+        becomes_new(path, 37);
+        EXPECT(load_into(path, &q) && file_version(path) == SAVE_VERSION);
+        flat_world(2);
+    }
     unlink(beside(path, ".old"));
     free(data);
 }
@@ -2754,6 +2774,84 @@ static void test_carving_pieces(void) {
             for (int k = 0; k < 16; k++) same = same && bit_at(back, 16, i, j, k) == CUBE_AT(eight, i / 2, j / 2, k / 2);
     EXPECT(same);
     chisel_res = res_was;
+    flat_world(3);
+}
+
+/* Pieces made by their steps (made.c): designs kept once in the world's
+ * dictionary; pieces in the list of the region they start in, found by
+ * their box, loose when put (fixed in a world that has them so), moved,
+ * fixed, taken, and kept by the save (version 39). */
+static void test_made_pieces(void) {
+    current = "pieces made by their steps";
+    flat_world(3);
+    world_chunks = 24; /* (two regions of chunks along x) */
+    generate_world();
+    world_shape(TERRAIN_FIRST);
+    /* Designs: the same twice is one; what cannot be one is refused. */
+    MadeStep pipe[2] = {{MADE_ROUND, 24, 5, 0}, {MADE_LINE, 5 * MADE_UNIT, 0, 0}};
+    MadeStep wheel[3] = {{MADE_ROUND, 5, 0, 0}, {MADE_LINE, 16, 0, 0}, {MADE_WHEEL, 48, 6, 6}};
+    int dp = made_design(pipe, 2, METAL, NULL, 0), dw = made_design(wheel, 3, WOOD, NULL, 0);
+    EXPECT(dp == 0 && dw == 1 && made_design(pipe, 2, METAL, NULL, 0) == 0 && made_design_count == 2);
+    EXPECT(made_design(pipe, 2, WOOD, NULL, 0) == 2 && made_designs[dp].reach == 5 * MADE_UNIT + 24);
+    MadeStep bad[5][1] = {{{MADE_KINDS, 1, 0, 0}}, {{MADE_LINE, 0, 0, 0}}, {{MADE_ROUND, 10, 11, 0}},
+                          {{MADE_BEND, 64, 0, 0}}, {{MADE_LINE, MADE_REACH_MOST + 1, 0, 0}}};
+    int refused = 0;
+    for (int k = 0; k < 5; k++) refused += made_design(bad[k], 1, METAL, NULL, 0) < 0;
+    EXPECT(refused == 5 && made_design(pipe, 2, AIR, NULL, 0) < 0 && made_design(pipe, 0, METAL, NULL, 0) < 0);
+    /* A cart: a frame and four times the same wheel; a part must be a design already. */
+    MadePart wheels[4] = {{(uint16_t)dw, {0, 0, 0}, 0, 0}, {(uint16_t)dw, {0, 0, 128}, 0, 0}, {(uint16_t)dw, {128, 0, 0}, 0, 0}, {(uint16_t)dw, {128, 0, 128}, 0, 0}};
+    int cart = made_design(pipe, 2, PLANKS, wheels, 4);
+    MadePart none[1] = {{999, {0, 0, 0}, 0, 0}};
+    EXPECT(cart == 3 && made_designs[cart].parts == 4 && made_design(pipe, 2, PLANKS, none, 1) < 0);
+    EXPECT(made_designs[cart].reach >= 256 + made_designs[dw].reach);
+    /* Put: loose, where it is put; fixed in a world that has them so. */
+    int32_t at[3] = {253 * MADE_UNIT, 20 * MADE_UNIT, 40 * MADE_UNIT}; /* by the edge of the first region (256): its box past it */
+    uint32_t a = made_put(dp, at, 64, 0, 0);
+    parts_born_fixed = 1;
+    int32_t at2[3] = {100 * MADE_UNIT, 20 * MADE_UNIT, 100 * MADE_UNIT};
+    uint32_t b = made_put(dw, at2, 0, 0, 0);
+    parts_born_fixed = 0;
+    int32_t under[3] = {100 * MADE_UNIT, -MADE_UNIT, 100 * MADE_UNIT};
+    EXPECT(a == 1 && b == 2 && made_count == 2 && !(made_find(a)->flags & MADE_FIXED) && (made_find(b)->flags & MADE_FIXED));
+    EXPECT(!made_put(dp, under, 0, 0, 0) && !made_put(99, at, 0, 0, 0) && !made_put(dp, at, MADE_TURN + 1, 0, 0));
+    /* Found by its box, from the next region too (the pipe reaches past 256). */
+    Made* found[8];
+    int lo[3] = {257, 19, 39}, hi[3] = {258, 21, 41}, far_lo[3] = {300, 0, 300}, far_hi[3] = {310, 40, 310};
+    EXPECT(made_near(lo, hi, found, 8) >= 1 && found[0]->id == a && made_near(far_lo, far_hi, found, 8) == 0);
+    /* Moved into the next region, fixed and loose again, taken. */
+    int32_t there[3] = {300 * MADE_UNIT, 20 * MADE_UNIT, 40 * MADE_UNIT};
+    EXPECT(made_move(a, there, 64, 0, 0) && made_count == 2 && made_find(a) && made_find(a)->at[0] == there[0]);
+    const MadeList* was_in = made_list(253, 40, 0);
+    int still = 0;
+    for (int k = 0; k < was_in->count; k++) still += was_in->at[k].id == a;
+    EXPECT(!still && made_list(300, 40, 0)->count == 1 && made_list(300, 40, 0)->at[0].id == a);
+    EXPECT(made_fix(a, 1) && (made_find(a)->flags & MADE_FIXED) && made_fix(a, 0) && !(made_find(a)->flags & MADE_FIXED));
+    uint32_t c = made_put(cart, at2, 0, 0, 0);
+    EXPECT(c == 3 && made_take(b) && !made_find(b) && made_count == 2 && !made_take(b));
+    /* Saved and opened again: the same designs and pieces, and the next id goes on. */
+    static uint8_t before[1 << 16], after[1 << 16];
+    size_t nb = made_encode(NULL);
+    EXPECT(nb <= sizeof before && made_encode(before) == nb);
+    const char* path = tmp_path("made.hpbw");
+    Player pl = {9.5f, 30.0f, 9.5f, 0, 0, 0, 0}, ql = {0};
+    unlink(path);
+    EXPECT(save_as(path, &pl));
+    flat_world(2);
+    EXPECT(made_count == 0 && made_design_count == 0); /* another world: none */
+    EXPECT(load_into(path, &ql) && made_count == 2 && made_design_count == 4 && made_encode(after) == nb && !memcmp(before, after, nb));
+    EXPECT(made_put(dp, at, 0, 0, 0) == 4);
+    /* What a save cannot hold is refused, and leaves none. */
+    static uint8_t broken[1 << 16];
+    memcpy(broken, before, nb);
+    broken[12 + 4] = MADE_KINDS; /* the first design's first step */
+    EXPECT(!made_decode(broken, nb) && made_count == 0 && made_design_count == 0);
+    memcpy(broken, before, nb);
+    EXPECT(made_decode(broken, nb) && made_count == 2);
+    memcpy(broken, before, nb);
+    memcpy(broken + nb - sizeof(Made), broken + nb - 2 * sizeof(Made), sizeof(Made)); /* the same id twice */
+    EXPECT(!made_decode(broken, nb) && made_count == 0);
+    EXPECT(!made_decode(before, nb - 1));
+    unlink(path);
     flat_world(3);
 }
 
@@ -15481,7 +15579,7 @@ static void test_portals(void) {
     memcpy(before, portals, sizeof before);
     char path[1024];
     snprintf(path, sizeof path, "%s", tmp_path("portals.hpbw"));
-    EXPECT(save_world(path) && file_version(path) == SAVE_VERSION && SAVE_VERSION == 38);
+    EXPECT(save_world(path) && file_version(path) == SAVE_VERSION && SAVE_VERSION == 39);
     reset_portals();
     game_init(&gm);
     EXPECT(game_open_world(&gm, path, 0));
@@ -17265,6 +17363,7 @@ int main(int argc, char** argv) {
     test_beacon_towers();
     test_column_journal();
     test_carving_pieces();
+    test_made_pieces();
     test_world_on_demand();
     test_places_kept();
     test_many_places();

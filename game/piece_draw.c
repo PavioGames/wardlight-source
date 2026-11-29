@@ -20,22 +20,12 @@
  * Part of the game's one translation unit: included by blocks.c, in its
  * order (see the list there). */
 
-#define PIECE_STEPS_MOST 16 /* steps in one piece */
-#define PIECE_UNIT 64.0f    /* lengths: 64ths of a block */
-#define PIECE_TURN 256.0f   /* angles: 256ths of a turn */
+#define PIECE_UNIT ((float)MADE_UNIT) /* lengths: 64ths of a block (made.c) */
+#define PIECE_TURN ((float)MADE_TURN) /* angles: 256ths of a turn */
 #define PIECE_SIDES 16      /* round faces: so many sides */
 #define PIECE_FLOATS 10     /* a vertex: x, y, z, normal, u, v, its picture's layer, the lamps' light */
 
-enum { MADE_ROUND, MADE_LINE, MADE_BEND, MADE_WHEEL };
-
-/* One step: MADE_ROUND a = radius, b = wall (0: solid); MADE_LINE a =
- * length; MADE_BEND a = radius, b = how far it turns, c = which way round
- * the path (0: toward the path's up); MADE_WHEEL a = radius, b = half its
- * thickness, c = its hub's radius (0: none). */
-typedef struct {
-    uint8_t kind;
-    int16_t a, b, c;
-} MadeStep;
+/* The steps (MadeStep, MADE_ROUND and the others) are the rules' (made.c). */
 
 typedef struct {
     int x, y, z;          /* where it starts, in 64ths of a block */

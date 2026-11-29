@@ -66,6 +66,7 @@
 #include "seats.c"
 #include "inventory.c"
 #include "storage.c"
+#include "made.c"
 #include "drops.c"
 #include "sounds.c"
 #include "voice_words.c"

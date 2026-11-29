@@ -206,7 +206,7 @@ class VoiceTalk(private val context: Context) {
      */
     fun sayPlayer(say: PlayerTune.Say) {
         val (pitch, pace) = PlayerTune.voiceOf(say.voice)
-        if (!piper.say(PlayerTune.parts(say.text, say.tones, say.level), pitch, pace, say.gain)) speak(say.text, pitch)
+        if (!piper.say(PlayerTune.parts(say.text, say.tones, say.level), pitch, pace, say.gain * PiperVolume.players)) speak(say.text, pitch)
     }
 
     /** The conversation left the screen with the game's memory cut: the residents' voice gives its memory back until the next line. */

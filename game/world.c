@@ -1207,6 +1207,7 @@ typedef struct {
 #define SLOT_REGION 16
 typedef struct SlotRegion {
     Slot at[SLOT_REGION][SLOT_REGION];
+    struct MadeList* made; /* the pieces made by their steps that start in it (made.c), or NULL */
 } SlotRegion;
 
 /* Not given in place: with MAX_DIMS of them, the game's file would carry
@@ -1258,6 +1259,7 @@ static Slot* slot_for(Dim* d, int ci, int cj) {
         }
         for (int i = 0; i < SLOT_REGION; i++)
             for (int j = 0; j < SLOT_REGION; j++) (*r)->at[i][j] = d->seeded ? slot_fresh : slot_none;
+        (*r)->made = NULL;
     }
     return &(*r)->at[ci % SLOT_REGION][cj % SLOT_REGION];
 }
@@ -1893,8 +1895,9 @@ static int dim_pack(Dim* d) {
  * air (what each chunk's marks say for the screen and the network stays).
  * The world's: it is not the world of any save file any more. */
 static int world_made;
+static void made_clear(void); /* made.c */
 static void dim_free_blocks(Dim* d) {
-    if (d == &dims[0]) world_made++;
+    if (d == &dims[0]) world_made++, made_clear(); /* another world: its pieces made by their steps too */
     FOR_SLOTS(d, ci, cj, s) {
         (void)ci, (void)cj;
         slot_let_go(s);

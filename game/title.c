@@ -280,6 +280,10 @@ static int title_main(SharedIo* io, int w, int h, int fps_limit) {
         title_more = !strcmp(test, "create_more");
     } else if (test && !strcmp(test, "profile")) title_open(TITLE_PROFILE);
     else if (test && !strcmp(test, "join")) open_screen(SCR_JOIN, io);
+    else if (test && !strcmp(test, "sound")) { /* the settings' sound tab */
+        open_screen(SCR_SETTINGS, io);
+        settings_tab = 2;
+    }
     else if (test && !strncmp(test, "make:", 5)) { /* a world of a mode (make:1, hard) made and played */
         title_open(TITLE_CREATE);
         world_options_preset(atoi(test + 5) % PRESETS, title_chosen);

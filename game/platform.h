@@ -112,6 +112,8 @@ typedef struct {
     /* Written by the game when a host refused it for another version
      * (blocks_main returns 6): the host's update. */
     int refused_update;
+    /* Written by the platform: the window is not in front (another program has the keys). */
+    int window_away;
     /* Written by the start screen (title.c): the world to play (RESTART_WORLD). */
     char restart_world[4096];
 } PlatformInput;

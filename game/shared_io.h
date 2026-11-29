@@ -275,7 +275,13 @@ typedef struct {
     uint8_t voice_says;       /* 1144: incremented each time something is said */
     uint8_t voice_word;       /* 1145, written by the game: the thing a word a survivor learned or knew means,
                                * palette index + 1 (0: none), with talk_kind TALK_LEARN or TALK_KNOWN */
-    uint8_t reserved_more[6]; /* 1146-1151: free */
+    /* Bytes 1146 to 1150, the integrating session's: written by the app or
+     * the game's settings. How far each kind of sound is turned down from
+     * the main volume, in percent (0: as loud as the rest; 100: silent):
+     * SOUND_AMBIENT, SOUND_EFFECTS, SOUND_RESIDENTS, SOUND_PLAYERS. */
+    uint8_t sound_down[4]; /* 1146-1149 */
+    uint8_t sound_flags;   /* 1150: SOUND_MUTE_AWAY */
+    uint8_t reserved_more[1]; /* 1151: free */
 } SharedIo;
 
 /* A count in palette order, whichever array holds it (p below MAX_PALETTE). */
@@ -309,6 +315,14 @@ _Static_assert(offsetof(SharedIo, move_seq) == 804 && offsetof(SharedIo, host_wo
 #define BUILD_ASK_MIRROR_Z 128
 
 /* Where recipes are made (station_place; the recipe screens' places, in their order). */
+/* The kinds of sound, each with its own volume (sound_down). */
+#define SOUND_AMBIENT 0   /* the wind, the world around, the mist, the sanctuary */
+#define SOUND_EFFECTS 1   /* blocks, steps, tools, fires, creatures */
+#define SOUND_RESIDENTS 2 /* the residents speaking, their talk by the fire, the notes read aloud */
+#define SOUND_PLAYERS 3   /* the protagonist's voice and the other players' */
+#define SOUND_KINDS 4
+#define SOUND_MUTE_AWAY 1 /* silent while the window is not in front (the PC) */
+
 #define STATION_PLACE_HAND 0
 #define STATION_PLACE_CAMPFIRE 1
 #define STATION_PLACE_KILN 2

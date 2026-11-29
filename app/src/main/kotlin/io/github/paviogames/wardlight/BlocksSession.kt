@@ -289,6 +289,10 @@ class BlocksSession(context: Context) : AutoCloseable, VoiceMessages {
         io.putInt(OFF_VIEW, settings.viewDistance)
         volume = settings.volumePercent
         io.putInt(OFF_VOLUME, if (ducked) volume / DUCK else volume)
+        val kinds = intArrayOf(settings.ambientPercent, settings.effectsPercent, settings.residentsPercent, settings.playersPercent)
+        for (k in kinds.indices) io.put(OFF_SOUND_DOWN + k, (100 - kinds[k].coerceIn(0, 100)).toByte())
+        PiperVolume.residents = volume / 100f * settings.residentsPercent / 100f
+        PiperVolume.players = volume / 100f * settings.playersPercent / 100f
         io.putInt(OFF_BRIGHTNESS, settings.brightnessPercent)
         io.putInt(OFF_FPS_SETTING, if (settings.fpsLimit == 0) -1 else settings.fpsLimit)
         io.putInt(OFF_SCALE_MAX, settings.scalePercent)
@@ -615,6 +619,7 @@ class BlocksSession(context: Context) : AutoCloseable, VoiceMessages {
         const val OFF_PAUSED = 176
         const val OFF_VIEW = 180
         const val OFF_VOLUME = 184
+        const val OFF_SOUND_DOWN = 1146 // four bytes: how far ambient, effects, residents and players are turned down
         const val OFF_FPS_SETTING = 188
         const val OFF_SCALE_MAX = 192
         const val OFF_BEACONS = 196
