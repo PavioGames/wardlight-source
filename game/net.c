@@ -55,7 +55,9 @@ typedef int NetSocket;
 /* 12: the build mode's asks (SharedIo 1012 to 1019) go from a client to
  * its host, in MSG_INPUT (io_app; build.c, session A); and SharedIo grows
  * to 1152 bytes, the palette to 64 places (the integrating session). */
-#define NET_VERSION 14
+/* 15: ids of things go to 128 (save 38): a mod's item may have one an older
+ * build refuses (the integrating session). */
+#define NET_VERSION 15
 #define NET_MAX_MESSAGE (4u << 20)
 /* A host holds back a player's next state while more than this waits to go
  * to them (net_host_send): more than the chunks it keeps going to a player

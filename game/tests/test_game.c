@@ -148,7 +148,7 @@ _Static_assert(AIR == 0 && GRASS == 1 && DIRT == 2 && STONE == 3 && SAND == 4 &&
 _Static_assert(STICK == 64 && FLINT == 65 && KNIFE == 66 && SAW == 67 && AXE == 68 && PICK == 69 && BERRIES == 70 &&
                RAW_MEAT == 71 && COOKED_MEAT == 72 && FRIED_MEAT == 73 && FAT == 74 && HIDE == 75 && WOOL == 76 &&
                COAT == 77, "item ids are in save files: only add to the end");
-_Static_assert(sizeof(SaveHeader) == 64 && sizeof(SurvivalSave) == 304 && THING_TYPES == 96 && WY_BEFORE_28 == 48 && SECTION == 16 && WY_MOST % SECTION == 0 && CHUNK == 16,
+_Static_assert(sizeof(SaveHeader) == 64 && sizeof(SurvivalSave) == 368 && SURVIVAL_BEFORE_38 == 304 && THING_TYPES == 128 && THINGS_BEFORE_38 == 96 && WY_BEFORE_28 == 48 && SECTION == 16 && WY_MOST % SECTION == 0 && CHUNK == 16,
                "the save layout: a change needs a new SAVE_VERSION that still reads the old ones");
 _Static_assert(sizeof(Piece) == 16 && sizeof(SaveRoot) == 144 && offsetof(SaveRoot, header) == 16 &&
                offsetof(SaveRoot, index) == 80 && offsetof(SaveRoot, places) == 120 && offsetof(SaveRoot, hash) == 136 &&
@@ -1851,6 +1851,79 @@ static void test_old_saves(void) {
         EXPECT(carving_at(20, 5, 20, &res, back) && res == 8 && memcmp(back, stairs, 64) == 0);
         becomes_new(path, 36);
         EXPECT(load_into(path, &q) && file_version(path) == SAVE_VERSION && carving_at(20, 5, 20, &res, back) && memcmp(back, stairs, 64) == 0);
+        flat_world(2);
+    }
+    /* Version 37: counts of 96 ids. A world saved as 37 keeps what it had
+     * below 96 (inventory, bag, chests, the other players) and nothing
+     * above; 38 keeps all 128, a chest in a place that waits too. */
+    {
+        flat_world(2);
+        world_chunks = 4; /* (as becomes_new expects) */
+        world_seed = 77;
+        generate_world();
+        Player p = {9.5f, 7.0f, 9.5f, 0, 0, 0, 0}, q = {0};
+        const int high = THING_TYPES - 3; /* an id only 38 has room for (a mod's item, say) */
+        memset(me->inventory, 0, sizeof me->inventory);
+        memset(me->bag, 0, sizeof me->bag);
+        me->inventory[BRICKS] = 12;
+        me->inventory[high] = 5;
+        me->bag[EGG] = 2;
+        me->bag[high] = 4;
+        memset(chests_in[0], 0, MAX_CHESTS * sizeof(Chest));
+        chests_in[0][0] = (Chest){.x = 3, .y = 6, .z = 3, .used = 1};
+        chests_in[0][0].count[STONE] = 9;
+        chests_in[0][0].count[high] = 7;
+        reset_known_players();
+        owner_id = seats[0].id;
+        PlayerSave bia;
+        memset(&bia, 0, sizeof bia);
+        bia.id = 22;
+        bia.x = 20.5f; bia.y = 6.0f; bia.z = 21.5f;
+        bia.health = 9.0f; bia.food = 3.5f; bia.warmth = 7.0f;
+        bia.inventory[PLANKS] = 7;
+        *kept_inventory(&bia, high) = 6;
+        known[known_count++] = bia;
+        unlink(path);
+        save_as_old = 37;
+        EXPECT(save_as(path, &p));
+        save_as_old = 0;
+        memset(me->inventory, 0, sizeof me->inventory);
+        memset(chests_in[0], 0, MAX_CHESTS * sizeof(Chest));
+        EXPECT(file_version(path) == 37 && load_into(path, &q));
+        EXPECT(me->inventory[BRICKS] == 12 && me->inventory[high] == 0 && me->bag[EGG] == 2 && me->bag[high] == 0);
+        int c = chest_at(3, 6, 3);
+        EXPECT(c >= 0 && chests_in[0][c].count[STONE] == 9 && chests_in[0][c].count[high] == 0);
+        EXPECT(known_player(22) && known_player(22)->inventory[PLANKS] == 7 && *kept_inventory(known_player(22), high) == 0);
+        /* Now as 38: the high ids too. */
+        me->inventory[high] = 5;
+        me->bag[high] = 4;
+        if (c >= 0) chests_in[0][c].count[high] = 7;
+        if (known_player(22)) *kept_inventory(known_player(22), high) = 6;
+        EXPECT(save_as(path, &p));
+        memset(me->inventory, 0, sizeof me->inventory);
+        memset(me->bag, 0, sizeof me->bag);
+        memset(chests_in[0], 0, MAX_CHESTS * sizeof(Chest));
+        EXPECT(file_version(path) == SAVE_VERSION && load_into(path, &q));
+        c = chest_at(3, 6, 3);
+        EXPECT(me->inventory[BRICKS] == 12 && me->inventory[high] == 5 && me->bag[EGG] == 2 && me->bag[high] == 4);
+        EXPECT(c >= 0 && chests_in[0][c].count[STONE] == 9 && chests_in[0][c].count[high] == 7);
+        EXPECT(known_player(22) && *kept_inventory(known_player(22), high) == 6 && known_player(22)->inventory[PLANKS] == 7);
+        /* A place's chests as its bytes keep them, both ways. */
+        static Chest back[MAX_CHESTS];
+        for (int narrow = 0; narrow < 2; narrow++) {
+            Bytes b = {NULL, 0, 0, 0};
+            save_as_old = narrow ? 37 : 0;
+            put_chests(&b, chests_in[0]);
+            save_as_old = 0;
+            Cursor cur = {b.data, b.size};
+            EXPECT(take_chests(&cur, back) && cur.left == 0 && back[0].used && back[0].count[STONE] == 9 &&
+                   back[0].count[high] == (narrow ? 0 : 7));
+            free(b.data);
+        }
+        memset(me->inventory, 0, sizeof me->inventory);
+        memset(me->bag, 0, sizeof me->bag);
+        memset(chests_in[0], 0, MAX_CHESTS * sizeof(Chest));
+        reset_known_players();
         flat_world(2);
     }
     unlink(beside(path, ".old"));
@@ -15408,7 +15481,7 @@ static void test_portals(void) {
     memcpy(before, portals, sizeof before);
     char path[1024];
     snprintf(path, sizeof path, "%s", tmp_path("portals.hpbw"));
-    EXPECT(save_world(path) && file_version(path) == SAVE_VERSION && SAVE_VERSION == 37);
+    EXPECT(save_world(path) && file_version(path) == SAVE_VERSION && SAVE_VERSION == 38);
     reset_portals();
     game_init(&gm);
     EXPECT(game_open_world(&gm, path, 0));

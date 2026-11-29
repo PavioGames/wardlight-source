@@ -78,7 +78,8 @@ enum { STICK = ITEM_BASE, FLINT, KNIFE, SAW, AXE, PICK, BERRIES, RAW_MEAT, COOKE
        HAMMER,      /* struck on a block, it looses it from the world or fixes it again (parts.c) */
        EGG,         /* a hen lays one on the ground now and then (creatures.c); eaten as it is */
        ITEM_END };
-#define THING_TYPES 96 /* blocks and items: the size of the inventory */
+#define THING_TYPES 128 /* blocks and items: the size of the inventory (96 before save 38) */
+#define THINGS_BEFORE_38 96 /* what a save before version 38 keeps of each count by id */
 
 /* Blocks that give light (lamp light, see chunk_light). */
 static int gives_light(int b);

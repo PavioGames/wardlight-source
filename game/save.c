@@ -8,7 +8,7 @@
  * outermost, then y, then z. Version 14 starts with the same header.
  * Must match BlocksWorlds.kt, which reads the header. */
 #define SAVE_MAGIC 0x57425048u /* "HPBW" */
-#define SAVE_VERSION 37
+#define SAVE_VERSION 38
 /* Version 1 had no time of day (those fields were reserved and zero) and
  * starts in the morning; versions 1 and 2 had no inventory and start with an
  * empty one. Version 3 adds the inventory after the block data: one 16-bit
@@ -274,9 +274,12 @@ typedef struct {
     uint32_t helped[2];          /* version 8: bit beacon * 8 + place in its group: that survivor's request was met */
     float caio_found_at;         /* version 8: when Caio was found, in days; -1: not yet */
     float bag_at[4];             /* version 9: where the bag lies (x, y, z), and 1 if there is one */
-    uint16_t bag[THING_TYPES];   /* version 9: what is in it, by id */
+    uint16_t bag[THINGS_BEFORE_38]; /* version 9: what is in it, by id (the rest: bag_more) */
     int16_t fire_made[SAVED_BEACONS][3]; /* version 10: the campfire each sanctuary's survivors built (y -1: none) */
+    uint16_t bag_more[THING_TYPES - THINGS_BEFORE_38]; /* version 38: the bag's ids from 96 up */
 } SurvivalSave;
+/* What a SurvivalSave of before version 38 measured (the size it says it has). */
+#define SURVIVAL_BEFORE_38 ((offsetof(SurvivalSave, bag_more) + 3) & ~(size_t)3)
 
 static uint32_t tools_taken, daily_day, daily_taken[2];
 
@@ -286,12 +289,21 @@ typedef struct {
     char name[PLAYER_NAME];
     float x, y, z, yaw, pitch;
     float health, food, warmth;
-    uint16_t inventory[THING_TYPES];
-    uint16_t bag[THING_TYPES]; /* what they left on fainting */
+    uint16_t inventory[THINGS_BEFORE_38]; /* by id; the rest: inventory_more */
+    uint16_t bag[THINGS_BEFORE_38];       /* what they left on fainting; the rest: bag_more */
     float bag_at[4];           /* where the bag lies (x, y, z), and 1 if there is one */
     uint32_t notes_read;       /* version 17: the notes they have read, bit n for note n */
     uint32_t home;             /* version 26: where they wake after fainting (home_pack); before, 0 */
+    uint16_t inventory_more[THING_TYPES - THINGS_BEFORE_38]; /* version 38: the ids from 96 up */
+    uint16_t bag_more[THING_TYPES - THINGS_BEFORE_38];
 } PlayerSave;
+/* What a PlayerSave of before version 38 measured. */
+#define PLAYER_BEFORE_38 ((offsetof(PlayerSave, inventory_more) + 7) & ~(size_t)7)
+_Static_assert(PLAYER_BEFORE_38 == offsetof(PlayerSave, inventory_more), "the new counts start where an older player record ended");
+
+/* A kept player's count of thing t, in whichever of the two parts holds it. */
+static uint16_t* kept_inventory(PlayerSave* r, int t) { return t < THINGS_BEFORE_38 ? &r->inventory[t] : &r->inventory_more[t - THINGS_BEFORE_38]; }
+static uint16_t* kept_bag(PlayerSave* r, int t) { return t < THINGS_BEFORE_38 ? &r->bag[t] : &r->bag_more[t - THINGS_BEFORE_38]; }
 
 /* Version 13: after the drops. It starts with its own size and the size of
  * a PlayerSave, so later versions can add to both. */
@@ -371,8 +383,10 @@ static void seat_keep(const Seat* s, PlayerSave* r) {
     if (s->dim != 0) { r->x = s->home_x; r->y = s->home_y; r->z = s->home_z; } /* in another dimension: where they left the world */
     r->yaw = s->body.yaw; r->pitch = s->body.pitch;
     r->health = s->health; r->food = s->food; r->warmth = s->warmth;
-    memcpy(r->inventory, s->inventory, sizeof r->inventory);
-    memcpy(r->bag, s->bag, sizeof r->bag);
+    for (int t = 0; t < THING_TYPES; t++) {
+        *kept_inventory(r, t) = s->inventory[t];
+        *kept_bag(r, t) = s->bag[t];
+    }
     r->bag_at[0] = s->bag_x; r->bag_at[1] = s->bag_y; r->bag_at[2] = s->bag_z;
     r->bag_at[3] = s->bag_here ? (s->bag_away ? 2.0f : 1.0f) : 0.0f; /* 2: on the other side */
     r->notes_read = s->notes_read;
@@ -381,7 +395,8 @@ static void seat_keep(const Seat* s, PlayerSave* r) {
 
 /* Puts a kept player back in a seat. Anything out of range (a damaged or
  * edited save) becomes what a new player has. */
-static void seat_restore(Seat* s, const PlayerSave* r) {
+static void seat_restore(Seat* s, const PlayerSave* kept) {
+    PlayerSave* r = (PlayerSave*)kept; /* only read */
     s->body.x = r->x; s->body.y = r->y; s->body.z = r->z;
     s->body.yaw = r->yaw; s->body.pitch = r->pitch;
     s->body.vy = 0;
@@ -389,8 +404,9 @@ static void seat_restore(Seat* s, const PlayerSave* r) {
     s->food = r->food >= 0 && r->food <= MAX_FOOD ? r->food : MAX_FOOD;
     s->warmth = r->warmth >= 0 && r->warmth <= MAX_WARMTH ? r->warmth : MAX_WARMTH;
     for (int b = 0; b < THING_TYPES; b++) {
-        s->inventory[b] = r->inventory[b] > MAX_CARRIED ? MAX_CARRIED : r->inventory[b];
-        s->bag[b] = r->bag[b] > MAX_CARRIED ? MAX_CARRIED : r->bag[b];
+        uint16_t n = *kept_inventory(r, b), left = *kept_bag(r, b);
+        s->inventory[b] = n > MAX_CARRIED ? MAX_CARRIED : n;
+        s->bag[b] = left > MAX_CARRIED ? MAX_CARRIED : left;
     }
     s->bag_x = r->bag_at[0]; s->bag_y = r->bag_at[1]; s->bag_z = r->bag_at[2];
     s->bag_here = r->bag_at[3] == 1.0f || r->bag_at[3] == 2.0f;
@@ -614,27 +630,33 @@ static void turned_into_forms(const Facing* turned, int count) {
 
 /* ---- The rest of a save: what is not blocks ------------------------------ */
 
+static void put_chests(Bytes* out, const Chest* kept);
+static int take_chests(Cursor* c, Chest* kept);
+
+/* The owner's inventory's bytes as this save is written: a count for each
+ * id, the first 96 of them for an older version (the tests). */
+static size_t saved_inventory_bytes(void) {
+    return (size_t)(save_as_old && save_as_old < 38 ? THINGS_BEFORE_38 : THING_TYPES) * sizeof(uint16_t);
+}
+
 /* What versions 3 to 13 kept after the blocks, and version 14 keeps as one
  * piece: the owner's inventory, the SurvivalSave, the chests, the turned
  * blocks, the things lying about and the other players. */
 static void encode_rest(Bytes* out, const PlayerSave* o) {
     const Chest* kept = chests_in[0]; /* the world's, whichever dimension the rules are acting in */
     SurvivalSave sv = {sizeof sv, o->food, o->warmth, o->health, tools_taken, daily_day, {daily_taken[0], daily_taken[1]}, {0}, {helped[0], helped[1]}, caio_found_at,
-                       {o->bag_at[0], o->bag_at[1], o->bag_at[2], o->bag_at[3]}, {0}, {{0}}};
+                       {o->bag_at[0], o->bag_at[1], o->bag_at[2], o->bag_at[3]}, {0}, {{0}}, {0}};
     memcpy(sv.lit_at, lit_at, sizeof sv.lit_at);
     memcpy(sv.bag, o->bag, sizeof sv.bag);
+    memcpy(sv.bag_more, o->bag_more, sizeof sv.bag_more);
     memcpy(sv.fire_made, fire_made, sizeof sv.fire_made);
-    bytes_put(out, o->inventory, sizeof o->inventory);
-    bytes_put(out, &sv, sizeof sv);
-    uint32_t chests_kept = 0;
-    for (int i = 0; i < MAX_CHESTS; i++) chests_kept += kept[i].used != 0;
-    bytes_put(out, &chests_kept, sizeof chests_kept);
-    for (int i = 0; i < MAX_CHESTS; i++) {
-        if (!kept[i].used) continue;
-        int16_t at[3] = {kept[i].x, kept[i].y, kept[i].z};
-        bytes_put(out, at, sizeof at);
-        bytes_put(out, kept[i].count, sizeof kept[i].count);
-    }
+    int narrow = save_as_old && save_as_old < 38; /* an older version: counts of the first 96 ids */
+    uint16_t carried[THING_TYPES];
+    for (int t = 0; t < THING_TYPES; t++) carried[t] = *kept_inventory((PlayerSave*)o, t);
+    bytes_put(out, carried, saved_inventory_bytes());
+    if (narrow) sv.size = (uint32_t)SURVIVAL_BEFORE_38;
+    bytes_put(out, &sv, sv.size);
+    put_chests(out, kept);
     put_turned(out, 0);
     uint32_t drops_kept = (uint32_t)drops_count();
     bytes_put(out, &drops_kept, sizeof drops_kept);
@@ -647,7 +669,7 @@ static void encode_rest(Bytes* out, const PlayerSave* o) {
     }
     /* The other players this world knows: those seated were kept by save_world. */
     int homes = !save_as_old || save_as_old >= 26; /* an older version's has none */
-    PlayersSave ps = {sizeof ps, sizeof(PlayerSave), owner_id, {0}, 0, 0, o->notes_read, homes ? o->home : 0};
+    PlayersSave ps = {sizeof ps, narrow ? (uint32_t)PLAYER_BEFORE_38 : sizeof(PlayerSave), owner_id, {0}, 0, 0, o->notes_read, homes ? o->home : 0};
     memcpy(ps.owner_name, o->name, sizeof ps.owner_name);
     for (int i = 0; i < known_count; i++) ps.count += known[i].id != 0;
     bytes_put(out, &ps, sizeof ps);
@@ -655,7 +677,7 @@ static void encode_rest(Bytes* out, const PlayerSave* o) {
         if (known[i].id) {
             PlayerSave r = known[i];
             if (!homes) r.home = 0;
-            bytes_put(out, &r, sizeof r);
+            bytes_put(out, &r, ps.player_size);
         }
     uint32_t portal_kept[2] = {sizeof(Portal), 0};
     for (int i = 0; i < MAX_PORTALS; i++) portal_kept[1] += portals[i].used != 0;
@@ -787,7 +809,7 @@ static int decode_rest(Cursor* c, uint32_t version, uint32_t inventory_size, Sav
     int ok = 1;
     memset(r, 0, sizeof *r);
     r->sv = (SurvivalSave){0, MAX_FOOD, MAX_WARMTH, 10.0f, 0, 0, {0, 0}, {-1, -1, -1, -1, -1}, {0, 0}, -1, {0, 0, 0, 0}, {0},
-                           {{0, -1, 0}, {0, -1, 0}, {0, -1, 0}, {0, -1, 0}, {0, -1, 0}}};
+                           {{0, -1, 0}, {0, -1, 0}, {0, -1, 0}, {0, -1, 0}, {0, -1, 0}}, {0}};
     SurvivalSave* sv = &r->sv;
     if (version >= 3) ok = inventory_size <= sizeof r->carried && cursor_take(c, r->carried, inventory_size);
     if (ok && version >= 6) {
@@ -796,21 +818,8 @@ static int decode_rest(Cursor* c, uint32_t version, uint32_t inventory_size, Sav
         ok = ok && cursor_take(c, (char*)sv + sizeof sv->size, rest);
         if (ok && sv->size > sizeof *sv) ok = cursor_skip(c, sv->size - sizeof *sv); /* a newer game's */
     }
-    if (ok && version >= 10) {
-        uint32_t chests_kept = 0;
-        ok = cursor_take(c, &chests_kept, sizeof chests_kept) && chests_kept <= MAX_CHESTS;
-        for (uint32_t i = 0; ok && i < chests_kept; i++) {
-            Chest* k = &r->kept[i];
-            int16_t at[3];
-            ok = cursor_take(c, at, sizeof at) && cursor_take(c, k->count, sizeof k->count);
-            k->x = at[0];
-            k->y = at[1];
-            k->z = at[2];
-            k->used = 1;
-            for (int t = 0; t < THING_TYPES; t++)
-                if (k->count[t] > MAX_CARRIED) k->count[t] = MAX_CARRIED;
-        }
-    }
+    if (ok && version < 38) memset(r->sv.bag_more, 0, sizeof r->sv.bag_more); /* what an older record's end held, if anything */
+    if (ok && version >= 10) ok = take_chests(c, r->kept);
     if (ok && version >= 11) {
         uint32_t facings_kept = 0;
         ok = cursor_take(c, &facings_kept, sizeof facings_kept) && facings_kept <= MAX_FACINGS;
@@ -839,7 +848,7 @@ static int decode_rest(Cursor* c, uint32_t version, uint32_t inventory_size, Sav
         PlayersSave* ps = &r->ps;
         /* Before version 17 both were shorter: what they lack stays zero. */
         size_t least = version >= 17 ? sizeof *ps : offsetof(PlayersSave, owner_notes);
-        size_t least_player = version >= 17 ? sizeof(PlayerSave) : offsetof(PlayerSave, notes_read);
+        size_t least_player = version >= 38 ? sizeof(PlayerSave) : version >= 17 ? PLAYER_BEFORE_38 : offsetof(PlayerSave, notes_read);
         ok = cursor_take(c, &ps->size, sizeof ps->size) && ps->size >= least && ps->size <= 4096 &&
              cursor_take(c, (char*)ps + sizeof ps->size, (ps->size < sizeof *ps ? ps->size : sizeof *ps) - sizeof ps->size);
         if (ok && ps->size > sizeof *ps) ok = cursor_skip(c, ps->size - sizeof *ps); /* a newer game's */
@@ -847,6 +856,7 @@ static int decode_rest(Cursor* c, uint32_t version, uint32_t inventory_size, Sav
         size_t taken = ps->player_size < sizeof(PlayerSave) ? ps->player_size : sizeof(PlayerSave);
         for (uint32_t i = 0; ok && i < ps->count; i++) {
             PlayerSave* p = &r->others[i];
+            memset(p, 0, sizeof *p);
             ok = cursor_take(c, p, taken) && p->id != 0;
             if (ok && ps->player_size > taken) ok = cursor_skip(c, ps->player_size - taken);
             p->name[PLAYER_NAME - 1] = 0;
@@ -1135,7 +1145,7 @@ static void world_loaded(const SaveHeader* h, SaveRest* r) {
     o->x = h->x; o->y = h->y; o->z = h->z;
     o->yaw = h->yaw; o->pitch = h->pitch;
     if (h->version >= 3)
-        for (int b = 0; b < THING_TYPES; b++) o->inventory[b] = r->carried[b];
+        for (int b = 0; b < THING_TYPES; b++) *kept_inventory(o, b) = r->carried[b];
     if (h->version >= 6) {
         o->food = sv->food;
         o->warmth = sv->warmth;
@@ -1197,6 +1207,7 @@ static void world_loaded(const SaveHeader* h, SaveRest* r) {
     caio_found_at = sv->caio_found_at >= 0 && sv->caio_found_at < 1e7f ? sv->caio_found_at : -1;
     memcpy(o->bag_at, sv->bag_at, sizeof o->bag_at);
     memcpy(o->bag, sv->bag, sizeof o->bag);
+    memcpy(o->bag_more, sv->bag_more, sizeof o->bag_more);
     /* The notes each player has read: before version 17, those found in the world. */
     uint32_t world_notes = h->version >= 5 ? h->goal_flags >> NOTE_SHIFT : 0;
     o->notes_read = h->version >= 17 ? r->ps.owner_notes : world_notes;
@@ -1341,15 +1352,24 @@ static void waiting_clear(void) {
     memset(waiting, 0, sizeof waiting);
 }
 
+/* Chests as a save keeps them: how many, then each one's place and its
+ * counts by id. Before version 38 each held THINGS_BEFORE_38 counts; from 38
+ * the count of chests has CHESTS_WIDE set and each says how many counts
+ * follow, so a place's bytes read the same whatever save they came in. */
+#define CHESTS_WIDE 0x80000000u
 static void put_chests(Bytes* out, const Chest* kept) {
+    int narrow = save_as_old && save_as_old < 38;
     uint32_t n = 0;
     for (int i = 0; i < MAX_CHESTS; i++) n += kept[i].used != 0;
-    bytes_put(out, &n, sizeof n);
+    uint32_t head = n | (narrow ? 0 : CHESTS_WIDE);
+    bytes_put(out, &head, sizeof head);
+    uint16_t ids = narrow ? THINGS_BEFORE_38 : THING_TYPES;
     for (int i = 0; i < MAX_CHESTS; i++) {
         if (!kept[i].used) continue;
         int16_t at[3] = {kept[i].x, kept[i].y, kept[i].z};
         bytes_put(out, at, sizeof at);
-        bytes_put(out, kept[i].count, sizeof kept[i].count);
+        if (!narrow) bytes_put(out, &ids, sizeof ids);
+        bytes_put(out, kept[i].count, ids * sizeof *kept[i].count);
     }
 }
 
@@ -1371,11 +1391,17 @@ static int take_turned(Cursor* c, Facing* turned) {
 static int take_chests(Cursor* c, Chest* kept) {
     uint32_t n = 0;
     memset(kept, 0, MAX_CHESTS * sizeof *kept);
-    int ok = cursor_take(c, &n, sizeof n) && n <= MAX_CHESTS;
+    int ok = cursor_take(c, &n, sizeof n);
+    int wide = (n & CHESTS_WIDE) != 0;
+    n &= ~CHESTS_WIDE;
+    ok = ok && n <= MAX_CHESTS;
     for (uint32_t i = 0; ok && i < n; i++) {
         Chest* k = &kept[i];
         int16_t at[3];
-        ok = cursor_take(c, at, sizeof at) && cursor_take(c, k->count, sizeof k->count);
+        uint16_t ids = THINGS_BEFORE_38;
+        ok = cursor_take(c, at, sizeof at) && (!wide || cursor_take(c, &ids, sizeof ids));
+        size_t taken = ids < THING_TYPES ? ids : THING_TYPES;
+        ok = ok && cursor_take(c, k->count, taken * sizeof *k->count) && cursor_skip(c, (ids - taken) * sizeof *k->count); /* a newer game's */
         k->x = at[0];
         k->y = at[1];
         k->z = at[2];
@@ -1963,7 +1989,7 @@ static int save_world(const char* path) {
     int chunks = dims[0].chunks, owner_away = owner && owner->used && dims[owner->dim].kind == DIM_OTHER;
     SaveHeader h = {SAVE_MAGIC, save_as_old ? (uint32_t)save_as_old : SAVE_VERSION, chunks, world_seed,
                     o->x, o->y, o->z, o->yaw, o->pitch,
-                    0, day_time, day_count, (uint32_t)sizeof o->inventory, play_seconds,
+                    0, day_time, day_count, (uint32_t)saved_inventory_bytes(), play_seconds,
                     goal_flags | (owner_away ? GOAL_AWAY : 0), done_seconds};
     Bytes rest = {NULL, 0, 0, 0};
     if (save_as_old && save_as_old < 34) journals_lay_all(); /* an older version keeps no journal */
