@@ -307,8 +307,20 @@ static AudioRing* audio_ring(void) {
     return ring;
 }
 
+/* What this program tells the game goes through the environment, read by
+ * getenv. On Windows SDL_setenv writes the system's copy, which the C
+ * library's getenv never sees (it reads its own, taken at the start): the
+ * game knew neither where to save (the world began anew each time) nor
+ * the seed, the player's number, name or voice. _putenv_s writes the C
+ * library's copy, which restart.c's new process inherits too. */
+static void env_set(const char* name, const char* value) {
+#ifdef _WIN32
+    _putenv_s(name, value);
+#endif
+    SDL_setenv(name, value, 1);
+}
 static void set_default(const char* name, const char* value) {
-    if (!getenv(name)) SDL_setenv(name, value, 1);
+    if (!getenv(name)) env_set(name, value);
 }
 
 #include "restart.c"
@@ -324,11 +336,11 @@ static void set_default(const char* name, const char* value) {
 static void start_again(int argc, char** argv, int kind, const char* notice) {
     char* args[64];
     if (restart_args(argc, argv, kind, input.restart_address, args, 64) < 0) return;
-    SDL_setenv("WARDLIGHT_HOST", "", 1); /* what said how to play before goes; the arguments say it now */
-    SDL_setenv("WARDLIGHT_JOIN", "", 1);
-    SDL_setenv("WARDLIGHT_PASSWORD", kind == RESTART_HOST ? input.restart_password : "", 1);
-    SDL_setenv("WARDLIGHT_JOIN_PASSWORD", kind == RESTART_JOIN ? input.restart_password : "", 1);
-    SDL_setenv("WARDLIGHT_NOTICE", notice ? notice : "", 1);
+    env_set("WARDLIGHT_HOST", ""); /* what said how to play before goes; the arguments say it now */
+    env_set("WARDLIGHT_JOIN", "");
+    env_set("WARDLIGHT_PASSWORD", kind == RESTART_HOST ? input.restart_password : "");
+    env_set("WARDLIGHT_JOIN_PASSWORD", kind == RESTART_JOIN ? input.restart_password : "");
+    env_set("WARDLIGHT_NOTICE", notice ? notice : "");
     memset(input.restart_password, 0, sizeof input.restart_password);
     fflush(stdout);
 #ifdef _WIN32
@@ -353,22 +365,22 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; i++) {
         const char* a = argv[i];
         const char* next = i + 1 < argc ? argv[i + 1] : NULL;
-        if (!strcmp(a, "--creative")) SDL_setenv("WARDLIGHT_CREATIVE", "1", 1);
-        else if (!strcmp(a, "--peaceful")) SDL_setenv("WARDLIGHT_PEACEFUL", "1", 1);
-        else if (!strcmp(a, "--world") && next) SDL_setenv("WARDLIGHT_SAVE", argv[++i], 1);
-        else if (!strcmp(a, "--seed") && next) SDL_setenv("WARDLIGHT_SEED", argv[++i], 1);
-        else if (!strcmp(a, "--chunks") && next) SDL_setenv("WARDLIGHT_CHUNKS", argv[++i], 1);
+        if (!strcmp(a, "--creative")) env_set("WARDLIGHT_CREATIVE", "1");
+        else if (!strcmp(a, "--peaceful")) env_set("WARDLIGHT_PEACEFUL", "1");
+        else if (!strcmp(a, "--world") && next) env_set("WARDLIGHT_SAVE", argv[++i]);
+        else if (!strcmp(a, "--seed") && next) env_set("WARDLIGHT_SEED", argv[++i]);
+        else if (!strcmp(a, "--chunks") && next) env_set("WARDLIGHT_CHUNKS", argv[++i]);
         else if (!strcmp(a, "--fps") && next) fps = atoi(argv[++i]);
         else if (!strcmp(a, "--size") && next) sscanf(argv[++i], "%dx%d", &w, &h);
         else if (!strcmp(a, "--frames") && next) frames = atoi(argv[++i]); /* for tests: walk on its own, then exit */
-        else if (!strcmp(a, "--name") && next) SDL_setenv("WARDLIGHT_PLAYER_NAME", argv[++i], 1);
-        else if (!strcmp(a, "--join") && next) SDL_setenv("WARDLIGHT_JOIN", argv[++i], 1); /* someone's game: host[:port] */
+        else if (!strcmp(a, "--name") && next) env_set("WARDLIGHT_PLAYER_NAME", argv[++i]);
+        else if (!strcmp(a, "--join") && next) env_set("WARDLIGHT_JOIN", argv[++i]); /* someone's game: host[:port] */
         else if (!strcmp(a, "--password") && next) { /* asked of who joins (--host), or given to the host joined (--join) */
-            SDL_setenv("WARDLIGHT_PASSWORD", argv[i + 1], 1);
-            SDL_setenv("WARDLIGHT_JOIN_PASSWORD", argv[++i], 1);
+            env_set("WARDLIGHT_PASSWORD", argv[i + 1]);
+            env_set("WARDLIGHT_JOIN_PASSWORD", argv[++i]);
         }
         else if (!strcmp(a, "--host")) /* others may join this game, on the usual port or the one given */
-            SDL_setenv("WARDLIGHT_HOST", next && atoi(next) > 0 ? argv[++i] : "1", 1);
+            env_set("WARDLIGHT_HOST", next && atoi(next) > 0 ? argv[++i] : "1");
         else {
             fprintf(stderr, "usage: %s [--world <file>] [--seed <n>] [--chunks <8|16|24>] [--creative] [--peaceful] "
                             "[--fps <limit>] [--size <w>x<h>] [--name <name>] [--host [port]] [--join <address>[:port] or an invite code] [--password <text>]\n", argv[0]);
@@ -388,7 +400,7 @@ int main(int argc, char** argv) {
         if (!getenv("WARDLIGHT_SEED")) {
             char seed[16];
             snprintf(seed, sizeof seed, "%u", (unsigned)(SDL_GetPerformanceCounter() % 1000000));
-            SDL_setenv("WARDLIGHT_SEED", seed, 1);
+            env_set("WARDLIGHT_SEED", seed);
         }
         SDL_free(data);
     }
@@ -514,7 +526,7 @@ int main(int argc, char** argv) {
             fprintf(f, "Resolution: %dx%d\n--- game output ---\n", dw, dh);
             fclose(f);
             if (freopen(report, "a", stdout)) setvbuf(stdout, NULL, _IOLBF, 0);
-            SDL_setenv("WARDLIGHT_RECORD", record, 1);
+            env_set("WARDLIGHT_RECORD", record);
         } else report[0] = 0;
         SDL_free(prefs_dir);
     }
