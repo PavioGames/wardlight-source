@@ -523,6 +523,14 @@ static int screen = SCR_NONE, screen_note = -1, note_from_list, screen_opened; /
 static int hotbar[HOTBAR], hot_sel;
 static int focus, focus_count, confirm_pressed; /* keyboard focus on the screens' buttons */
 static int show_stats, sensitivity_percent = 100, captured_now = -1;
+/* Setting: the wheel, with the saw in hand, changes its shape (1) or the
+ * item (0; R changes the shape). A phone has no R: there the swipe that
+ * stands for the wheel keeps changing the shape. */
+#ifdef __ANDROID__
+static int saw_wheel = 1;
+#else
+static int saw_wheel;
+#endif
 static int look_invert, hud_size; /* settings: up and down turned around; the interface 0 normal, 1 large, 2 larger */
 static char voice = 'f', voice_started = 'f'; /* the profile's voice, and the one this game plays */
 static char player_name[32];
@@ -714,6 +722,7 @@ static void save_settings(SharedIo* io) {
     if (glow_percent != GLOW_PERCENT) fprintf(f, "glow %d\n", glow_percent); /* only one set by hand: a new default reaches the rest */
     fprintf(f, "mist_more %d\nlight_glow %d\nair_sharp %d\n", io->mist_more, io->light_glow, io->air_sharp); /* "Avançado" */
     fprintf(f, "land_edges %d\n", !(io->draw_options & DRAW_LAND_EDGES_OFF));
+    fprintf(f, "saw_wheel %d\n", saw_wheel);
     if (player_name[0]) fprintf(f, "name %s\n", player_name);
     if (join_address[0]) fprintf(f, "join %s\n", join_address); /* the last game joined (the PC's screen) */
     fclose(f);
@@ -766,6 +775,7 @@ static void screens_start(SharedIo* io, const char* save_path) {
             else if (!strcmp(key, "auto_jump")) io->auto_jump = value != 0;
             else if (!strcmp(key, "fov")) io->fov_degrees = value;
             else if (!strcmp(key, "invert")) look_invert = value != 0;
+            else if (!strcmp(key, "saw_wheel")) saw_wheel = value != 0;
             else if (!strcmp(key, "hud")) hud_size = value < 0 ? 0 : value > 2 ? 2 : value;
             else if (!strcmp(key, "graphics")) io->graphics_quality = value < 0 ? 0 : value > 2 ? 2 : value;
             else if (!strcmp(key, "glow")) glow_percent = value < 0 ? 0 : value > 200 ? 200 : value;
@@ -1129,7 +1139,7 @@ static void draw_hud(SharedIo* io, float dt) {
                                                    STR_shape_stair_inner, STR_shape_stair_outer};
         int shape = io->cut_shape >= SHAPE_HALF && io->cut_shape < SHAPES_KNOWN ? io->cut_shape : SHAPE_HALF;
         snprintf(line, sizeof line, T(STR_blocks_saw_shape), T(names[shape]));
-        ui_label_centered(ui_w / 2.0f, by - 22 * s, s, 0xFFFFE08A, line);
+        ui_label_centered(ui_w / 2.0f, by - (creative ? 22 : 34) * s, s, 0xFFFFE08A, line); /* above the meters, when they show */
     }
 
     /* Health, food and warmth, above the hotbar. */
@@ -2054,6 +2064,12 @@ static void draw_settings(SharedIo* io) {
             changed = 1;
         }
         y += step;
+        snprintf(v, sizeof v, "%s", T(saw_wheel ? STR_blocks_saw_wheel_shape : STR_blocks_saw_wheel_item));
+        if (setting_row(x, y, w, T(STR_blocks_setting_saw_wheel), v)) {
+            saw_wheel = !saw_wheel;
+            changed = 1;
+        }
+        y += step;
         snprintf(v, sizeof v, "%s", T(voice == 'm' ? STR_blocks_voice_male : STR_blocks_voice_female));
         if (setting_row(x, y, w, T(STR_blocks_voice), v)) {
             voice = voice == 'm' ? 'f' : 'm';
@@ -2810,9 +2826,10 @@ static void screens_frame(SharedIo* io, int width, int height, float dt) {
         if (me->build) build_keys(io);
         for (int k = 0; k < HOTBAR; k++)
             if (key_down(BLOCKS_KEY_HOTBAR_1 + k)) hot_sel = k;
-        if (in && in->wheel && palette[hotbar[hot_sel]] == SAW) { /* the saw in hand: the wheel picks the shape it cuts into */
+        int saw_turn = palette[hotbar[hot_sel]] == SAW ? (key_down(BLOCKS_KEY_SHAPE) ? -1 : saw_wheel && in ? in->wheel : 0) : 0;
+        if (saw_turn) { /* the saw in hand: R (or the wheel, if the settings say so) picks the shape it cuts into */
             int kinds = SHAPES_KNOWN - SHAPE_HALF, shape = io->cut_shape >= SHAPE_HALF && io->cut_shape < SHAPES_KNOWN ? io->cut_shape : SHAPE_HALF;
-            io->cut_shape = SHAPE_HALF + ((shape - SHAPE_HALF - in->wheel) % kinds + kinds) % kinds;
+            io->cut_shape = SHAPE_HALF + ((shape - SHAPE_HALF - saw_turn) % kinds + kinds) % kinds;
         } else if (in && in->wheel) {
             hot_sel = ((hot_sel - in->wheel) % HOTBAR + HOTBAR) % HOTBAR;
         }

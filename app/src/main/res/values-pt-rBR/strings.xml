@@ -95,7 +95,10 @@
     <string name="shape_stair_inner">Canto interno de degrau</string>
     <string name="shape_stair_outer">Canto externo de degrau</string>
     <string name="blocks_saw_cuts">A serra corta em: %1$s</string>
-    <string name="blocks_saw_shape">Serra: %1$s · a roda do mouse troca a forma</string>
+    <string name="blocks_saw_shape">Serra: %1$s · R troca a forma</string>
+    <string name="blocks_setting_saw_wheel" tools:ignore="UnusedResources">Roda do mouse com a serra</string>
+    <string name="blocks_saw_wheel_item" tools:ignore="UnusedResources">Troca o item</string>
+    <string name="blocks_saw_wheel_shape" tools:ignore="UnusedResources">Troca a forma</string>
     <string name="blocks_inventory_hint">Escolha um lugar na barra e depois o bloco para pôr nele. Controle: direcional e A, B fecha. Teclado: setas e Enter, I fecha.</string>
     <string name="blocks_mode_creative">criativo</string>
     <string name="blocks_mode_survival">sobrevivência</string>

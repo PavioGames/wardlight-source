@@ -13,7 +13,7 @@
  * Controls: WASD to walk, the mouse to look, left button to break (hold to
  * keep hitting), right button to place or eat, Space to jump, the wheel or
  * 1-9 for the hotbar, E for the inventory, Esc for the menu, F3 for the
- * statistics. A controller works too. Esc's menu also hosts this world or
+ * statistics, R for the saw's next shape. A controller works too. Esc's menu also hosts this world or
  * joins someone's: the game then runs itself again so (restart.c). */
 #include <SDL.h>
 #include <stdio.h>
@@ -166,6 +166,7 @@ static void frame(void* shared, int* width, int* height) {
             case SDLK_RIGHT: key_pressed(BLOCKS_KEY_RIGHT); break;
             case SDLK_F3: key_pressed(BLOCKS_KEY_DEBUG); break;
             case SDLK_f: key_pressed(BLOCKS_KEY_INTERACT); break;
+            case SDLK_r: key_pressed(BLOCKS_KEY_SHAPE); break;
             case SDLK_F11: {
                 Uint32 full = SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN_DESKTOP;
                 SDL_SetWindowFullscreen(window, full ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);

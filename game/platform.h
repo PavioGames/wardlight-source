@@ -59,6 +59,7 @@ enum {
      * O the notebook's other tab (buildings, objects). */
     BLOCKS_KEY_BUILD_TOOL, BLOCKS_KEY_BUILD_TOOL_BACK, BLOCKS_KEY_BUILD_KEEP, BLOCKS_KEY_BUILD_PREV,
     BLOCKS_KEY_BUILD_NEXT, BLOCKS_KEY_BUILD_USE, BLOCKS_KEY_BUILD_DROP, BLOCKS_KEY_BUILD_TAB,
+    BLOCKS_KEY_SHAPE,      /* R, outside the build mode: the next shape of the tool in hand (the saw) */
     /* T opens a line to write to the other players; Z, X and C leave a marker: here, danger, come
      * (the platform handles these itself and fills PlatformInput.said). */
 };

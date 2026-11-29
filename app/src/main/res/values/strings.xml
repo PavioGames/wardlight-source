@@ -95,7 +95,10 @@
     <string name="shape_stair_inner">Stair inner corner</string>
     <string name="shape_stair_outer">Stair outer corner</string>
     <string name="blocks_saw_cuts">The saw cuts into: %1$s</string>
-    <string name="blocks_saw_shape">Saw: %1$s · the mouse wheel changes the shape</string>
+    <string name="blocks_saw_shape">Saw: %1$s · R changes the shape</string>
+    <string name="blocks_setting_saw_wheel" tools:ignore="UnusedResources">Mouse wheel with the saw</string>
+    <string name="blocks_saw_wheel_item" tools:ignore="UnusedResources">Changes the item</string>
+    <string name="blocks_saw_wheel_shape" tools:ignore="UnusedResources">Changes the shape</string>
     <string name="blocks_inventory_hint">Choose a place in the bar, then the block to put there. Controller: d-pad and A, B closes. Keyboard: arrows and Enter, I closes.</string>
     <string name="blocks_mode_creative">creative</string>
     <string name="blocks_mode_survival">survival</string>
