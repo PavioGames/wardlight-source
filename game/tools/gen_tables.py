@@ -130,6 +130,12 @@ def generate():
     ]
     lines += [f"    STR_{n}," for n in names]
     lines += ["    STR_COUNT", "};", ""]
+    # The strings' own names, on a phone only: the app finds its words for the
+    # world's choices by them (world_options.c, world_options_describe).
+    lines.append("#ifdef __ANDROID__")
+    lines.append("static const char* const string_names[STR_COUNT] = {")
+    lines += [f'    "{n}",' for n in names]
+    lines += ["};", "#endif", ""]
     for lang, table in (("en", en), ("pt", pt)):
         lines.append(f"static const char* const strings_{lang}[STR_COUNT] = {{")
         lines += [f"    {c_string(table.get(n, en[n]))}," for n in names]

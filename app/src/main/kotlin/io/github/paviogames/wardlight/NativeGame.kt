@@ -121,6 +121,9 @@ object NativeGame {
      */
     @JvmStatic external fun modsView(): ByteArray
 
+    /** The choices a world is made with, as game/world_options.c lists them (WorldOptions.parse). */
+    @JvmStatic external fun worldOptions(): String
+
     /** BLOCKS_KEY_MENU: open the menu, or go back. */
     const val KEY_MENU = 1
 

@@ -106,6 +106,34 @@ static int world_options_which(const int* chosen) {
     return -1;
 }
 
+#ifdef __ANDROID__
+/* The list for the phone's app (platform_android.c, NativeGame.worldOptions;
+ * WorldOptions.kt reads it), each string by its name in strings.xml:
+ *   C <category> <name>
+ *   P <mode> <name> <hint>
+ *   O key|part|category|name|hint|values|labels|hints|modes|locked|survival
+ * lists comma-separated, "-" for none. Returns its length (cut at size). */
+static const char* wopt_name(int str) { return str > 0 && str < STR_COUNT ? string_names[str] : "-"; }
+int world_options_describe(char* out, int size) {
+    int n = 0;
+#define PUT(...) (n += snprintf(out + n, n < size ? (size_t)(size - n) : 0, __VA_ARGS__))
+    for (int c = 0; c < WOPT_CATEGORIES; c++) PUT("C %d %s\n", c, wopt_name(wopt_category_names[c]));
+    for (int p = 0; p < PRESETS; p++) PUT("P %d %s %s\n", p, wopt_name(preset_names[p]), wopt_name(preset_hints[p]));
+    for (int i = 0; i < WORLD_OPTIONS; i++) {
+        const WorldOption* o = &world_options[i];
+        PUT("O %s|%s|%d|%s|%s|", o->key, o->part ? o->part : "-", o->category, wopt_name(o->name), wopt_name(o->hint));
+        for (int k = 0; k < o->count; k++) PUT("%s%s", k ? "," : "", o->values[k]);
+        PUT("|");
+        for (int k = 0; k < o->count; k++) PUT("%s%s", k ? "," : "", wopt_name(o->labels[k]));
+        PUT("|");
+        for (int k = 0; k < o->count; k++) PUT("%s%s", k ? "," : "", wopt_name(o->hints[k]));
+        PUT("|%d,%d,%d|%d|%d\n", o->preset[0], o->preset[1], o->preset[2], o->locked, o->survival);
+    }
+#undef PUT
+    return n < size ? n : size - 1;
+}
+#endif
+
 static void wopt_env(const char* name, const char* value) {
 #ifdef _WIN32
     _putenv_s(name, value ? value : ""); /* empty: no longer set */

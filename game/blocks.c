@@ -553,11 +553,13 @@ int blocks_main(int argc, char** argv) {
     fflush(stdout);
 #ifndef __ANDROID__
     /* The PC's start screen (title.c), before any world: it ends choosing one,
-     * and the game starts again with it. A world from the folder of worlds
-     * opens with the choices it was made with (world_options.c). */
+     * and the game starts again with it. */
     if (getenv("WARDLIGHT_TITLE") && getenv("WARDLIGHT_TITLE")[0] && platform->game_screens) return title_main(io, w, h, fps_limit);
-    if (world_options_apply(getenv("WARDLIGHT_SAVE"))) printf("blocks: the world's choices from its file\n");
 #endif
+    /* A world opens with the choices it was made with, from the file beside
+     * its save (world_options.c): the PC's folder of worlds and the phone's
+     * keep the same file. */
+    if (world_options_apply(getenv("WARDLIGHT_SAVE"))) printf("blocks: the world's choices from its file\n");
 
     GLuint fbo = 0;
     if (!create_target(w, h, &fbo)) {

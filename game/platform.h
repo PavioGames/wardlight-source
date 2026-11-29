@@ -211,5 +211,7 @@ extern const BlocksPlatform* blocks_platform;
 extern void (*blocks_idle)(void);
 
 int blocks_main(int argc, char** argv);
+/* The choices a world is made with, as text for the phone's app (world_options.c). */
+int world_options_describe(char* out, int size);
 
 #endif

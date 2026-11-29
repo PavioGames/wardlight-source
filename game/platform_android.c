@@ -538,6 +538,15 @@ JNIEXPORT jbyteArray JNICALL Java_io_github_paviogames_wardlight_NativeGame_pack
     return out;
 }
 
+/* The choices a world is made with (world_options.c): the same list the
+ * PC's screens draw, for the app's new-world dialog (WorldOptions.kt). */
+JNIEXPORT jstring JNICALL Java_io_github_paviogames_wardlight_NativeGame_worldOptions(JNIEnv* env, jclass cls) {
+    (void)cls;
+    static char text[16384];
+    world_options_describe(text, (int)sizeof text);
+    return (*env)->NewStringUTF(env, text);
+}
+
 JNIEXPORT jbyteArray JNICALL Java_io_github_paviogames_wardlight_NativeGame_modsView(JNIEnv* env, jclass cls) {
     (void)cls;
     static uint8_t copy[sizeof mods_told];

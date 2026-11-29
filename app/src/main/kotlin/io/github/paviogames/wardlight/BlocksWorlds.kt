@@ -99,6 +99,26 @@ class BlocksWorlds(private val directory: File) {
         return checkNotNull(get(id))
     }
 
+    /**
+     * A new world made with the game's list of choices (WorldOptions.properties):
+     * each word and value goes to its file as the game reads it; the name,
+     * seed and time are added here.
+     */
+    fun createWith(name: String, choices: Map<String, String>, random: Random = Random.Default): BlocksWorld {
+        directory.mkdirs()
+        val id = newId()
+        val properties = Properties().apply {
+            choices.forEach { (key, value) -> if (WORD.matches(key) && value.length <= 64) setProperty(key, value) }
+            setProperty(KEY_NAME, cleanName(name))
+            setProperty(KEY_CHUNKS, (choices[KEY_CHUNKS]?.toIntOrNull()?.takeIf { it in SIZES } ?: SIZES[1]).toString())
+            setProperty(KEY_SEED, random.nextInt(1, 1_000_000).toString())
+            setProperty(KEY_CREATED, System.currentTimeMillis().toString())
+            setProperty(KEY_SOCIETY, cleanSociety(choices[KEY_SOCIETY].orEmpty()))
+        }
+        File(directory, id + META).outputStream().use { properties.store(it, "Wardlight world") }
+        return checkNotNull(get(id))
+    }
+
     /** Remembers how the player arranged the hotbar of world [id]. */
     fun saveHotbar(id: String, hotbar: List<Int>) {
         val properties = load(id) ?: return
@@ -235,5 +255,6 @@ class BlocksWorlds(private val directory: File) {
         fun cleanSociety(spec: String): String =
             spec.split(' ').filter { Regex("[a-z]{1,12}=[0-9]{1,4}").matches(it) }.take(8).joinToString(" ")
         private val ID = Regex("w[0-9]+x*")
+        private val WORD = Regex("[a-z_]{1,24}")
     }
 }

@@ -296,7 +296,19 @@ fun BlocksHomeScreen(config: () -> BlocksConfig, modifier: Modifier = Modifier) 
         )
     }
 
-    if (creating) {
+    val listed = remember { io.github.paviogames.wardlight.WorldOptions.fromGame() }
+    if (creating && listed != null) {
+        NewWorldFromList(
+            listed,
+            onCreate = { name, choices ->
+                creating = false
+                val world = store.createWith(name, choices)
+                worlds = store.list()
+                BlocksActivity.start(context, config(), heavy, world, dayMode, gameScreens)
+            },
+            onDismiss = { creating = false },
+        )
+    } else if (creating) {
         NewWorldDialog(
             onCreate = { name, chunks, creative, peaceful, cold, fireSpreads, furnacesBurn, society ->
                 creating = false
@@ -636,6 +648,85 @@ private fun NewWorldDialog(onCreate: (String, Int, Boolean, Boolean, String, Boo
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.blocks_cancel)) } },
     )
+}
+
+/**
+ * A new world from the game's own list of choices (game/world_options.c,
+ * WorldOptions.kt): a name, a ready-made mode, and, under "More options",
+ * every choice by its category, as the PC's screen shows them.
+ */
+@Composable
+private fun NewWorldFromList(
+    list: io.github.paviogames.wardlight.WorldOptions,
+    onCreate: (String, Map<String, String>) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val defaultName = stringResource(R.string.blocks_default_world_name)
+    var name by rememberSaveable { mutableStateOf(defaultName) }
+    var chosen by remember { mutableStateOf(list.mode(0)) }
+    var more by rememberSaveable { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.blocks_new_world)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(BlocksWorlds.MAX_NAME) },
+                    label = { Text(stringResource(R.string.blocks_world_name)) },
+                    singleLine = true,
+                )
+                val which = list.whichMode(chosen)
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    list.modes.forEachIndexed { m, (modeName, _) ->
+                        FilterChip(selected = which == m, onClick = { chosen = list.mode(m) }, label = { ListedText(modeName) })
+                    }
+                }
+                val hint = if (which >= 0) list.modes[which].second else null
+                if (hint != null) ListedText(hint, small = true) else Text(stringResource(R.string.blocks_preset_custom), style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { more = !more }) {
+                    Text(stringResource(if (more) R.string.blocks_title_fewer else R.string.blocks_title_more))
+                }
+                if (more) {
+                    val creative = list.creative(chosen)
+                    list.categories.forEachIndexed { c, categoryName ->
+                        val shown = list.options.withIndex().filter { (_, o) -> o.category == c && !(creative && o.survival) }
+                        if (shown.isEmpty()) return@forEachIndexed
+                        ListedText(categoryName, label = true)
+                        shown.forEach { (i, o) ->
+                            ListedText(o.name)
+                            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                o.labels.forEachIndexed { k, label ->
+                                    FilterChip(
+                                        selected = chosen[i] == k,
+                                        onClick = { chosen = chosen.toMutableList().also { it[i] = k } },
+                                        label = { ListedText(label) },
+                                    )
+                                }
+                            }
+                            (o.hints.getOrNull(chosen[i]) ?: o.hint)?.let { ListedText(it, small = true) }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onCreate(name, list.properties(chosen)) }) { Text(stringResource(R.string.blocks_create)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.blocks_cancel)) } },
+    )
+}
+
+/** One of the app's strings by its name, as the game's list gives it; the name itself if there is none. */
+@Composable
+private fun ListedText(name: String, small: Boolean = false, label: Boolean = false) {
+    val id = io.github.paviogames.wardlight.WorldOptions.stringId(name)
+    val style = when {
+        label -> MaterialTheme.typography.labelLarge
+        small -> MaterialTheme.typography.bodySmall
+        else -> MaterialTheme.typography.bodyMedium
+    }
+    Text(if (id != 0) stringResource(id) else name, style = style)
 }
 
 /** The words for a world's cold (BlocksWorlds.COLDS). */
