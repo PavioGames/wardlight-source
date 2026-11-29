@@ -483,6 +483,7 @@
     <string name="item_chisel">Formão</string>
     <string name="item_hammer">Martelo</string>
     <string name="item_egg">Ovo</string>
+    <string name="item_cooked_egg">Ovo cozido</string>
     <string name="item_pocket_key">Chave de bolso</string>
     <string name="item_draft_board">Prancheta</string>
     <string name="item_ante_key">Chave de Antessala</string>
@@ -708,6 +709,14 @@
     <string name="blocks_build_notebook_give_none">Mais ninguém está jogando.</string>
     <string name="blocks_build_tab_buildings">Construções</string>
     <string name="blocks_build_tab_objects">Objetos</string>
+    <string name="blocks_build_tab_taught">Instruções</string>
+    <string name="blocks_build_taught_none">Nenhum morador te ensinou nada ainda. Troque três vezes seguidas com um cozinheiro, um vidreiro ou um ferreiro, e ele mostra como se faz.</string>
+    <string name="blocks_build_taught_cook">Cozinhar</string>
+    <string name="blocks_build_taught_glass">Fazer vidro</string>
+    <string name="blocks_build_taught_smith">Forjar</string>
+    <string name="blocks_build_taught_by">Ensinado por %1$s</string>
+    <string name="blocks_build_taught_by_at">Ensinado por %1$s, de %2$s</string>
+    <string name="blocks_build_taught_by_someone">Ensinado por um morador</string>
     <string name="blocks_build_notebook_tag">Etiqueta (em árvore: metal/cano)</string>
     <string name="blocks_build_notebook_open_tag">Abrir</string>
     <string name="blocks_build_notebook_up">Voltar</string>

@@ -490,6 +490,7 @@
     <string name="item_chisel">Chisel</string>
     <string name="item_hammer">Hammer</string>
     <string name="item_egg">Egg</string>
+    <string name="item_cooked_egg">Cooked egg</string>
     <string name="item_pocket_key">Pocket key</string>
     <string name="item_draft_board">Drafting board</string>
     <string name="item_ante_key">Antessala key</string>
@@ -715,6 +716,14 @@
     <string name="blocks_build_notebook_give_none">Nobody else is playing.</string>
     <string name="blocks_build_tab_buildings">Buildings</string>
     <string name="blocks_build_tab_objects">Objects</string>
+    <string name="blocks_build_tab_taught">Instructions</string>
+    <string name="blocks_build_taught_none">No resident has taught you anything yet. Trade three times in a row with a cook, a glassmaker or a smith, and they will show you how it is done.</string>
+    <string name="blocks_build_taught_cook">Cooking</string>
+    <string name="blocks_build_taught_glass">Glassmaking</string>
+    <string name="blocks_build_taught_smith">Smithing</string>
+    <string name="blocks_build_taught_by">Taught by %1$s</string>
+    <string name="blocks_build_taught_by_at">Taught by %1$s, of %2$s</string>
+    <string name="blocks_build_taught_by_someone">Taught by a resident</string>
     <string name="blocks_build_notebook_tag">Tag (a tree: metal/pipe)</string>
     <string name="blocks_build_notebook_open_tag">Open</string>
     <string name="blocks_build_notebook_up">Back</string>

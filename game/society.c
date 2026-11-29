@@ -1977,6 +1977,25 @@ static uint32_t society_taught(uint64_t by) {
     return 0;
 }
 
+/* Who, living now, taught the player [by] the craft [job]: 1 + their name
+ * (DRAWN_NAMES), with their village's name in [village] (LAND_NAME bytes;
+ * empty when their sanctuary has none). 0 when no one does: they left, or
+ * traded since with another player and so forgot whom they taught. */
+static int society_teacher(uint64_t by, int job, char* village) {
+    village[0] = 0;
+    if (job < JOB_COOK || job > JOB_SMITH) return 0;
+    uint32_t tag = soc_teach_tag(by);
+    int bit = 1 << (job - JOB_COOK);
+    for (int i = 0; i < SOC_PEOPLE_MOST; i++) {
+        const Person* p = &people[i];
+        if (!p->home || p->dealt_by != tag || !(p->taught & bit)) continue;
+        int v = p->home <= SOC_PLACES ? soc_places[p->home - 1].village : 0;
+        if (v > 0 && v <= LAND_INSTS && land_insts[v - 1].used) snprintf(village, LAND_NAME, "%s", land_insts[v - 1].name);
+        return 1 + p->name % DRAWN_NAMES;
+    }
+    return 0;
+}
+
 /* What the players were taught, as the society's section keeps it after
  * the works: the size of its head and of a record, how many, then each of
  * those taught something (out NULL: only the size). */

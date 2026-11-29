@@ -233,6 +233,7 @@ static float food_value(int item) {
     case COOKED_MEAT: return 4.0f;
     case FRIED_MEAT: return 6.0f;
     case EGG: return 1.5f;
+    case COOKED_EGG: return 3.5f;
     default: return 0;
     }
 }

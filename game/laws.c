@@ -71,6 +71,14 @@ static const float flame_up = 60, flame_side = 40, flame_down = 10;
 #define FIRE_PER_MJ 60.0f /* degrees a flame gets to for each megajoule a kilogram its fuel gives: richer, hotter */
 static int laws_furnaces_burn;
 
+/* A campfire is always lit, at its own heat; coal put on it makes it
+ * hotter while it lasts (an open fire, cooler than a furnace's: coal near
+ * 1,100 degrees) and burns slower, the air reaching it from no draught. It
+ * takes what makes it hotter than it is, a few loads at most. */
+#define CAMP_RATE 0.5f     /* kilograms a campfire burns a second: a lump of coal, some five minutes */
+#define CAMP_PER_MJ 36.0f  /* degrees its flame gets to for each megajoule a kilogram */
+#define CAMP_MOST_KG 640.0f /* kilograms of fuel it holds: four lumps of coal */
+
 /* Spreading fire: off in the game for now (see above); the tests turn it on. */
 static int laws_fire_spreads;
 
@@ -304,6 +312,11 @@ static float laws_flame_to(int f) { return LAWS_PACE * (f == 2 ? flame_up : f ==
  * over it is in its flame, as iron in a forge. */
 static int laws_fed(const Hot* h) { return h->kind == HOT_PLAIN && h->fuel > 0 && h->grade; }
 
+static float laws_source(int b);
+
+/* The heat of a campfire's flame burning fuel of grade megajoules a kilogram. */
+static float camp_flame(float grade) { return fminf(FIRE_MOST, CAMP_PER_MJ * grade); }
+
 /* Updates hot spot k for dt seconds. */
 static void laws_update(int k, float dt) {
     Hot* h = &place_heat.hot[k];
@@ -331,6 +344,14 @@ static void laws_update(int k, float dt) {
         if (e > room) e = fmaxf(room, 0);
         h->t += e / h->holds;
         laws_flames_gave += e;
+    }
+    /* A source with fuel put on it (a campfire with coal): hotter while it
+     * burns, then back to its own heat. */
+    if (h->kind == HOT_SOURCE && h->fuel > 0) {
+        h->fuel -= fminf(h->fuel, CAMP_RATE * h->grade * 1e6f * dt);
+        if (h->fuel < 1) h->fuel = 0, h->grade = 0;
+        float own = laws_source(block_at(x, y, z));
+        h->t = h->fuel > 0 ? fmaxf(own, camp_flame(h->grade)) : own;
     }
     int plain = h->kind == HOT_PLAIN, open = 0;
     float was = h->t;
@@ -476,23 +497,35 @@ static float fuel_kg(int thing) {
 }
 
 /* Feeds the furnace at x, y, z (a kiln or a stove) with n of thing, to
- * burn. Returns the joules it was given, 0 when it is not a furnace, what
- * was given does not burn, or furnaces do not burn in this world yet. */
+ * burn, or puts it on a campfire, which takes only what makes it hotter
+ * and holds a few loads. Returns the joules it was given, 0 when it is
+ * neither, what was given does not burn (or not hot enough for a
+ * campfire), the campfire is full, or furnaces do not burn in this world. */
 static float laws_feed(int x, int y, int z, int thing, int n) {
-    int b = block_at(x, y, z);
-    if (!laws_furnaces_burn || n <= 0 || (b != KILN && b != STOVE) || thing <= AIR || thing >= THING_TYPES) return 0;
+    int b = block_at(x, y, z), camp = b == CAMPFIRE;
+    if (n <= 0 || thing <= AIR || thing >= THING_TYPES) return 0;
+    if (!camp && (!laws_furnaces_burn || (b != KILN && b != STOVE))) return 0;
     int fm = matter_of_block(thing);
     float kg = fuel_kg(thing) * n, mj = fm > MATTER_NONE ? matters[fm].burns : 0;
     if (kg <= 0 || mj <= 0) return 0;
+    if (camp && camp_flame(mj) <= laws_source(CAMPFIRE)) return 0;
     int k = laws_find(x, y, z);
-    if (k < 0) k = laws_add(x, y, z, matter_at(x, y, z), laws_ambient(x, y, z), HOT_PLAIN);
+    if (k >= 0 && place_heat.hot[k].matter != matter_at(x, y, z)) { /* what stood here before, not yet let go */
+        if (place_heat.hot[k].kind == HOT_PLAIN) laws_given_out += (double)place_heat.hot[k].holds * (place_heat.hot[k].t - laws_ambient(x, y, z));
+        laws_drop(k);
+        k = -1;
+    }
+    if (k < 0) k = camp ? laws_add(x, y, z, matter_at(x, y, z), laws_source(CAMPFIRE), HOT_SOURCE)
+                        : laws_add(x, y, z, matter_at(x, y, z), laws_ambient(x, y, z), HOT_PLAIN);
     if (k < 0) return 0;
     Hot* h = &place_heat.hot[k];
-    if (h->kind != HOT_PLAIN) return 0;
+    if (h->kind != (camp ? HOT_SOURCE : HOT_PLAIN)) return 0;
+    if (camp && h->fuel + kg * mj * 1e6f > CAMP_MOST_KG * fmaxf(mj, h->grade) * 1.001e6f) return 0;
     float joules = kg * mj * 1e6f;
     /* What burns now is the better of what is in it and what came. */
     if (!h->grade || mj > h->grade) h->grade = (uint8_t)fminf(255, mj + 0.5f);
     h->fuel += joules;
+    if (camp) h->t = fmaxf(h->t, camp_flame(h->grade));
     return joules;
 }
 

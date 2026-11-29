@@ -12,7 +12,9 @@ import java.nio.ByteOrder
  * notebook is looking (its tab and tag, where the next copy is kept); and
  * the notebook's plans, each its name, size, tab and tag. The notebook is
  * the player's profile's ([profile]: kept on the device, for any world).
- * Last, a plan another player offers this one ([offer]), to take or not.
+ * Then a plan another player offers this one ([offer]), to take or not.
+ * Last, the notebook's instructions ([taught]): what residents taught the
+ * player of the crafts, read from the world they are in (game/plans.c).
  */
 data class BuildView(
     val flags: Int = 0,
@@ -25,7 +27,15 @@ data class BuildView(
     val tab: Int = TAB_BUILDINGS,
     val tag: String = "",
     val offer: Offer? = null,
+    val taught: List<Taught> = emptyList(),
 ) {
+    /**
+     * A craft a resident taught ([craft]: [CRAFT_COOK], [CRAFT_GLASS] or
+     * [CRAFT_SMITH]); [teacher] is 1 + their place in the list of drawn names
+     * (0: no one living remembers), [village] their village's name (empty: none).
+     */
+    data class Taught(val craft: Int, val teacher: Int, val village: String)
+
     /** A plan [from] (a player's name) offers: its [name] and [size]. */
     data class Offer(val from: String, val name: String, val size: Triple<Int, Int, Int>)
 
@@ -97,6 +107,13 @@ data class BuildView(
         const val SAID_NOT_BLOCK = 2
         const val SAID_TOO_BIG = 3
         const val SAID_COPIED = 4
+        /** The notebook's tabs on the screen: the third is only shown, the instructions. */
+        const val TAB_TAUGHT = 2
+        /** The crafts a resident teaches, in the order the game tells them. */
+        const val CRAFT_COOK = 0
+        const val CRAFT_GLASS = 1
+        const val CRAFT_SMITH = 2
+        private const val CRAFTS = 3
         const val SAID_NO_COPY = 5
         const val SAID_SAVED = 6
         const val SAID_FULL = 7
@@ -137,6 +154,8 @@ data class BuildView(
         private const val ENTRY = NAME + 7 + TAG
         private const val PLAYER = 24
         private const val OFFER = PLAYER + NAME + 6
+        private const val VILLAGE = 32
+        private const val TAUGHT = 1 + CRAFTS * (1 + VILLAGE)
 
         private fun text(bytes: ByteArray, from: Int, size: Int): String {
             var end = from
@@ -144,9 +163,16 @@ data class BuildView(
             return String(bytes, from, end - from, Charsets.UTF_8)
         }
 
+        /**
+         * The way a craft is done, as the resident who taught it said it: the
+         * first of [lines] (a "kind|text" list, R.array.soc_talk_lines) of [kind].
+         */
+        fun taughtText(lines: List<String>, kind: String): String =
+            lines.firstOrNull { it.startsWith("$kind|") }?.substringAfter('|') ?: ""
+
         /** The view in [bytes]; empty for bytes that are not one (none told yet, another version). */
         fun parse(bytes: ByteArray): BuildView {
-            if (bytes.size < HEAD || bytes[0] != 2.toByte()) return EMPTY
+            if (bytes.size < HEAD || bytes[0] != 3.toByte()) return EMPTY
             val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
             val count = bytes[4].toInt() and 0xFF
             if (bytes.size < HEAD + count * ENTRY) return EMPTY
@@ -167,6 +193,13 @@ data class BuildView(
                 offer = (HEAD + count * ENTRY).let { at ->
                     if (bytes.size < at + OFFER || bytes[at] == 0.toByte()) null
                     else Offer(text(bytes, at, PLAYER), text(bytes, at + PLAYER, NAME), size(at + PLAYER + NAME))
+                },
+                taught = (HEAD + count * ENTRY + OFFER).let { at ->
+                    if (bytes.size < at + TAUGHT) emptyList()
+                    else (0 until CRAFTS).filter { bytes[at].toInt() and (1 shl it) != 0 }.map { k ->
+                        val e = at + 1 + k * (1 + VILLAGE)
+                        Taught(k, bytes[e].toInt() and 0xFF, text(bytes, e + 1, VILLAGE))
+                    }
                 },
             )
         }

@@ -633,7 +633,7 @@ static int laws_decode(const uint8_t* data, size_t size) {
         int i = laws_find(r.x, r.y, r.z) < 0 ? laws_add(r.x, r.y, r.z, m, r.t, r.kind) : -1;
         if (i >= 0) {
             place_heat.hot[i].fuel = r.fuel;
-            place_heat.hot[i].grade = r.kind == HOT_PLAIN ? r.grade : 0;
+            place_heat.hot[i].grade = r.kind != HOT_BURNING ? r.grade : 0;
         }
         else all = 0;
     }

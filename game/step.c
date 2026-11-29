@@ -554,10 +554,10 @@ static void step_use(Game* gm, SharedIo* io) {
             block_hit = 0;
             target_block = AIR;
         }
-        if (block_hit && (target_block == KILN || target_block == STOVE) && places != me->seen_places && io->selected >= 0 &&
+        if (block_hit && (target_block == KILN || target_block == STOVE || target_block == CAMPFIRE) && places != me->seen_places && io->selected >= 0 &&
             io->selected < PALETTE_SIZE && furnace_fuel(palette[io->selected]) && (creative || me->inventory[palette[io->selected]] > 0) &&
             laws_feed(hit[0], hit[1], hit[2], palette[io->selected], 1) > 0) {
-            /* Fuel in hand on a kiln or a stove that burns what it is fed: one goes in, a touch at a time. */
+            /* Fuel in hand on a kiln or a stove that burns what it is fed, or coal on a campfire: one goes in, a touch at a time. */
             if (!creative) me->inventory[palette[io->selected]]--;
             static const float flame[3] = {1.0f, 0.55f, 0.15f};
             spawn_puff(hit[0] + 0.5f, hit[1] + 1.0f, hit[2] + 0.5f, flame, 6, (uint32_t)gm->frames);
@@ -1499,6 +1499,7 @@ static void game_step_all(Game* gm, float dt) {
         t = part_begin();
         step_hints(gm, me->io, dt, paused);
         step_report(gm, me->io);
+        notebook_taught_note(gm->frames); /* what residents taught them, for their notebook (plans.c) */
         tips_step(gm, me->io, dt, paused);
         part_end(PART_HINTS, t);
     }

@@ -94,6 +94,9 @@ enum class BuildBlock(
 
     // A hen lays them on the ground now and then (game/creatures.c); eaten as they are.
     EGG(R.string.item_egg, Color(0xFFF2E8D2), Color(0xFFD9C8A6), Kind.FOOD),
+
+    // An egg cooked at a campfire: better food than a raw one.
+    COOKED_EGG(R.string.item_cooked_egg, Color(0xFFFBF8F0), Color(0xFFF2B630), Kind.FOOD),
     ;
 
     enum class Kind {

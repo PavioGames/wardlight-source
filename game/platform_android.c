@@ -307,7 +307,7 @@ JNIEXPORT jbyteArray JNICALL Java_io_github_paviogames_wardlight_NativeGame_port
 
 /* The build mode as the game last told it (BlocksPlatform.build_view), for
  * the app's bar and notebook panel (BuildView.kt). */
-static uint8_t build_told[63 + 128 * 79 + 54]; /* BUILD_VIEW_HEAD, PLANS_EACH of BUILD_VIEW_ENTRY and BUILD_VIEW_OFFER (blocks.c) */
+static uint8_t build_told[63 + 128 * 79 + 54 + 100]; /* BUILD_VIEW_HEAD, PLANS_EACH of BUILD_VIEW_ENTRY, BUILD_VIEW_OFFER and BUILD_VIEW_TAUGHT (blocks.c) */
 static int build_told_size;
 
 static void build_view(const uint8_t* bytes, int size) {

@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -214,15 +215,6 @@ fun BuildBar(
 }
 
 /**
- * The notebook (game/plans.c, notebook_*; game/drafts.c): everything the
- * player can build, in two tabs (buildings, objects) and tags in a tree that
- * they make ("metal/pipe"), kept in their profile for any world. Each plan
- * may be pasted, named anew, moved to where the panel looks or thrown away;
- * the copy is kept where the panel looks. What it asks goes to the game as
- * words ([NativeGame.SAY_PLAN]); the notebook is the player's own game's.
- */
-@OptIn(ExperimentalLayoutApi::class)
-/**
  * A plan another player offers this one (Seat.plan_offer_* in the game): whose,
  * which and how big, to take into the notebook or refuse. The host lets it
  * wait a minute.
@@ -248,19 +240,23 @@ fun PlanOfferCard(offer: BuildView.Offer?) {
     }
 }
 
+/**
+ * The notebook (game/plans.c, notebook_*; game/drafts.c): everything the
+ * player can build, in two tabs (buildings, objects) and tags in a tree that
+ * they make ("metal/pipe"), kept in their profile for any world. Each plan
+ * may be pasted, named anew, moved to where the panel looks or thrown away;
+ * the copy is kept where the panel looks. What it asks goes to the game as
+ * words ([NativeGame.SAY_PLAN]); the notebook is the player's own game's.
+ * A third tab, only shown here, holds the instructions: what residents
+ * taught the player of their crafts, as the world tells it.
+ */
 @Composable
 private fun NotebookPanel(view: BuildView, onTool: (Int) -> Unit, onClose: () -> Unit) {
-    val defaultName = stringResource(R.string.blocks_build_plan_name, view.plans.size + 1)
-    var name by remember(view.plans.size) { mutableStateOf(defaultName) }
-    var renaming by remember { mutableIntStateOf(-1) }
-    var moving by remember { mutableIntStateOf(-1) }
-    var newName by remember { mutableStateOf("") }
-    var newTag by remember { mutableStateOf("") }
-    var giving by remember { mutableIntStateOf(-1) }
-    fun say(text: String) = NativeGame.say(NativeGame.SAY_PLAN, text.take(BuildView.SAID_MOST))
-    fun look(tab: Int, tag: String) = say(BuildView.folder(tab, BuildView.cleanTag(tag)))
-    val tab = view.tab
-    val tag = view.tag
+    var taughtShown by remember { mutableStateOf(false) }
+    fun look(tab: Int) {
+        taughtShown = false
+        NativeGame.say(NativeGame.SAY_PLAN, BuildView.folder(tab, ""))
+    }
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).coverGame(),
         contentAlignment = Alignment.Center,
@@ -279,9 +275,75 @@ private fun NotebookPanel(view: BuildView, onTool: (Int) -> Unit, onClose: () ->
             // The tabs, then where in the tree of tags: back up, the folders below, a new one.
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for ((t, label) in listOf(BuildView.TAB_BUILDINGS to R.string.blocks_build_tab_buildings, BuildView.TAB_OBJECTS to R.string.blocks_build_tab_objects)) {
-                    BarButton(label, chosen = tab == t) { look(t, "") }
+                    BarButton(label, chosen = !taughtShown && view.tab == t) { look(t) }
                 }
+                BarButton(R.string.blocks_build_tab_taught, chosen = taughtShown) { taughtShown = true }
             }
+            if (taughtShown) TaughtList(view.taught)
+            else NotebookPlans(view, onTool, onClose)
+            OutlinedButton(onClick = onClose, modifier = Modifier.align(Alignment.End)) {
+                Text(stringResource(R.string.blocks_close), color = Color.White)
+            }
+        }
+    }
+}
+
+/** What residents taught the player (BuildView.taught): each craft, who taught it and the way it is done. */
+@Composable
+private fun TaughtList(taught: List<BuildView.Taught>) {
+    val res = LocalContext.current.resources
+    if (taught.isEmpty()) {
+        Text(stringResource(R.string.blocks_build_taught_none), color = Color.White.copy(alpha = 0.75f))
+        return
+    }
+    val names = remember(res) { res.getStringArray(R.array.surv_names).toList() }
+    val lines = remember(res) { res.getStringArray(R.array.soc_talk_lines).toList() }
+    for (t in taught) {
+        val craft = when (t.craft) {
+            BuildView.CRAFT_COOK -> R.string.blocks_build_taught_cook
+            BuildView.CRAFT_GLASS -> R.string.blocks_build_taught_glass
+            else -> R.string.blocks_build_taught_smith
+        }
+        val kind = when (t.craft) {
+            BuildView.CRAFT_COOK -> "teach_cook"
+            BuildView.CRAFT_GLASS -> "teach_glass"
+            else -> "teach_smith"
+        }
+        val who = names.getOrNull(t.teacher - 1)
+        Column(
+            Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.06f), RoundedCornerShape(6.dp)).padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(stringResource(craft), color = Color.White, fontWeight = FontWeight.Bold)
+            Text(
+                when {
+                    who == null -> stringResource(R.string.blocks_build_taught_by_someone)
+                    t.village.isEmpty() -> stringResource(R.string.blocks_build_taught_by, who)
+                    else -> stringResource(R.string.blocks_build_taught_by_at, who, t.village)
+                },
+                color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall,
+            )
+            Text(BuildView.taughtText(lines, kind), color = Color.White)
+        }
+    }
+}
+
+/** The notebook's plans in the tab and tag it looks at, and what may be done with each. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NotebookPlans(view: BuildView, onTool: (Int) -> Unit, onClose: () -> Unit) {
+    val defaultName = stringResource(R.string.blocks_build_plan_name, view.plans.size + 1)
+    var name by remember(view.plans.size) { mutableStateOf(defaultName) }
+    var renaming by remember { mutableIntStateOf(-1) }
+    var moving by remember { mutableIntStateOf(-1) }
+    var newName by remember { mutableStateOf("") }
+    var newTag by remember { mutableStateOf("") }
+    var giving by remember { mutableIntStateOf(-1) }
+    fun say(text: String) = NativeGame.say(NativeGame.SAY_PLAN, text.take(BuildView.SAID_MOST))
+    fun look(tab: Int, tag: String) = say(BuildView.folder(tab, BuildView.cleanTag(tag)))
+    val tab = view.tab
+    val tag = view.tag
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (tag.isNotEmpty()) {
                     OutlinedButton(onClick = { look(tab, tag.substringBeforeLast('/', "")) }) {
@@ -387,9 +449,5 @@ private fun NotebookPanel(view: BuildView, onTool: (Int) -> Unit, onClose: () ->
                     }
                 }
             }
-            OutlinedButton(onClick = onClose, modifier = Modifier.align(Alignment.End)) {
-                Text(stringResource(R.string.blocks_close), color = Color.White)
-            }
-        }
     }
 }

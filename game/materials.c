@@ -377,7 +377,7 @@ static void materials_init(void) {
         {SHARD_PILE, lume}, {FLINT, flint}, {KNIFE, stone_tool}, {AXE, stone_tool}, {PICK, stone_tool},
         {BERRIES, berries}, {RAW_MEAT, meat}, {COOKED_MEAT, meat}, {FRIED_MEAT, meat}, {FAT, fat}, {HIDE, hide},
         {WOOL, wool}, {COAT, wool}, {CHISEL, iron_tool}, {HAMMER, stone_tool}, {CRYSTAL_SHARDS, lume}, {COAL, coal},
-        {EGG, meat},
+        {EGG, meat}, {COOKED_EGG, meat},
     };
     for (size_t k = 0; k < sizeof own / sizeof own[0]; k++) thing_matter[own[k].thing] = (uint16_t)own[k].matter;
     /* AIR is air; the beacons, the portal, the Lamp-post, the portal's

@@ -277,7 +277,7 @@ static void portal_show(void) {
 
 /* The build mode as this player has it (drafts.c), for an app around the
  * game (BlocksPlatform.build_view), told when it changed: a version byte
- * (2); flags (1 in the mode, 2 a copy to paste, 4 a box selected, 8 an
+ * (3); flags (1 in the mode, 2 a copy to paste, 4 a box selected, 8 an
  * edit still going into the world, 16 a corner picked, 32 the notebook is
  * the profile's, kept on this device for any world, 64 survival: what is
  * drawn is a draft, built with the tool Build); how many edits may be
@@ -290,21 +290,26 @@ static void portal_show(void) {
  * host's, told in the seat (Seat.build_copy_size), and the notices are the
  * host's and the notebook's here (build_said_shown, net.c). Last, a plan
  * another player offers them (Seat.plan_offer_*): that player's name
- * (PLAYER_NAME bytes; none: zeros), the plan's name and its size. */
+ * (PLAYER_NAME bytes; none: zeros), the plan's name and its size. And
+ * the notebook's instructions, what residents taught them (Seat.taught*,
+ * plans.c): a byte with a bit for each craft (cook, glass, smith), then
+ * for each craft 1 + the name of who taught it (DRAWN_NAMES; 0 unknown)
+ * and their village's name (LAND_NAME bytes). */
 #define BUILD_VIEW_HEAD (15 + NOTEBOOK_TAG)
 #define BUILD_VIEW_ENTRY (PLAN_NAME + 7 + NOTEBOOK_TAG)
 #define BUILD_VIEW_OFFER (PLAYER_NAME + PLAN_NAME + 6)
-_Static_assert(BUILD_VIEW_HEAD + PLANS_EACH * BUILD_VIEW_ENTRY + BUILD_VIEW_OFFER == 63 + 128 * 79 + 54,
+#define BUILD_VIEW_TAUGHT (1 + TAUGHT_CRAFTS * (1 + LAND_NAME))
+_Static_assert(BUILD_VIEW_HEAD + PLANS_EACH * BUILD_VIEW_ENTRY + BUILD_VIEW_OFFER + BUILD_VIEW_TAUGHT == 63 + 128 * 79 + 54 + 100,
                "platform_android.c keeps the build view in as many bytes");
 static void build_show(void) {
-    static uint8_t told[BUILD_VIEW_HEAD + PLANS_EACH * BUILD_VIEW_ENTRY + BUILD_VIEW_OFFER], now[sizeof told];
+    static uint8_t told[BUILD_VIEW_HEAD + PLANS_EACH * BUILD_VIEW_ENTRY + BUILD_VIEW_OFFER + BUILD_VIEW_TAUGHT], now[sizeof told];
     static int told_size = -1;
     if (!blocks_platform->build_view) return;
     const Notebook* nb = notebook_of(me->id, 0);
     int n = nb ? nb->count : 0, size = BUILD_VIEW_HEAD, said_count, said = build_said_shown(&said_count);
     uint16_t said_n = (uint16_t)said_count,
              copy[3] = {(uint16_t)me->build_copy_size[0], (uint16_t)me->build_copy_size[1], (uint16_t)me->build_copy_size[2]};
-    now[0] = 2;
+    now[0] = 3;
     now[1] = (uint8_t)((me->build ? 1 : 0) | (copy[0] ? 2 : 0) | (me->build_sel ? 4 : 0) | (me->build_busy ? 8 : 0) |
                        (me->build_corner_set ? 16 : 0) | (nb == &profile_book || (!nb && profile_book.used) ? 32 : 0) |
                        (creative ? 0 : 64));
@@ -345,6 +350,16 @@ static void build_show(void) {
             }
         }
         size += BUILD_VIEW_OFFER;
+    }
+    { /* what residents taught them */
+        uint8_t* t = now + size;
+        t[0] = (uint8_t)me->taught;
+        for (int k = 0; k < TAUGHT_CRAFTS; k++) {
+            t[1 + k * (1 + LAND_NAME)] = (uint8_t)me->taught_by[k];
+            memcpy(t + 2 + k * (1 + LAND_NAME), me->taught_at + k * LAND_NAME, LAND_NAME);
+            t[1 + k * (1 + LAND_NAME) + LAND_NAME] = 0;
+        }
+        size += BUILD_VIEW_TAUGHT;
     }
     if (size == told_size && !memcmp(now, told, (size_t)size)) return;
     memcpy(told, now, (size_t)size);

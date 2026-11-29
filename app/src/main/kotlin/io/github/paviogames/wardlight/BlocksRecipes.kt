@@ -170,6 +170,7 @@ object BlocksRecipes {
         Recipe(listOf(BuildBlock.SAND to 1, BuildBlock.STONE to 1), BuildBlock.PLASTER, 2, station = BuildBlock.KILN),
         // Food: at a campfire, at a stove.
         Recipe(listOf(BuildBlock.RAW_MEAT to 1), BuildBlock.COOKED_MEAT, 1, station = BuildBlock.CAMPFIRE),
+        Recipe(listOf(BuildBlock.EGG to 1), BuildBlock.COOKED_EGG, 1, station = BuildBlock.CAMPFIRE),
         Recipe(listOf(BuildBlock.RAW_MEAT to 1, BuildBlock.FAT to 1), BuildBlock.FRIED_MEAT, 2, station = BuildBlock.STOVE),
         // At a laboratory's benches, for whoever read its notes: the portal pieces (note 9).
         Recipe(listOf(BuildBlock.LAMP to 2, BuildBlock.GLASS to 4), BuildBlock.PORTAL_PARTS, 1, machine = true, note = 9),

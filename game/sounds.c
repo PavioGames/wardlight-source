@@ -94,7 +94,7 @@ static int break_sound(int b) { return b == GLASS ? SND_GLASS_BREAK : is_stony(b
 static int craft_sound(const uint8_t* recipe) {
     int out = recipe[4] < PALETTE_SIZE ? palette[recipe[4]] : AIR;
     int tool = recipe[7] < PALETTE_SIZE ? palette[recipe[7]] : AIR;
-    int id = out == COOKED_MEAT ? SND_COOK : out == FRIED_MEAT ? SND_FRY : out == COAT ? SND_COAT
+    int id = out == COOKED_MEAT || out == COOKED_EGG ? SND_COOK : out == FRIED_MEAT ? SND_FRY : out == COAT ? SND_COAT
            : tool == SAW ? SND_SAW : tool == KNIFE ? SND_KNIFE_WOOD : SND_CRAFT;
     return has_sound(id) ? id : SND_CRAFT;
 }

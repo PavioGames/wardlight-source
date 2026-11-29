@@ -77,6 +77,7 @@ enum { STICK = ITEM_BASE, FLINT, KNIFE, SAW, AXE, PICK, BERRIES, RAW_MEAT, COOKE
        ANTE_KEY,    /* used, it gives its holder one more Antessala, up to three (land.c) */
        HAMMER,      /* struck on a block, it looses it from the world or fixes it again (parts.c) */
        EGG,         /* a hen lays one on the ground now and then (creatures.c); eaten as it is */
+       COOKED_EGG,  /* an egg cooked at a campfire: better food than a raw one */
        ITEM_END };
 #define THING_TYPES 128 /* blocks and items: the size of the inventory (96 before save 38) */
 #define THINGS_BEFORE_38 96 /* what a save before version 38 keeps of each count by id */
@@ -87,7 +88,7 @@ static int gives_light(int b);
 /* What the player carries and builds with, in the order the app shows it
  * (must match BlocksPalette.kt): blocks first, then items. */
 /* Mods add their things after these (see mods.c), up to MAX_PALETTE in all. */
-#define BASE_PALETTE 57
+#define BASE_PALETTE 58
 #define MAX_PALETTE 64
 static int palette[MAX_PALETTE] = {PLANKS, STONE_BRICKS, BRICKS, GLASS, ROOF, PLASTER, LAMP,
                           WOOD, STONE, DIRT, SAND, LEAVES, SHADE, KILN, STOVE, CAMPFIRE,
@@ -95,7 +96,7 @@ static int palette[MAX_PALETTE] = {PLANKS, STONE_BRICKS, BRICKS, GLASS, ROOF, PL
                           FAT, HIDE, WOOL, COAT, CHEST, PORTAL_PARTS,
                           HALF_WOOD, HALF_PLANKS, HALF_STONE, HALF_STONE_BRICKS, HALF_BRICKS, HALF_GLASS, WORKBENCH,
                           HALF_ROOF, HALF_PLASTER, CHISEL, PORTAL, POCKET_KEY, LAMPPOST,
-                          CRYSTAL_SHARDS, CONCRETE, METAL, LIT_WINDOW, COT, SIGN, LUME, COAL, DRAFT_BOARD, ANTE_KEY, HAMMER, EGG};
+                          CRYSTAL_SHARDS, CONCRETE, METAL, LIT_WINDOW, COT, SIGN, LUME, COAL, DRAFT_BOARD, ANTE_KEY, HAMMER, EGG, COOKED_EGG};
 static int palette_size = BASE_PALETTE;
 #define PALETTE_SIZE palette_size
 

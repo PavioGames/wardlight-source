@@ -3390,6 +3390,11 @@ static void mend_seat(Seat* s) {
         MEND_INT(s->plan_offer_from, 0, MAX_PLAYERS, 0);
         s->plan_offer_name[sizeof s->plan_offer_name - 1] = 0;
         for (int k = 0; k < 3; k++) MEND_INT(s->plan_offer_size[k], 0, k == 1 ? WY_MOST : PLAN_SIDE_MOST, 0);
+        MEND_INT(s->taught, 0, (1 << TAUGHT_CRAFTS) - 1, 0);
+        for (int k = 0; k < TAUGHT_CRAFTS; k++) {
+            MEND_INT(s->taught_by[k], 0, DRAWN_NAMES, 0);
+            s->taught_at[k * LAND_NAME + LAND_NAME - 1] = 0;
+        }
     }
     MEND_INT(s->build_said, 0, BUILD_SAIDS - 1, 0);
     MEND_INT(s->build_undos, 0, DRAFT_UNDO_MOST, 0);

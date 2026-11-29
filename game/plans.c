@@ -843,6 +843,29 @@ static int plan_missing(int i) {
     return missing;
 }
 
+/* ---- What residents taught --------------------------------------------- */
+
+/* The notebook's instructions are not plans: they are what residents
+ * taught the player of the crafts (society.c), read from the open world
+ * and kept nowhere new. The host tells each player's seat what and by whom
+ * (Seat.taught*), every second or so, and their screens show it. */
+_Static_assert(TAUGHT_CRAFTS == JOB_SMITH - JOB_COOK + 1 && sizeof(((Seat*)0)->taught_at) == TAUGHT_CRAFTS * LAND_NAME,
+               "the seat tells a teacher for each craft");
+#define TAUGHT_EVERY 30 /* steps between two looks */
+
+static void notebook_taught_note(int frame) {
+    if (frame % TAUGHT_EVERY) return;
+    uint32_t crafts = society_taught(me->id);
+    me->taught = 0;
+    memset(me->taught_by, 0, sizeof me->taught_by);
+    memset(me->taught_at, 0, sizeof me->taught_at);
+    for (int k = 0; k < TAUGHT_CRAFTS; k++) {
+        if (!(crafts & 1u << (JOB_COOK + k))) continue;
+        me->taught |= 1 << k;
+        me->taught_by[k] = society_teacher(me->id, JOB_COOK + k, me->taught_at + k * LAND_NAME);
+    }
+}
+
 /* ---- In the save ---------------------------------------------------------- */
 
 /* Every notebook and every plan put in the world as bytes, for the save

@@ -567,6 +567,13 @@ static void test_inventory(void) {
     EXPECT(drop_for(GRASS) == DIRT && drop_for(STONE) == STONE && drop_for(WATER) == AIR && drop_for(AIR) == AIR);
     EXPECT(food_value(STICK) == 0 && food_value(BERRIES) > 0);
     EXPECT(food_value(FRIED_MEAT) > food_value(COOKED_MEAT) && food_value(COOKED_MEAT) > food_value(RAW_MEAT));
+    /* An egg is cooked at a campfire, and cooked it fills more. */
+    EXPECT(food_value(COOKED_EGG) > food_value(EGG) && food_value(EGG) > 0);
+    int egg_at = -1;
+    for (int r = 0; r < UI_RECIPES; r++)
+        if (palette[ui_recipes[r].output] == COOKED_EGG) egg_at = r;
+    EXPECT(egg_at >= 0 && palette[ui_recipes[egg_at].station] == CAMPFIRE && palette[ui_recipes[egg_at].input[0]] == EGG &&
+           ui_recipes[egg_at].amount[0] == 1);
 
     /* Stone needs a pickaxe; wood comes down by hand, faster with an axe. */
     memset(me->inventory, 0, sizeof me->inventory);
@@ -12165,6 +12172,21 @@ static void test_furnace_feed(void) {
            world_options[line].category == WOPT_FIRE && !strcmp(world_options[line].env, "WARDLIGHT_FURNACES") &&
            !strcmp(world_options[line].env_values[1], "burn") && world_options[line].env_values[0] == NULL);
 
+    /* A campfire takes coal with the world's furnaces always hot: a lump a
+     * touch; a stick in hand, the recipes open. */
+    laws_options(NULL, NULL, NULL);
+    set_block(20, 4, 18, CAMPFIRE);
+    me->inventory[COAL] = 1;
+    me->inventory[STICK] = 1;
+    io.selected = palette_index(COAL);
+    io.places++;
+    step_use(&g, &io);
+    k = laws_find(20, 4, 18);
+    EXPECT(me->inventory[COAL] == 0 && me->station_opens == opens + 3 && k >= 0 && place_heat.hot[k].fuel > 0);
+    io.selected = palette_index(STICK);
+    io.places++;
+    step_use(&g, &io);
+    EXPECT(me->inventory[STICK] == 1 && me->station_opens == opens + 4);
     laws_options(NULL, NULL, NULL);
     set_block(20, 4, 18, AIR);
     memset(me->inventory, 0, sizeof me->inventory);
@@ -14708,7 +14730,34 @@ static void test_society_crafts(void) {
     EXPECT(society_craft_dealt(2, one) < 0 && society_craft_dealt(2, one) < 0);
     EXPECT(society_craft_dealt(2, one) == TALK_TEACH_COOK && society_craft_dealt(2, one) < 0);
     EXPECT((society_taught(one) & (1u << JOB_COOK)) && !(society_taught(other) & (1u << JOB_COOK)));
+    /* Their notebook's instructions: the craft, who taught it and their
+     * village, told in the seat every TAUGHT_EVERY steps, read from the
+     * world (plans.c); the build view carries it to the app. */
+    {
+        LandInst kept = land_insts[0];
+        int village = soc_places[c->home - 1].village;
+        land_insts[0].used = 1;
+        snprintf(land_insts[0].name, sizeof land_insts[0].name, "Vila do Teste");
+        soc_places[c->home - 1].village = 1;
+        me->taught = 5, me->taught_by[0] = 0;
+        notebook_taught_note(1); /* not its step: nothing told */
+        EXPECT(me->taught == 5);
+        notebook_taught_note(TAUGHT_EVERY);
+        EXPECT(me->taught == 1 && me->taught_by[0] == 1 + c->name % DRAWN_NAMES && !strcmp(me->taught_at, "Vila do Teste") &&
+               !me->taught_by[1] && !me->taught_at[LAND_NAME]);
+        Seat mended = *me;
+        mend_seat(&mended);
+        EXPECT(mended.taught == 1 && mended.taught_by[0] == me->taught_by[0] && !strcmp(mended.taught_at, "Vila do Teste"));
+        mended.taught = 99, mended.taught_by[2] = 500;
+        memset(mended.taught_at + LAND_NAME, 'x', LAND_NAME);
+        mend_seat(&mended);
+        EXPECT(mended.taught == 0 && mended.taught_by[2] == 0 && strlen(mended.taught_at + LAND_NAME) == LAND_NAME - 1);
+        land_insts[0] = kept;
+        soc_places[c->home - 1].village = (uint16_t)village;
+    }
     EXPECT(society_craft_dealt(2, other) < 0 && c->dealt == 1);
+    notebook_taught_note(0); /* the cook traded since with another: still taught, by someone now forgotten */
+    EXPECT(me->taught == 1 && me->taught_by[0] == 0 && !me->taught_at[0]);
     EXPECT(society_craft_dealt(1, one) < 0 || people[1].job == JOB_COOK); /* one with no craft teaches nothing */
     pl->glass = 1234;
     static uint8_t buf[1 << 20];
@@ -17188,6 +17237,37 @@ static void test_furnace(void) {
     k = laws_find(20, 11, 20);
     EXPECT(k >= 0 && heat_in[0].hot[k].fuel == fuel && heat_in[0].hot[k].grade == grade && heat_in[0].hot[k].t == t);
     unlink(path);
+    /* A campfire is always lit, fed or not and whatever the world's
+     * furnaces do; coal makes it hotter while it lasts and wood does not, a
+     * few loads at most; spent, it is back to its own heat; the save keeps
+     * what is left on it. */
+    heat_world(20.5f, 24.5f);
+    set_block(20, 11, 20, CAMPFIRE);
+    set_block(20, 12, 20, STONE);
+    heat_steps(30 * 60);
+    float plain_top = laws_temp_at(20, 12, 20);
+    EXPECT(laws_temp_at(20, 11, 20) == laws_source(CAMPFIRE) && plain_top > 100);
+    EXPECT(laws_feed(20, 11, 20, WOOD, 1) == 0 && laws_feed(20, 11, 20, STICK, 1) == 0);
+    for (int i = 0; i < 4; i++) EXPECT(laws_feed(20, 11, 20, COAL, 1) > 0);
+    EXPECT(laws_feed(20, 11, 20, COAL, 1) == 0); /* full */
+    k = laws_find(20, 11, 20);
+    EXPECT(k >= 0 && heat_in[0].hot[k].kind == HOT_SOURCE && heat_in[0].hot[k].t > 1000 && heat_in[0].hot[k].t < 1200);
+    heat_steps(30 * 60);
+    EXPECT(laws_temp_at(20, 12, 20) > plain_top + 150); /* what is over it gets hotter */
+    k = laws_find(20, 11, 20);
+    fuel = k >= 0 ? heat_in[0].hot[k].fuel : -1;
+    t = k >= 0 ? heat_in[0].hot[k].t : -1;
+    EXPECT(fuel > 0 && save_as(path, &p));
+    laws_reset();
+    EXPECT(load_into(path, &q));
+    k = laws_find(20, 11, 20);
+    EXPECT(k >= 0 && heat_in[0].hot[k].kind == HOT_SOURCE && heat_in[0].hot[k].fuel == fuel && heat_in[0].hot[k].grade == 30 &&
+           heat_in[0].hot[k].t == t);
+    unlink(path);
+    heat_steps(30 * 1300); /* four lumps, some twenty minutes */
+    k = laws_find(20, 11, 20);
+    EXPECT(k >= 0 && heat_in[0].hot[k].fuel == 0 && heat_in[0].hot[k].t == laws_source(CAMPFIRE));
+    EXPECT(laws_feed(20, 11, 20, COAL, 1) > 0); /* empty, it takes coal again */
     laws_furnaces_burn = 0;
     flat_world(0);
 }

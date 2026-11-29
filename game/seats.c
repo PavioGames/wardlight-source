@@ -20,6 +20,8 @@
 #define PLAYER_NAME 24 /* bytes of a player's name, with the ending zero */
 #define LAND_SHOWN 8   /* land rectangles a player's screen draws the edges of (land_border, land.c) */
 
+#define TAUGHT_CRAFTS 3 /* the crafts a resident teaches (society.c): cook, glass, smith */
+
 /* What the last survivor to speak said to a player, for whoever shows their
  * screen: the rules only say who and about what, and what can be dealt
  * (step.c copies it into SharedIo when heard_count changes). */
@@ -175,6 +177,14 @@ typedef struct {
     int plan_offer_from;
     char plan_offer_name[24]; /* PLAN_NAME */
     int plan_offer_size[3];
+    /* What residents taught them of the crafts (society.c), told by the
+     * host for their notebook's instructions: a bit for each craft from the
+     * cook's (TAUGHT_CRAFTS: cook, glass, smith); for each, 1 + the name
+     * of who taught it (DRAWN_NAMES; 0: no one living remembers) and their
+     * village's name (LAND_NAME bytes each, a flat list; none: empty). */
+    int taught;
+    int taught_by[TAUGHT_CRAFTS];
+    char taught_at[TAUGHT_CRAFTS * 32]; /* LAND_NAME each */
     /* The land's edges their screen draws (land_border, land.c): the
      * rectangles of the claims near them, inclusive columns, and whether
      * they may build in each; filled only while it matters (a tool in hand,

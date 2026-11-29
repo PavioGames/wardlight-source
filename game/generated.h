@@ -382,6 +382,7 @@ enum {
     STR_item_chisel,
     STR_item_hammer,
     STR_item_egg,
+    STR_item_cooked_egg,
     STR_item_pocket_key,
     STR_item_draft_board,
     STR_item_ante_key,
@@ -513,6 +514,14 @@ enum {
     STR_blocks_build_notebook_give_none,
     STR_blocks_build_tab_buildings,
     STR_blocks_build_tab_objects,
+    STR_blocks_build_tab_taught,
+    STR_blocks_build_taught_none,
+    STR_blocks_build_taught_cook,
+    STR_blocks_build_taught_glass,
+    STR_blocks_build_taught_smith,
+    STR_blocks_build_taught_by,
+    STR_blocks_build_taught_by_at,
+    STR_blocks_build_taught_by_someone,
     STR_blocks_build_notebook_tag,
     STR_blocks_build_notebook_open_tag,
     STR_blocks_build_notebook_up,
@@ -1021,6 +1030,7 @@ static const char* const string_names[STR_COUNT] = {
     "item_chisel",
     "item_hammer",
     "item_egg",
+    "item_cooked_egg",
     "item_pocket_key",
     "item_draft_board",
     "item_ante_key",
@@ -1152,6 +1162,14 @@ static const char* const string_names[STR_COUNT] = {
     "blocks_build_notebook_give_none",
     "blocks_build_tab_buildings",
     "blocks_build_tab_objects",
+    "blocks_build_tab_taught",
+    "blocks_build_taught_none",
+    "blocks_build_taught_cook",
+    "blocks_build_taught_glass",
+    "blocks_build_taught_smith",
+    "blocks_build_taught_by",
+    "blocks_build_taught_by_at",
+    "blocks_build_taught_by_someone",
     "blocks_build_notebook_tag",
     "blocks_build_notebook_open_tag",
     "blocks_build_notebook_up",
@@ -1659,6 +1677,7 @@ static const char* const strings_en[STR_COUNT] = {
     "Chisel",
     "Hammer",
     "Egg",
+    "Cooked egg",
     "Pocket key",
     "Drafting board",
     "Antessala key",
@@ -1790,6 +1809,14 @@ static const char* const strings_en[STR_COUNT] = {
     "Nobody else is playing.",
     "Buildings",
     "Objects",
+    "Instructions",
+    "No resident has taught you anything yet. Trade three times in a row with a cook, a glassmaker or a smith, and they will show you how it is done.",
+    "Cooking",
+    "Glassmaking",
+    "Smithing",
+    "Taught by %s",
+    "Taught by %s, of %s",
+    "Taught by a resident",
     "Tag (a tree: metal/pipe)",
     "Open",
     "Back",
@@ -2296,6 +2323,7 @@ static const char* const strings_pt[STR_COUNT] = {
     "Formão",
     "Martelo",
     "Ovo",
+    "Ovo cozido",
     "Chave de bolso",
     "Prancheta",
     "Chave de Antessala",
@@ -2427,6 +2455,14 @@ static const char* const strings_pt[STR_COUNT] = {
     "Mais ninguém está jogando.",
     "Construções",
     "Objetos",
+    "Instruções",
+    "Nenhum morador te ensinou nada ainda. Troque três vezes seguidas com um cozinheiro, um vidreiro ou um ferreiro, e ele mostra como se faz.",
+    "Cozinhar",
+    "Fazer vidro",
+    "Forjar",
+    "Ensinado por %s",
+    "Ensinado por %s, de %s",
+    "Ensinado por um morador",
     "Etiqueta (em árvore: metal/cano)",
     "Abrir",
     "Voltar",
@@ -2692,7 +2728,7 @@ typedef struct {
     int kind;                /* THING_* */
 } UiThing;
 
-#define UI_THINGS 57
+#define UI_THINGS 58
 static const UiThing ui_things[UI_THINGS] = { /* in palette order */
     {STR_block_planks, 0xFFB38A52u, 0xFF7A5C34u, THING_BLOCK}, /* PLANKS */
     {STR_block_stone_bricks, 0xFF8F8F8Fu, 0xFF5E5E5Eu, THING_BLOCK}, /* STONE_BRICKS */
@@ -2751,6 +2787,7 @@ static const UiThing ui_things[UI_THINGS] = { /* in palette order */
     {STR_item_ante_key, 0xFF6E7A8Cu, 0xFFA0E8FFu, THING_TOOL}, /* ANTE_KEY */
     {STR_item_hammer, 0xFF7D828Au, 0xFF7A5230u, THING_TOOL}, /* HAMMER */
     {STR_item_egg, 0xFFF2E8D2u, 0xFFD9C8A6u, THING_FOOD}, /* EGG */
+    {STR_item_cooked_egg, 0xFFFBF8F0u, 0xFFF2B630u, THING_FOOD}, /* COOKED_EGG */
 };
 
 /* The things' icons, as the app draws them (ThingIconShapes.kt): filled
@@ -2762,7 +2799,7 @@ typedef struct {
     uint16_t first, count; /* in ui_icon_points, pairs */
 } UiIconShape;
 
-#define UI_ICON_SHAPES 274
+#define UI_ICON_SHAPES 276
 static const UiIconShape ui_icon_shapes[UI_ICON_SHAPES] = {
     {0, 0xFFB38A52u, 0, 4}, /* PLANKS */
     {0, 0xFF6E532Fu, 4, 4}, /* PLANKS */
@@ -3038,8 +3075,10 @@ static const UiIconShape ui_icon_shapes[UI_ICON_SHAPES] = {
     {55, 0xFFA2A6ACu, 5436, 4}, /* HAMMER */
     {56, 0xFFF2E8D2u, 5440, 65}, /* EGG */
     {56, 0xFFD9C8A6u, 5505, 33}, /* EGG */
+    {57, 0xFFFBF8F0u, 5538, 65}, /* COOKED_EGG */
+    {57, 0xFFF2B630u, 5603, 48}, /* COOKED_EGG */
 };
-#define UI_ICON_POINTS 5538
+#define UI_ICON_POINTS 5651
 static const float ui_icon_points[UI_ICON_POINTS * 2] = {
     0.08f, 0.3f, 0.5f, 0.54f, 0.5f, 0.94f, 0.08f, 0.7f, 0.92f, 0.3f, 0.5f, 0.54f, 0.5f, 0.94f, 0.92f, 0.7f,
     0.5f, 0.06f, 0.92f, 0.3f, 0.5f, 0.54f, 0.08f, 0.3f, 0.0701f, 0.4494f, 0.4901f, 0.6894f, 0.5099f, 0.6546f, 0.0899f, 0.4146f,
@@ -3733,11 +3772,25 @@ static const float ui_icon_points[UI_ICON_POINTS * 2] = {
     0.3836f, 0.783f, 0.4f, 0.795f, 0.4173f, 0.8055f, 0.4355f, 0.8147f, 0.4546f, 0.8224f, 0.4744f, 0.8287f, 0.4949f, 0.8337f, 0.516f, 0.8372f,
     0.5377f, 0.8393f, 0.56f, 0.84f, 0.538f, 0.8323f, 0.5168f, 0.8241f, 0.4966f, 0.8154f, 0.4772f, 0.8062f, 0.4586f, 0.7966f, 0.4408f, 0.7866f,
     0.4238f, 0.776f, 0.4075f, 0.765f, 0.3919f, 0.7535f, 0.377f, 0.7416f, 0.3627f, 0.7291f, 0.3491f, 0.7163f, 0.336f, 0.7029f, 0.3235f, 0.6891f,
-    0.3115f, 0.6748f, 0.3f, 0.66f,
+    0.3115f, 0.6748f, 0.3f, 0.66f, 0.2f, 0.5f, 0.1957f, 0.4637f, 0.1974f, 0.4298f, 0.2047f, 0.3983f, 0.2169f, 0.3694f, 0.2335f, 0.343f,
+    0.2541f, 0.3193f, 0.2781f, 0.2983f, 0.305f, 0.28f, 0.3342f, 0.2645f, 0.3652f, 0.252f, 0.3975f, 0.2423f, 0.4306f, 0.2356f, 0.4639f, 0.232f,
+    0.497f, 0.2315f, 0.5292f, 0.2341f, 0.56f, 0.24f, 0.5998f, 0.2491f, 0.6368f, 0.2613f, 0.6707f, 0.2763f, 0.7016f, 0.2941f, 0.7293f, 0.3142f,
+    0.7537f, 0.3367f, 0.7748f, 0.3612f, 0.7925f, 0.3875f, 0.8067f, 0.4155f, 0.8172f, 0.4449f, 0.8241f, 0.4755f, 0.8272f, 0.5072f, 0.8264f, 0.5397f,
+    0.8217f, 0.5728f, 0.8129f, 0.6063f, 0.8f, 0.64f, 0.7823f, 0.6721f, 0.7596f, 0.7009f, 0.7326f, 0.7264f, 0.7019f, 0.7484f, 0.6681f, 0.7671f,
+    0.632f, 0.7824f, 0.594f, 0.7942f, 0.555f, 0.8025f, 0.5155f, 0.8073f, 0.4762f, 0.8086f, 0.4377f, 0.8062f, 0.4006f, 0.8003f, 0.3657f, 0.7908f,
+    0.3335f, 0.7775f, 0.3047f, 0.7606f, 0.28f, 0.74f, 0.2661f, 0.725f, 0.2544f, 0.71f, 0.2446f, 0.695f, 0.2366f, 0.68f, 0.23f, 0.665f,
+    0.2248f, 0.65f, 0.2207f, 0.635f, 0.2175f, 0.62f, 0.215f, 0.605f, 0.213f, 0.59f, 0.2113f, 0.575f, 0.2097f, 0.56f, 0.208f, 0.545f,
+    0.2059f, 0.53f, 0.2033f, 0.515f, 0.2f, 0.5f, 0.65f, 0.52f, 0.6487f, 0.5396f, 0.6449f, 0.5588f, 0.6386f, 0.5774f, 0.6299f, 0.595f,
+    0.619f, 0.6113f, 0.6061f, 0.6261f, 0.5913f, 0.639f, 0.575f, 0.6499f, 0.5574f, 0.6586f, 0.5388f, 0.6649f, 0.5196f, 0.6687f, 0.5f, 0.67f,
+    0.4804f, 0.6687f, 0.4612f, 0.6649f, 0.4426f, 0.6586f, 0.425f, 0.6499f, 0.4087f, 0.639f, 0.3939f, 0.6261f, 0.381f, 0.6113f, 0.3701f, 0.595f,
+    0.3614f, 0.5774f, 0.3551f, 0.5588f, 0.3513f, 0.5396f, 0.35f, 0.52f, 0.3513f, 0.5004f, 0.3551f, 0.4812f, 0.3614f, 0.4626f, 0.3701f, 0.445f,
+    0.381f, 0.4287f, 0.3939f, 0.4139f, 0.4087f, 0.401f, 0.425f, 0.3901f, 0.4426f, 0.3814f, 0.4612f, 0.3751f, 0.4804f, 0.3713f, 0.5f, 0.37f,
+    0.5196f, 0.3713f, 0.5388f, 0.3751f, 0.5574f, 0.3814f, 0.575f, 0.3901f, 0.5913f, 0.401f, 0.6061f, 0.4139f, 0.619f, 0.4287f, 0.6299f, 0.445f,
+    0.6386f, 0.4626f, 0.6449f, 0.4812f, 0.6487f, 0.5004f,
 };
 
 /* Their names in data packs and scripts (BuildBlock's, lower case). */
-static const char* const ui_thing_names[UI_THINGS] = {"planks", "stone_bricks", "bricks", "glass", "roof", "plaster", "lamp", "wood", "stone", "dirt", "sand", "leaves", "shade", "kiln", "stove", "campfire", "stick", "flint", "knife", "saw", "axe", "pick", "berries", "raw_meat", "cooked_meat", "fried_meat", "fat", "hide", "wool", "coat", "chest", "portal_parts", "half_wood", "half_planks", "half_stone", "half_stone_bricks", "half_bricks", "half_glass", "workbench", "half_roof", "half_plaster", "chisel", "portal", "pocket_key", "lamppost", "crystal_shards", "concrete", "metal", "lit_window", "cot", "sign", "lume", "coal", "draft_board", "ante_key", "hammer", "egg"};
+static const char* const ui_thing_names[UI_THINGS] = {"planks", "stone_bricks", "bricks", "glass", "roof", "plaster", "lamp", "wood", "stone", "dirt", "sand", "leaves", "shade", "kiln", "stove", "campfire", "stick", "flint", "knife", "saw", "axe", "pick", "berries", "raw_meat", "cooked_meat", "fried_meat", "fat", "hide", "wool", "coat", "chest", "portal_parts", "half_wood", "half_planks", "half_stone", "half_stone_bricks", "half_bricks", "half_glass", "workbench", "half_roof", "half_plaster", "chisel", "portal", "pocket_key", "lamppost", "crystal_shards", "concrete", "metal", "lit_window", "cot", "sign", "lume", "coal", "draft_board", "ante_key", "hammer", "egg", "cooked_egg"};
 
 typedef struct {
     int8_t input[2], amount[2]; /* palette indices (-1: none) and how many */
@@ -3747,7 +3800,7 @@ typedef struct {
     int8_t note;                /* the note the player must have read to know it, -1: none */
 } UiRecipe;
 
-#define UI_RECIPES 29
+#define UI_RECIPES 30
 static const UiRecipe ui_recipes[UI_RECIPES] = {
     {{16, 17}, {1, 1}, 18, 1, -1, -1, 0, -1},
     {{16, 17}, {2, 2}, 21, 1, -1, -1, 0, -1},
@@ -3774,6 +3827,7 @@ static const UiRecipe ui_recipes[UI_RECIPES] = {
     {{9, 10}, {2, 1}, 2, 2, 13, -1, 0, -1},
     {{10, 8}, {1, 1}, 5, 2, 13, -1, 0, -1},
     {{23, -1}, {1, 0}, 24, 1, 15, -1, 0, -1},
+    {{56, -1}, {1, 0}, 57, 1, 15, -1, 0, -1},
     {{23, 26}, {1, 1}, 25, 2, 14, -1, 0, -1},
     {{6, 3}, {2, 4}, 31, 1, -1, -1, 1, 9},
     {{31, 6}, {3, 1}, 43, 1, -1, -1, 1, 9},

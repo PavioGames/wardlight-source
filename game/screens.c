@@ -543,6 +543,7 @@ static int seen_build_refusals, seen_build_closes; /* the build mode (build.c): 
 static int seen_build_said; /* its notices (drafts.c, Seat.build_said_n) */
 static int seen_plan_offer; /* the plan offered to them (Seat.plan_offer_from) already shown */
 static int build_plan_chosen; /* the notebook's plan the keys [ and ] chose */
+static int build_taught_shown; /* the notebook shows its third tab, the instructions (only on this screen) */
 
 /* What a notice of the build mode says (BUILD_SAID_*, build.c), or 0. */
 static int build_said_text(int said) {
@@ -1053,6 +1054,39 @@ static int build_plans_shown(const Notebook* nb, int* shown) {
     return n;
 }
 
+/* The notebook's instructions on the game's own screens: what residents
+ * taught this player of their crafts (Seat.taught*, told by the host),
+ * each the craft, who taught it and the way it is done, as they said it. */
+static void draw_build_taught(float x, float y, float width, float size) {
+    static const int crafts[TAUGHT_CRAFTS] = {STR_blocks_build_taught_cook, STR_blocks_build_taught_glass, STR_blocks_build_taught_smith};
+    static const char* const kinds[TAUGHT_CRAFTS] = {"teach_cook", "teach_glass", "teach_smith"};
+    float s = ui_s;
+    char line[160];
+    snprintf(line, sizeof line, "%s · %s", T(STR_blocks_build_notebook), T(STR_blocks_build_tab_taught));
+    ui_label(x, y, size, 0xFFFFE3A8, line);
+    y += 12 * s;
+    if (!me->taught) {
+        ui_wrapped(x, y, width, size, 0xB0FFFFFF, T(STR_blocks_build_taught_none), 1);
+        return;
+    }
+    const char* const* names = TA(STRA_surv_names);
+    const char* const* lists[1] = {TA(STRA_soc_talk_lines)};
+    int nn = array_size(names);
+    for (int k = 0; k < TAUGHT_CRAFTS; k++) {
+        if (!(me->taught & 1 << k)) continue;
+        int who = me->taught_by[k] - 1;
+        const char* village = me->taught_at + k * LAND_NAME;
+        char by[96];
+        if (who < 0 || who >= nn) snprintf(by, sizeof by, "%s", T(STR_blocks_build_taught_by_someone));
+        else if (!village[0]) snprintf(by, sizeof by, T(STR_blocks_build_taught_by), names[who]);
+        else snprintf(by, sizeof by, T(STR_blocks_build_taught_by_at), names[who], village);
+        snprintf(line, sizeof line, "%s · %s", T(crafts[k]), by);
+        ui_label(x, y, size, 0xFFFFFFFF, line);
+        y += 11 * s;
+        y = ui_wrapped(x, y, width, size, 0xB0FFFFFF, survivor_line(lists, 1, kinds[k], 0), 1) + 4 * s;
+    }
+}
+
 /* The build mode's bar on the game's own screens (the PC): the tools, the
  * one in use lit; what may be undone and redone; the copy; the notebook's
  * plans, the one chosen lit; and the keys. */
@@ -1078,6 +1112,11 @@ static void draw_build_bar(SharedIo* io) {
     const Notebook* nb = notebook_of(me->id, 0);
     int tab = nb ? nb->cur_kind : NOTEBOOK_BUILDINGS, shown[PLANS_EACH], count = build_plans_shown(nb, shown);
     float ny = y + 28 * s;
+    if (build_taught_shown) {
+        draw_build_taught(8 * s, ny, ui_w - 16 * s, size);
+        ui_wrapped(8 * s, ui_h - 54 * s, ui_w - 16 * s, size, 0xC0FFFFFF, T(STR_blocks_build_keys), 1);
+        return;
+    }
     snprintf(line, sizeof line, "%s · %s%s%s", T(STR_blocks_build_notebook),
              T(tab == NOTEBOOK_OBJECTS ? STR_blocks_build_tab_objects : STR_blocks_build_tab_buildings), nb && nb->cur_tag[0] ? " › " : "",
              nb ? nb->cur_tag : "");
@@ -1103,14 +1142,19 @@ static void build_keys(SharedIo* io) {
     if (key_down(BLOCKS_KEY_BUILD_TOOL)) io->build_tool = (uint8_t)((tool + 1) % tools);
     if (key_down(BLOCKS_KEY_BUILD_TOOL_BACK)) io->build_tool = (uint8_t)((tool + tools - 1) % tools);
     const Notebook* nb = notebook_of(me->id, 0);
-    int shown[PLANS_EACH], count = build_plans_shown(nb, shown), all = nb ? nb->count : 0;
+    int shown[PLANS_EACH], count = build_taught_shown ? 0 : build_plans_shown(nb, shown), all = nb ? nb->count : 0;
     if (key_down(BLOCKS_KEY_BUILD_NEXT) && count) build_plan_chosen = (build_plan_chosen + 1) % count;
     if (key_down(BLOCKS_KEY_BUILD_PREV) && count) build_plan_chosen = (build_plan_chosen + count - 1) % count;
     if (build_plan_chosen >= count) build_plan_chosen = count ? count - 1 : 0;
     char words[CHAT_TEXT];
-    if (key_down(BLOCKS_KEY_BUILD_TAB)) { /* the other tab, at its top */
-        snprintf(words, sizeof words, "f%d:", nb && nb->cur_kind == NOTEBOOK_OBJECTS ? NOTEBOOK_BUILDINGS : NOTEBOOK_OBJECTS);
-        chat_send(SAY_PLAN, words);
+    if (key_down(BLOCKS_KEY_BUILD_TAB)) { /* the next tab, at its top: buildings, objects, the instructions */
+        int objects = nb && nb->cur_kind == NOTEBOOK_OBJECTS;
+        if (objects && !build_taught_shown) build_taught_shown = 1;
+        else {
+            build_taught_shown = 0;
+            snprintf(words, sizeof words, "f%d:", objects ? NOTEBOOK_BUILDINGS : NOTEBOOK_OBJECTS);
+            chat_send(SAY_PLAN, words);
+        }
         build_plan_chosen = 0;
     }
     if (key_down(BLOCKS_KEY_BUILD_KEEP)) {
