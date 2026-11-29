@@ -1153,4 +1153,15 @@
     <string name="blocks_setting_volume_residents" tools:ignore="UnusedResources">Moradores</string>
     <string name="blocks_setting_volume_players" tools:ignore="UnusedResources">Jogadores</string>
     <string name="blocks_setting_mute_away" tools:ignore="UnusedResources">Silenciar em segundo plano</string>
+    <string name="blocks_backup_title">Levar tudo para outro aparelho</string>
+    <string name="blocks_backup_export">Exportar tudo</string>
+    <string name="blocks_backup_import">Importar</string>
+    <string name="blocks_backup_exported">%1$d mundos e o seu perfil foram para o arquivo.</string>
+    <string name="blocks_backup_imported">%1$d mundos chegaram.</string>
+    <string name="blocks_backup_failed">Não deu: o arquivo não é uma exportação do Wardlight, ou é grande demais.</string>
+    <string name="blocks_backup_hint">Um arquivo com todos os seus mundos e o seu perfil (nome, voz, caderno). Guarde-o antes de instalar uma versão que pede para desinstalar esta, e depois importe.</string>
+    <string name="blocks_backup_profile_ask">Trazer também o perfil?</string>
+    <string name="blocks_backup_profile_text">O nome, a voz, o número pelo qual quem hospeda te reconhece e o caderno de plantas do arquivo vão substituir os deste aparelho.</string>
+    <string name="blocks_backup_profile_yes">Trazer</string>
+    <string name="blocks_backup_profile_no">Só os mundos</string>
 </resources>

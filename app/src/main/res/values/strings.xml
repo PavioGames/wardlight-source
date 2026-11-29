@@ -1160,4 +1160,15 @@
     <string name="blocks_setting_volume_residents" tools:ignore="UnusedResources">Residents</string>
     <string name="blocks_setting_volume_players" tools:ignore="UnusedResources">Players</string>
     <string name="blocks_setting_mute_away" tools:ignore="UnusedResources">Silent in the background</string>
+    <string name="blocks_backup_title">Take everything to another device</string>
+    <string name="blocks_backup_export">Export everything</string>
+    <string name="blocks_backup_import">Import</string>
+    <string name="blocks_backup_exported">%1$d worlds and your profile went into the file.</string>
+    <string name="blocks_backup_imported">%1$d worlds came in.</string>
+    <string name="blocks_backup_failed">That did not work: the file is not a Wardlight export, or it is too big.</string>
+    <string name="blocks_backup_hint">One file with all your worlds and your profile (name, voice, notebook). Keep it before installing a version that asks to uninstall this one, then import it.</string>
+    <string name="blocks_backup_profile_ask">Bring the profile too?</string>
+    <string name="blocks_backup_profile_text">The name, the voice, the number hosts know you by and the notebook of plans from the file will take the place of this phone\'s.</string>
+    <string name="blocks_backup_profile_yes">Bring it</string>
+    <string name="blocks_backup_profile_no">Only the worlds</string>
 </resources>

@@ -43,6 +43,15 @@ class BlocksProfile(context: Context) {
         get() = Voice.entries.firstOrNull { it.code == prefs.getString(KEY_VOICE, null) } ?: Voice.FEMALE
         set(value) = prefs.edit(commit = true) { putString(KEY_VOICE, value.code) }
 
+    /** A profile brought from another device (BlocksBackup): its name, voice and number become this one's. */
+    fun restore(name: String, voice: String, id: Long) {
+        prefs.edit(commit = true) {
+            putString(KEY_NAME, clean(name))
+            putString(KEY_VOICE, if (voice == Voice.MALE.code) Voice.MALE.code else Voice.FEMALE.code)
+            if (id > 0) putLong(KEY_ID, id)
+        }
+    }
+
     /** For the menu's report: the name's length only, whether the file holds what is shown, the voice, a number or not. */
     fun describe(): String {
         val shown = name

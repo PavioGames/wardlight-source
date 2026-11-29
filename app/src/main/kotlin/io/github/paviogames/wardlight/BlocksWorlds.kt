@@ -140,6 +140,9 @@ class BlocksWorlds(private val directory: File) {
         if (!tmp.renameTo(File(directory, id + META))) tmp.delete()
     }
 
+    /** An id no world here has, for a world brought from elsewhere (BlocksBackup). */
+    fun freshId(): String = newId()
+
     private fun newId(): String {
         var id = "w${System.currentTimeMillis()}"
         while (File(directory, id + META).exists()) id += "x"

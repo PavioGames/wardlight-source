@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -179,6 +180,8 @@ fun BlocksHomeScreen(config: () -> BlocksConfig, modifier: Modifier = Modifier) 
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         else -> {
+            // Everything on this phone as one file, to take to another or keep across a new install.
+            BackupSection(store) { worlds = store.list() }
             // For testers: the heavy load, the game's own screens and the time of day.
             TextButton(onClick = { testOptions = !testOptions }) {
                 Text(stringResource(if (testOptions) R.string.blocks_test_options_hide else R.string.blocks_test_options))
@@ -998,3 +1001,84 @@ private fun ChoiceRow(label: Int, choices: List<Pair<Int, Int>>, chosen: Int, on
         }
     }
 }
+
+/**
+ * Taking everything elsewhere (BlocksBackup): the worlds and the profile as
+ * one file, and bringing such a file in. The profile comes in only when asked:
+ * it takes the place of this phone's.
+ */
+@Composable
+private fun BackupSection(store: BlocksWorlds, onWorlds: () -> Unit) {
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var message by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var broughtProfile by remember { mutableStateOf<io.github.paviogames.wardlight.BlocksBackup.Profile?>(null) }
+    val exported = stringResource(R.string.blocks_backup_exported)
+    val imported = stringResource(R.string.blocks_backup_imported)
+    val failed = stringResource(R.string.blocks_backup_failed)
+    val notebook = java.io.File(context.filesDir, "notebook.wnb")
+    val worldsDir = java.io.File(context.filesDir, "blocks-worlds")
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        busy = true
+        scope.launch {
+            message = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val profile = BlocksProfile(context)
+                    val p = io.github.paviogames.wardlight.BlocksBackup.Profile(profile.name, profile.voice.code, profile.id,
+                        notebook.takeIf { it.isFile }?.readBytes())
+                    context.contentResolver.openOutputStream(uri)?.use { io.github.paviogames.wardlight.BlocksBackup.write(it, worldsDir, p) }
+                        ?: error("no file")
+                }.fold({ exported.format(it) }, { failed })
+            }
+            busy = false
+        }
+    }
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        busy = true
+        scope.launch {
+            val read = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    worldsDir.mkdirs()
+                    context.contentResolver.openInputStream(uri)?.use {
+                        io.github.paviogames.wardlight.BlocksBackup.read(it, worldsDir) { store.freshId() }
+                    } ?: error("no file")
+                }.getOrNull()
+            }
+            message = if (read == null) failed else imported.format(read.worlds)
+            broughtProfile = read?.profile
+            busy = false
+            onWorlds()
+        }
+    }
+    Text(stringResource(R.string.blocks_backup_title), style = MaterialTheme.typography.titleSmall)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(enabled = !busy, onClick = { save.launch("wardlight-${java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date())}.zip") }) {
+            Text(stringResource(R.string.blocks_backup_export))
+        }
+        OutlinedButton(enabled = !busy, onClick = { open.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }) {
+            Text(stringResource(R.string.blocks_backup_import))
+        }
+    }
+    message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+    Text(stringResource(R.string.blocks_backup_hint), style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+    broughtProfile?.let { p ->
+        AlertDialog(
+            onDismissRequest = { broughtProfile = null },
+            title = { Text(stringResource(R.string.blocks_backup_profile_ask)) },
+            text = { Text(stringResource(R.string.blocks_backup_profile_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    BlocksProfile(context).restore(p.name, p.voice, p.id)
+                    p.notebook?.let { bytes -> runCatching { notebook.writeBytes(bytes) } }
+                    broughtProfile = null
+                }) { Text(stringResource(R.string.blocks_backup_profile_yes)) }
+            },
+            dismissButton = { TextButton(onClick = { broughtProfile = null }) { Text(stringResource(R.string.blocks_backup_profile_no)) } },
+        )
+    }
+}
+
