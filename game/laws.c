@@ -60,6 +60,17 @@
 static const float air_up = 10, air_side = 6, air_down = 3;
 static const float flame_up = 60, flame_side = 40, flame_down = 10;
 
+/* A furnace (a kiln, a stove) burns what it is fed: so many kilograms a
+ * second, giving each kilogram's megajoules, up to the heat of its flame,
+ * which is hotter the richer the fuel (coal near 1,800 degrees, wood
+ * near 850). Off in the game until feeding
+ * one is in it (laws_furnaces_burn): until then they stay warm as they
+ * stand, as before. */
+#define FIRE_RATE 1.8f   /* kilograms of fuel a fed furnace burns a second */
+#define FIRE_MOST 1900.0f /* degrees no flame of ours gets past */
+#define FIRE_PER_MJ 60.0f /* degrees a flame gets to for each megajoule a kilogram its fuel gives: richer, hotter */
+static int laws_furnaces_burn;
+
 /* Spreading fire: off in the game for now (see above); the tests turn it on. */
 static int laws_fire_spreads;
 
@@ -108,6 +119,7 @@ typedef struct {
     float holds; /* joules a degree: how much heat it holds */
     float fuel;  /* burning: kilograms left */
     double seen; /* laws_clock when it was last updated */
+    uint8_t grade; /* a fed furnace: megajoules a kilogram of what it burns (fuel is then joules left) */
 } Hot;
 
 typedef struct {
@@ -185,7 +197,7 @@ static int laws_add(int x, int y, int z, int m, float t, int kind) {
     }
     if (place_heat.count == LAWS_HOTS) return -1;
     int k = place_heat.count++;
-    place_heat.hot[k] = (Hot){(int16_t)x, (int16_t)y, (int16_t)z, (uint8_t)kind, (uint16_t)m, t, laws_holds_at(x, y, z, m), 0, laws_clock};
+    place_heat.hot[k] = (Hot){(int16_t)x, (int16_t)y, (int16_t)z, (uint8_t)kind, (uint16_t)m, t, laws_holds_at(x, y, z, m), 0, laws_clock, 0};
     uint32_t i = laws_slot_of(x, y, z);
     while (place_heat.slot[i] >= 0) i = (i + 1) & (LAWS_SLOTS - 1);
     place_heat.slot[i] = (int16_t)k;
@@ -306,6 +318,16 @@ static void laws_update(int k, float dt) {
         laws_drop(k);
         return;
     }
+    /* A fed furnace: what it burns this time warms it, up to the flame's heat. */
+    if (h->kind == HOT_PLAIN && h->fuel > 0 && h->grade) {
+        float e = fminf(h->fuel, FIRE_RATE * h->grade * 1e6f * dt);
+        h->fuel -= e;
+        if (h->fuel < 1) h->fuel = 0;
+        float room = (fminf(FIRE_MOST, FIRE_PER_MJ * h->grade) - h->t) * h->holds;
+        if (e > room) e = fmaxf(room, 0);
+        h->t += e / h->holds;
+        laws_flames_gave += e;
+    }
     int plain = h->kind == HOT_PLAIN, open = 0;
     float was = h->t;
     for (int f = 0; f < 6; f++) {
@@ -366,7 +388,7 @@ static void laws_update(int k, float dt) {
     }
     /* Let go near the air's temperature, unless it is being warmed (or
      * cooled) away from it: what a flame warms is kept from the start. */
-    if (fabsf(h->t - air) < LAWS_LET_GO && fabsf(h->t - air) <= fabsf(was - air)) {
+    if (fabsf(h->t - air) < LAWS_LET_GO && fabsf(h->t - air) <= fabsf(was - air) && h->fuel <= 0) {
         laws_given_out += (double)h->holds * (h->t - air);
         laws_drop(k);
     }
@@ -376,8 +398,8 @@ static void laws_update(int k, float dt) {
 static float laws_source(int b) {
     switch (b) {
     case CAMPFIRE: return 650;
-    case KILN: return 300;  /* lit as they stand, until they burn fuel (the furnace, later) */
-    case STOVE: return 200;
+    case KILN: return laws_furnaces_burn ? 0 : 300; /* lit as they stand, until feeding them is in the game */
+    case STOVE: return laws_furnaces_burn ? 0 : 200;
     case LAMP: return 45; /* a small flame behind glass: warm to the touch */
     default: return 0;
     }
@@ -424,6 +446,43 @@ static int laws_ignite(int x, int y, int z) {
     if (h->kind != HOT_PLAIN) return h->kind == HOT_BURNING;
     laws_kindle(h);
     return 1;
+}
+
+/* Kilograms of fuel a thing given to a furnace is: a lump of coal is a
+ * load, a stick a little, a log or a board much. 0: not fuel. */
+static float fuel_kg(int thing) {
+    switch (thing) {
+    case COAL: return 160; /* some ninety seconds in a furnace */
+    case STICK: return 5;
+    case WOOD: return 400;
+    case PLANKS: return 300;
+    case HALF_WOOD: return 200;
+    case HALF_PLANKS: return 150;
+    case LEAVES: return 30;
+    case FAT: return 10;
+    default: return 0;
+    }
+}
+
+/* Feeds the furnace at x, y, z (a kiln or a stove) with n of thing, to
+ * burn. Returns the joules it was given, 0 when it is not a furnace, what
+ * was given does not burn, or furnaces do not burn in this world yet. */
+static float laws_feed(int x, int y, int z, int thing, int n) {
+    int b = block_at(x, y, z);
+    if (!laws_furnaces_burn || n <= 0 || (b != KILN && b != STOVE) || thing <= AIR || thing >= THING_TYPES) return 0;
+    int fm = matter_of_block(thing);
+    float kg = fuel_kg(thing) * n, mj = fm > MATTER_NONE ? matters[fm].burns : 0;
+    if (kg <= 0 || mj <= 0) return 0;
+    int k = laws_find(x, y, z);
+    if (k < 0) k = laws_add(x, y, z, matter_at(x, y, z), laws_ambient(x, y, z), HOT_PLAIN);
+    if (k < 0) return 0;
+    Hot* h = &place_heat.hot[k];
+    if (h->kind != HOT_PLAIN) return 0;
+    float joules = kg * mj * 1e6f;
+    /* What burns now is the better of what is in it and what came. */
+    if (!h->grade || mj > h->grade) h->grade = (uint8_t)fminf(255, mj + 0.5f);
+    h->fuel += joules;
+    return joules;
 }
 
 /* Where the players are, for laws_near: gathered once a step. */

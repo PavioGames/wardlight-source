@@ -31,6 +31,7 @@ static void count_lamps_in(int ci, int cj) {
     const Dim* d = this_dim;
     int n = 0;
     if (slot_seen(d, ci, cj)->column) n = column_lights(slot_seen(d, ci, cj)->column);
+    else if (slot_seen(d, ci, cj)->journal) n = column_lights(column_peek(d, ci, cj)); /* its journal laid over what waits */
     else if (slot_seen(d, ci, cj)->packed) n = column_bytes_lights(slot_seen(d, ci, cj)->packed, slot_seen(d, ci, cj)->packed_size);
     else if (slot_seen(d, ci, cj)->disk.size) n = slot_seen(d, ci, cj)->lights; /* on the disk: as it was counted going there */
     int rx, rg, rz;

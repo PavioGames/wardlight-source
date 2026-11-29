@@ -712,6 +712,8 @@ private fun BlocksScreen(
     LaunchedEffect(stats.memoryCut >= VoiceTalk.MEMORY_CUT_VOICE) { voiceChat.talk.prepare(stats.memoryCut) } // the models open ahead
     // Other players' says (game/voice.c), and alone the player's own if asked: said aloud in the residents' voice.
     LaunchedEffect(settings.voiceEcho) { runCatching { NativeGame.voiceEcho(settings.voiceEcho) } }
+    // Played together, a fast device also hears with no list, for the other players (VoiceSpeed).
+    LaunchedEffect(shared) { voiceChat.talk.together = shared }
     LaunchedEffect(voiceChat) {
         while (true) {
             PlayerTune.read(runCatching { NativeGame.playerSaid() }.getOrNull())?.let { voiceChat.talk.sayPlayer(it) }
@@ -725,12 +727,12 @@ private fun BlocksScreen(
         val known = runCatching { NativeGame.voiceView() }.getOrDefault(ByteArray(0)).map { (it.toInt() and 0xff) - 1 }
         return cast + drawn + (known + session.selected()).filter { it >= 0 }.map { Things.label(voiceRes, it) }
     }
-    fun voiceSay(to: Int, intent: Int, pcm: ShortArray?, text: String?, times: IntArray?) {
+    fun voiceSay(to: Int, intent: Int, pcm: ShortArray?, said: VoiceTalk.Said?) {
         // The recording first, for the ear (game/voice.c), tagged with the say it goes with;
         // then its words and when each was said, for the tune that goes with them to the other players.
         val tag = session.nextVoiceTag()
         if (pcm != null) NativeGame.hear(pcm, Recording.RATE, tag)
-        if (!text.isNullOrBlank()) NativeGame.spoken(tag, text, times ?: IntArray(0))
+        if (said != null && said.text.isNotBlank()) NativeGame.spoken(tag, said.text, said.times ?: IntArray(0))
         session.say(to, intent)
     }
 
@@ -928,7 +930,7 @@ private fun BlocksScreen(
                     WorldVoice(
                         voiceChat, settings.voiceRight, words = { voiceWords() }, names = { voiceNames() },
                         onListening = { session.duck(it) }, // the game's own sound low while the player speaks
-                        onSay = { to, intent, pcm, text, times -> voiceSay(to, intent, pcm, text, times) },
+                        onSay = { to, intent, pcm, said -> voiceSay(to, intent, pcm, said) },
                         modifier = Modifier.align(if (settings.voiceRight) Alignment.CenterEnd else Alignment.CenterStart)
                             .padding(horizontal = 16.dp),
                     )

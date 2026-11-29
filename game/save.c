@@ -8,7 +8,7 @@
  * outermost, then y, then z. Version 14 starts with the same header.
  * Must match BlocksWorlds.kt, which reads the header. */
 #define SAVE_MAGIC 0x57425048u /* "HPBW" */
-#define SAVE_VERSION 36
+#define SAVE_VERSION 37
 /* Version 1 had no time of day (those fields were reserved and zero) and
  * starts in the morning; versions 1 and 2 had no inventory and start with an
  * empty one. Version 3 adds the inventory after the block data: one 16-bit
@@ -99,7 +99,12 @@
  * friends, the world's laws (laws.c, pressure.c): a LawsSave, then that
  * many bytes as laws_encode makes them (the hot spots and the closed spaces
  * with their water and steam); a world of an older version opens at the
- * air's temperature. */
+ * air's temperature. Version 37 cuts the carvings that wait into pieces
+ * of 4 x 4 x 4 little cubes, each kept once in the world's dictionary
+ * (world.c, PieceDict): a column's carving is its resolution with 0x80 set
+ * and its pieces' numbers, and the dictionary is kept after the laws, a
+ * PiecesSave and then each piece; a column of an older version keeps its
+ * carvings as cubes, still read. */
 typedef struct {
     uint32_t magic;
     uint32_t version;
@@ -224,6 +229,13 @@ typedef struct {
     uint16_t count;
     uint16_t zero;
 } JournalColumn;
+/* The dictionary of carvings' pieces (world.c, PieceDict), kept from
+ * version 37 after the heat: the size of this head and how many pieces,
+ * then each one's 64 cubes, from number 2 on. */
+typedef struct {
+    uint32_t size;
+    uint32_t count;
+} PiecesSave;
 /* Each person's friends and Antessala choices (land.c), kept from version
  * 35 after the journals: the size of this head and how many bytes follow. */
 typedef struct {
@@ -562,11 +574,13 @@ static int turned_of(int d, Facing* out, int most) {
 static const uint8_t* column_saved(const Dim* d, int ci, int cj, uint8_t* buf, size_t* size) {
     static Column column, forms;
     static Carvings carvings;
-    const uint8_t* bytes = column_encoded(d, ci, cj, buf, size);
+    /* Before 37, carvings as their cubes: no dictionary of pieces yet. */
+    const uint8_t* bytes = save_as_old && save_as_old < 37 ? column_encoded_whole(d, ci, cj, buf, size) : column_encoded(d, ci, cj, buf, size);
     int has = 0;
     if (!save_as_old || save_as_old >= 28 || !decode_column_all(bytes, *size, &column, &forms, &has, &carvings) ||
         column.sections * SECTION != WY_BEFORE_28)
         return bytes;
+    carvings_whole = 1; /* (encode_column_old, below) */
     if (save_as_old == 18) /* no carvings yet: a carved block a whole cube */
         for (int x = 0; x < CHUNK; x++)
             for (int y = 0; y < forms.sections * SECTION; y++)
@@ -574,6 +588,7 @@ static const uint8_t* column_saved(const Dim* d, int ci, int cj, uint8_t* buf, s
                     if (form_carved(column_get(&forms, x, y, z))) column_set(&forms, x, y, z, 0);
     /* Before 18, the blocks alone; before 28, all of a column of 48. */
     *size = encode_column_old(&column, save_as_old >= 18 && has ? &forms : NULL, save_as_old >= 19 ? &carvings : NULL, buf);
+    carvings_whole = 0;
     return buf;
 }
 
@@ -727,6 +742,10 @@ static void encode_rest(Bytes* out, const PlayerSave* o) {
     bytes_put(out, &lws, sizeof lws);
     if (laws) bytes_put(out, laws, lws.bytes);
     free(laws);
+    if (save_as_old && save_as_old < 37) return; /* saved as an older version (the tests): carvings as their cubes */
+    PiecesSave pcs = {sizeof pcs, world_pieces.count - 2};
+    bytes_put(out, &pcs, sizeof pcs);
+    if (pcs.count) bytes_put(out, world_pieces.bits, (size_t)pcs.count * sizeof *world_pieces.bits);
 }
 
 /* The rest of a save as read, before any of it becomes the game's. */
@@ -1002,6 +1021,20 @@ static int decode_rest(Cursor* c, uint32_t version, uint32_t inventory_size, Sav
             r->laws_size = ok ? lws.bytes : 0;
         }
     }
+    /* The pieces of carvings, into the dictionary the save is read by
+     * (pieces, load_world's own until the save is found whole): each one
+     * once, in its number's order. */
+    pieces_clear(pieces);
+    if (ok && version >= 37) {
+        PiecesSave pcs = {0, 0};
+        ok = cursor_take(c, &pcs.size, sizeof pcs.size) && pcs.size >= sizeof pcs && pcs.size - sizeof pcs.size <= c->left &&
+             cursor_take(c, &pcs.count, sizeof pcs.count) && cursor_skip(c, pcs.size - sizeof pcs) && pcs.count <= PIECES_MOST &&
+             (size_t)pcs.count * sizeof(uint64_t) <= c->left;
+        for (uint32_t k = 0; ok && k < pcs.count; k++) {
+            uint64_t bits = 0;
+            ok = cursor_take(c, &bits, sizeof bits) && piece_of(pieces, bits) == k + 2; /* none twice, none empty or full */
+        }
+    }
     return ok;
 }
 
@@ -1021,7 +1054,7 @@ static void journals_loaded(const SaveRest* r) {
         for (int e = 0; e < jc.count; e++, at += sizeof(JournalEntry)) {
             JournalEntry je;
             memcpy(&je, at, sizeof je);
-            int fits = kept && je.zero == 0 && je.y < WY && journal_simple(je.block) && form_known(je.form) &&
+            int fits = kept && je.zero == 0 && je.y < WY && journal_fits(je.block) && form_known(je.form) &&
                        !form_carved(je.form) && (je.block != AIR || je.form == 0);
             if (!fits || !journal_note(this_dim, jc.ci, jc.cj, je.xz / CHUNK, je.y, je.xz % CHUNK, je.block, je.form)) left_out++;
         }
@@ -1934,6 +1967,7 @@ static int save_world(const char* path) {
                     goal_flags | (owner_away ? GOAL_AWAY : 0), done_seconds};
     Bytes rest = {NULL, 0, 0, 0};
     if (save_as_old && save_as_old < 34) journals_lay_all(); /* an older version keeps no journal */
+    if (!save_as_old || save_as_old >= 37) pieces_note_open(); /* the dictionary whole before it is written, with the rest */
     encode_rest(&rest, o);
     int ok = !rest.failed;
     int in_place = ok && saved_file_stands(path, chunks);
@@ -2014,8 +2048,11 @@ static int load_old(FILE* f, long size, SaveHeader* h, SaveRest* r) {
  * them). Returns 0, leaving the world untouched, when there is no valid save. */
 static int load_world(const char* path) {
     static SaveRest rest;
+    static PieceDict read_pieces = {NULL, 2, 0, NULL, 0}; /* the save's, until it is found whole */
     FILE* f = fopen(path, "rb"); /* (saved_file stays the world in memory's until this one is read whole) */
     if (!f) return 0;
+    pieces_clear(&read_pieces);
+    pieces = &read_pieces;
     SaveHeader h;
     SaveRoot roots[2];
     int slot = -1;
@@ -2040,6 +2077,14 @@ static int load_world(const char* path) {
         }
     }
     fclose(f);
+    pieces = &world_pieces;
+    if (ok) { /* the save's pieces are the world's now: the columns it keeps name them */
+        pieces_clear(&world_pieces);
+        world_pieces = read_pieces;
+        read_pieces = (PieceDict){NULL, 2, 0, NULL, 0};
+    } else {
+        pieces_clear(&read_pieces);
+    }
     if (ok) {
         /* The file the world's chunks wait in, before world_loaded (which may read some of them already). */
         saved_file.root.generation = 0; /* a save of before 14 is no file to build on */

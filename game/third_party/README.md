@@ -49,3 +49,13 @@ says what is in it in its `LICENSES.txt`:
 |---|---|---|
 | The Piper voice `pt_BR-cadu-medium` (8-bit weights, sherpa-onnx's metadata) | https://huggingface.co/rhasspy/piper-voices, revision `5ec43b18`, retrained 9/11/2026 from the `rdh` base | The repository MIT; the cadu dataset CC0 (https://github.com/OHF-Voice/voice-datasets); the `rdh` base CC0. Nothing non-commercial in its making: the older copies made from the `lessac` voice (Blizzard 2013 data, non-commercial) are not used. |
 | `espeak-ng-data` (Portuguese only) | espeak-ng, as kept with sherpa-onnx's voices (https://huggingface.co/csukuangfj/vits-piper-pt_BR-cadu-medium-int8, revision `90ea5dc1`) | GPL-3.0-or-later |
+
+The everyday words the recognizer listens for in Portuguese besides the
+game's phrases (`app/src/main/assets/voice/common-pt.txt`, read by
+`VoiceGrammar.common`) are made by `game/tools/voice_common.py`: the first
+600 of a word frequency list, kept only when the recognizer's model knows
+them and without a few swear and foreign words.
+
+| Data | Source | License |
+|---|---|---|
+| `common-pt.txt` (600 words, SHA-256 `058b3663...`) | FrequencyWords by Hermit Dave, `content/2018/pt_br/pt_br_50k.txt` (from OpenSubtitles), https://github.com/hermitdave/FrequencyWords, commit `525f9b56`, SHA-256 `a61d6f2e...` | CC BY-SA 4.0 (the list made from it too, as its header says); CC BY-SA 4.0 may be taken into GPL-3.0 work. The repository's code is MIT; none of it is used. |

@@ -115,6 +115,7 @@ data class BuildView(
         const val SAID_REFUSED = 20
         const val SAID_OFFER_BUSY = 21
         const val SAID_OFFER_NONE = 22
+        const val SAID_OFFER_FAR = 23
 
         /** What the notebook is told (build_notebook_said in game/drafts.c), sent with [NativeGame.SAY_PLAN]. */
         fun keep(name: String) = "s$name"

@@ -18,9 +18,9 @@
  * by one. The world may say to wait for a player instead.
  *
  * What the stock makes (planks and logs of its wood, stone bricks of its
- * stone) the account pays for; what it does not (the glass of a window) is
- * left waiting, and a builder asks a player for it (NEED_WORK): given, it
- * goes in. Kept in the save: each work's site, plan and how far it went,
+ * stone) the account pays for; the glass of a window comes of the
+ * sanctuary's glassmakers (society.c, Crafts), and without it the cell
+ * waits and a builder asks a player for it (NEED_WORK): given, it goes in. Kept in the save: each work's site, plan and how far it went,
  * at the end of the society's section. Part of the rules (sim.c): no
  * drawing here. */
 
@@ -333,7 +333,7 @@ static int soc_work_near(const SocWork* w) {
 /* Puts block b, form [form], at x, y, z for a work: now, with the column
  * open (a player near). Later, the B's journal of the column for one that
  * is closed. */
-static void soc_work_put(int x, int y, int z, int b, int form) { world_put_far(x, y, z, b, form); }
+static int soc_work_put(int x, int y, int z, int b, int form) { return world_put_far(x, y, z, b, form); }
 
 /* Whether cell [y] of a work may take a block where the world has [b]:
  * air, leaves (a crown over it is cut back), or, for the floor, the
@@ -407,8 +407,11 @@ static int soc_work_go_batch(int k, const Plan* p, float dt, int batch) {
             int now = block_peek(wx, wy, wz);
             if (!soc_work_takes(now, y) || !soc_work_may(wx, wy, wz)) {
                 /* someone else's block there: it stays, and counts as put */
+            } else if (b == GLASS && soc_places[w->place - 1].glass >= 100) {
+                soc_places[w->place - 1].glass -= 100; /* their glassmakers' */
+                soc_work_put(wx, wy, wz, b, cell->form);
             } else if (b == GLASS) {
-                w->waits[w->placed / 8] |= (uint8_t)(1u << (w->placed % 8)); /* the stock makes none: asked for */
+                w->waits[w->placed / 8] |= (uint8_t)(1u << (w->placed % 8)); /* none made here: asked for */
             } else {
                 soc_work_put(wx, wy, wz, b, cell->form);
             }
@@ -476,6 +479,9 @@ static void society_works_step(float dt) {
         }
         const Plan* p = soc_house_plan(w->kind, w->turn);
         if (!p) continue;
+        SocPlace* pl = &soc_places[w->place - 1];
+        if (pl->glass >= 100 && soc_work_waits(w->place - 1, &(int){0}, &(int){0})) /* their glassmakers' glass, for what waited */
+            pl->glass -= 100 * soc_work_given(w->place - 1, GLASS, pl->glass / 100);
         if (!soc_work_near(w)) {
             soc_work_far[k] = 1;
             if (soc_works_go_far() && far_left > 0 && w->placed < WORK_CELLS) { /* far, as the world chose: all at once, a few a step */
@@ -523,8 +529,9 @@ static int soc_work_lot(int s, int16_t* rect) {
     return 0;
 }
 
-/* What place s's works wait for that the stock does not make: the thing
- * and how many (at most 4 asked at once). Returns 0 if nothing. */
+/* What place s's works wait for that it has not made (glass, with no
+ * glassmaker of its own at work): the thing and how many (at most 4
+ * asked at once). Returns 0 if nothing. */
 static int soc_work_waits(int s, int* thing, int* n) {
     int count = 0;
     for (int k = 0; k < SOC_WORKS_MOST; k++)
@@ -552,8 +559,7 @@ static int soc_work_given(int s, int thing, int n) {
             if (cell->block != thing) continue;
             w->waits[at / 8] &= (uint8_t)~(1u << (at % 8));
             if (block_peek(w->x + x, w->y + y, w->z + z) != AIR) continue; /* filled meanwhile */
-            soc_work_put(w->x + x, w->y + y, w->z + z, thing, cell->form);
-            put++;
+            put += soc_work_put(w->x + x, w->y + y, w->z + z, thing, cell->form);
         }
     }
     return put;

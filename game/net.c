@@ -398,7 +398,7 @@ static long net_mended; /* numbers from the host brought back inside their limit
 static size_t net_encode_chunk(int ci, int cj, uint8_t* out) {
     size_t size = 0;
     if (slot_seen(this_dim, ci, cj)->journal) world_column(ci, cj); /* the blocks put while it waited (world.c, Journal) */
-    const uint8_t* bytes = column_encoded(this_dim, ci, cj, out, &size);
+    const uint8_t* bytes = column_encoded_whole(this_dim, ci, cj, out, &size); /* its carvings as cubes: the client has no dictionary */
     if (bytes != out) memcpy(out, bytes, size);
     return size;
 }
@@ -1291,6 +1291,7 @@ typedef struct {
  * until they take it, refuse it or a minute goes by: who offers it, the
  * plan's bytes, and the step it goes. One at a time for each. */
 #define NET_PLAN_OFFER_STEPS (60 * 60) /* a minute, at the usual steps a second */
+#define NET_PLAN_HAND 6.0f             /* blocks: a plan is handed over, as a thing from hand to hand */
 typedef struct {
     uint64_t from, to; /* their ids: a seat taken by another is not theirs */
     uint8_t* data;
@@ -1303,6 +1304,14 @@ static Seat* seat_of_id(uint64_t id) {
     for (int k = 0; id && k < MAX_PLAYERS; k++)
         if (seats[k].used && seats[k].id == id) return &seats[k];
     return NULL;
+}
+
+/* Whether a and b stand near enough to hand a plan over: in the same
+ * place, within NET_PLAN_HAND. */
+static int plan_hand_near(const Seat* a, const Seat* b) {
+    if (!a || !b || a->dim != b->dim) return 0;
+    float dx = a->body.x - b->body.x, dy = a->body.y - b->body.y, dz = a->body.z - b->body.z;
+    return dx * dx + dy * dy + dz * dz <= NET_PLAN_HAND * NET_PLAN_HAND;
 }
 
 /* Tells player s their notice said (BUILD_SAID_*), as the rules do. */
@@ -1324,8 +1333,8 @@ static void plan_offer_clear(int k) {
 
 /* Player from offers a plan (n bytes, as their notebook gives it for this
  * world) to the player named to. It must decode as a plan this place can
- * hold, and the other must be playing, not be them, and have no other
- * plan waiting. Their screen shows whose it is, its name and its size;
+ * hold, and the other must be playing, not be them, stand near enough to
+ * hand it over (plan_hand_near) and have no other plan waiting. Their screen shows whose it is, its name and its size;
  * from is told it waits, or why not. Returns 1 when it waits. */
 static int host_plan_offer(Seat* from, const char* to, const uint8_t* data, size_t n) {
     Seat* t = NULL;
@@ -1333,6 +1342,10 @@ static int host_plan_offer(Seat* from, const char* to, const uint8_t* data, size
         if (seats[k].used && &seats[k] != from && !strncmp(seats[k].name, to, PLAYER_NAME)) t = &seats[k];
     if (!t) {
         plan_tell(from, BUILD_SAID_OFFER_NONE);
+        return 0;
+    }
+    if (!plan_hand_near(from, t)) {
+        plan_tell(from, BUILD_SAID_OFFER_FAR);
         return 0;
     }
     int k = (int)(t - seats);
@@ -1365,18 +1378,26 @@ static int host_plan_offer(Seat* from, const char* to, const uint8_t* data, size
 
 /* Player s takes (yes) or refuses the plan offered to them: taken, it goes
  * to their own notebook (MSG_PLAN_KEEP to a joined player, or kept here
- * for the host's own), and whoever offered it is told. Returns 0 when
- * none waited. */
+ * for the host's own), and whoever offered it is told. Taken when the two
+ * are no longer near (or the other is gone), it does not arrive: the offer
+ * ends, and both are told. Returns 0 when none waited. */
 static int host_plan_answer(Seat* s, int yes) {
     int k = (int)(s - seats);
     PlanOffer* o = &plan_offers[k];
     if (!o->data || o->to != s->id) return 0;
+    Seat* from = seat_of_id(o->from);
+    if (yes && !plan_hand_near(s, from)) {
+        plan_tell(s, BUILD_SAID_OFFER_FAR);
+        plan_tell(from, BUILD_SAID_OFFER_FAR);
+        plan_offer_clear(k);
+        return 1;
+    }
     if (yes) {
         NetClient* c = host_client_of(s);
         if (c) conn_send(&c->conn, MSG_PLAN_KEEP, o->data, o->size);
         else plan_tell(s, notebook_keep(s->id, o->data, o->size) >= 0 ? BUILD_SAID_SAVED : BUILD_SAID_FULL);
     }
-    plan_tell(seat_of_id(o->from), yes ? BUILD_SAID_GIVEN : BUILD_SAID_REFUSED);
+    plan_tell(from, yes ? BUILD_SAID_GIVEN : BUILD_SAID_REFUSED);
     plan_offer_clear(k);
     return 1;
 }
@@ -3309,6 +3330,7 @@ static void mend_creature(Creature* c) {
     MEND_FLOATS(c->hp, -1e6f, 1e6f, 0); MEND_FLOATS(c->flee, -1e6f, 1e6f, 0); MEND_FLOATS(c->cooldown, -1e6f, 1e6f, 0);
     MEND_FLOATS(c->check, -1e6f, 1e6f, 0); MEND_FLOATS(c->stun, -1e6f, 1e6f, 0);
     MEND_INT(c->pack, 0, MAX_NIGHT, 0); MEND_INT(c->slot, 0, COLETOR_PACK_MOST - 1, 0); MEND_FLOATS(c->warn, 0, COLETOR_STALK, 0); MEND_INT(c->startled, 0, COLETOR_STARTLES, 0);
+    MEND_INT(c->animal, ANIMAL_BEAST, ANIMAL_KINDS - 1, ANIMAL_BEAST); MEND_FLOATS(c->grows, 0, 1e6f, 0);
     MEND_INT(c->color, 0, (int)(sizeof creature_colors / sizeof creature_colors[0]) - 1, 0);
     MEND_INT(c->kind, KIND_PEACEFUL, KIND_NIGHT, KIND_PEACEFUL);
     c->on_ground = c->on_ground != 0;

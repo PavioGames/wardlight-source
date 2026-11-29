@@ -47,7 +47,9 @@
 #define SOC_LAMP_LAND 120    /* habitable columns round a new one, at least */
 
 /* What they do. */
-enum { JOB_NONE, JOB_FOOD, JOB_WOOD, JOB_BUILD, JOB_WATCH, JOB_COOK, SOC_JOBS };
+enum { JOB_NONE, JOB_FOOD, JOB_WOOD, JOB_BUILD, JOB_WATCH, JOB_COOK,
+       JOB_GLASS, JOB_SMITH, /* crafts: only who knows one takes it, and only where it is hot enough (Crafts, below) */
+       SOC_JOBS };
 #define SOC_JOB_SLOTS 8 /* room in a record for jobs to come */
 /* A sanctuary's stock, in hundredths. */
 enum { GOOD_FOOD, GOOD_WOOD, GOOD_STONE, SOC_GOODS };
@@ -69,6 +71,14 @@ static int soc_work_given(int s, int thing, int n);
 static int soc_work_goal(int i, float* x, float* z);
 static int soc_work_lot(int s, int16_t* rect);
 static uint32_t soc_plans_start(const void* person);
+/* Crafts (below): what the laws say a craft needs, and whether a place has it. */
+#define SOC_CRAFT_KNOWN 100  /* skill at a craft from which one knows it */
+#define SOC_GLASS_KEPT 2000  /* hundredths of glass a sanctuary keeps at most */
+#define SOC_LAMP_GLASS 400   /* a Lamp-post's glass: four */
+static int soc_craft_works(int s, int job);
+static int soc_knows_craft(const void* person, int job);
+static int soc_craft_cold(int i);
+static void soc_crafts_learn(int s, int hours);
 static void soc_plans_learn(int s, int hours);
 /* The world's choice for works far from every player: the game's (through
  * the columns' journal, works.c), waiting for a player (they appear when
@@ -149,6 +159,9 @@ typedef struct {
     uint16_t village, friend_helps;
     int32_t voted;
     uint32_t friend_lo, friend_hi;
+    /* Not in saves of 76-byte place records (Crafts, below): hundredths of
+     * glass its glassmakers made, for its windows and its Lamp-posts. */
+    int32_t glass;
 } SocPlace;
 
 static Person people[SOC_PEOPLE_MOST];
@@ -502,6 +515,8 @@ static int soc_arrive(int s, int hour) {
     if (hash3(world_seed, salt, 255) % 10 == 0) p->flags |= PERSON_CHILD;
     p->came = hour;
     p->plans = soc_plans_start(p); /* the houses they know how to build (works.c) */
+    for (int j = JOB_GLASS; j <= JOB_SMITH; j++) /* a few come knowing a craft: the sanctuary that has them is lucky */
+        if (p->affinity[j] >= 14 && hash3(world_seed, salt, 256 + j) % 2 == 0) p->skill[j] = SOC_CRAFT_KNOWN + 40;
     soc_remember(p, MEM_ARRIVED);
     /* Someone already there may be family or a friend (the newest few). */
     for (int j = i - 1, ties = 0; j >= 0 && j >= i - 8 && ties < 2; j--)
@@ -566,7 +581,7 @@ static int soc_mornings(int a, int b) { return soc_floor_div(b - SOC_MORNING, 24
 
 /* How much a person makes in an hour of work at job j, in hundredths. */
 static int soc_rate(const Person* p, int j) {
-    static const int base[SOC_JOBS] = {0, 30, 40, 50, 0, 15};
+    static const int base[SOC_JOBS] = {0, 30, 40, 50, 0, 15, 25, 20};
     int r = base[j] * (128 + p->skill[j]) / 128;
     return p->flags & PERSON_WEAK ? r / 2 : r;
 }
@@ -585,6 +600,8 @@ static void soc_choose_jobs(int s, int count) {
     want[JOB_BUILD] = beds < count ? count * 15 / 100 + 1 : full ? count * 10 / 100 + 1 : 0;
     want[JOB_WATCH] = count * 5 / 100;
     want[JOB_COOK] = count >= 10 ? count * 10 / 100 : 0;
+    for (int j = JOB_GLASS; j <= JOB_SMITH; j++) /* one at each craft their fire is hot enough for */
+        want[j] = soc_craft_works(s, j) ? 1 : 0;
     if (want[JOB_FOOD] < 1 && count) want[JOB_FOOD] = 1;
     for (int pass = 0; pass < 2; pass++)
         for (int i = 0; i < SOC_PEOPLE_MOST; i++) {
@@ -597,10 +614,18 @@ static void soc_choose_jobs(int s, int count) {
                 continue;
             }
             if (p->job) continue;
+            int craft = 0; /* who knows a craft that is open here takes it first: few can */
+            for (int j = JOB_GLASS; j <= JOB_SMITH && !craft; j++)
+                if (want[j] > have[j] && soc_knows_craft(p, j)) craft = j;
+            if (craft) {
+                p->job = (uint8_t)craft;
+                have[craft]++;
+                continue;
+            }
             int best = JOB_FOOD, best_score = -1;
             for (int j = 1; j < SOC_JOBS; j++) {
                 int open = want[j] - have[j];
-                if (open <= 0) continue;
+                if (open <= 0 || (j >= JOB_GLASS && !soc_knows_craft(p, j))) continue; /* a craft is for who knows it */
                 int score = open * (4 + p->affinity[j]);
                 if (score > best_score) best = j, best_score = score;
             }
@@ -949,7 +974,7 @@ static void soc_account(int s, int now) {
     if (count) {
         soc_choose_jobs(s, count);
         int work = hours * SOC_WORK_HOURS / 24 + (hours * SOC_WORK_HOURS % 24 > 0);
-        int beds = pl->homes * SOC_BEDS_HOUSE + SOC_BEDS_FIRE, cooks = 0, sleeping = 0, builders = 0;
+        int beds = pl->homes * SOC_BEDS_HOUSE + SOC_BEDS_FIRE, cooks = 0, sleeping = 0, builders = 0, glassmaking = 0;
         int made[SOC_GOODS] = {0};
         for (int i = 0; i < SOC_PEOPLE_MOST; i++) {
             Person* p = &people[i];
@@ -959,6 +984,7 @@ static void soc_account(int s, int now) {
             else if (j == JOB_WOOD) made[GOOD_WOOD] += soc_rate(p, j) * work;
             else if (j == JOB_BUILD) builders += soc_rate(p, j) * work; /* as much wood as there is: below */
             else if (j == JOB_COOK) cooks += soc_rate(p, j) * work;
+            else if (j == JOB_GLASS) glassmaking += soc_rate(p, j) * work;
             /* Practice makes them better at what they do, and a little
              * worse, slowly, at the rest. */
             for (int k = 1; k < SOC_JOBS; k++) {
@@ -971,6 +997,16 @@ static void soc_account(int s, int now) {
         made[GOOD_FOOD] += made[GOOD_FOOD] && cooks ? (cooks < made[GOOD_FOOD] ? cooks : made[GOOD_FOOD]) : 0; /* the cooks make it go further */
         pl->stock[GOOD_FOOD] += made[GOOD_FOOD];
         pl->stock[GOOD_WOOD] += made[GOOD_WOOD];
+        /* Glass: the stock's stone ground to sand and melted, its wood the
+         * fire, as much as both allow (a hundredth of glass a hundredth of
+         * stone, two of wood); kept while it is wanted. */
+        if (glassmaking && soc_craft_works(s, JOB_GLASS) && pl->glass < SOC_GLASS_KEPT) {
+            int g = glassmaking;
+            if (g > pl->stock[GOOD_STONE]) g = pl->stock[GOOD_STONE];
+            if (g > pl->stock[GOOD_WOOD] / 2) g = pl->stock[GOOD_WOOD] / 2;
+            if (g > SOC_GLASS_KEPT - pl->glass) g = SOC_GLASS_KEPT - pl->glass;
+            if (g > 0) pl->stock[GOOD_STONE] -= g, pl->stock[GOOD_WOOD] -= 2 * g, pl->glass += g;
+        }
         /* The house going up takes the wood it can have. */
         int wood_in = builders < pl->stock[GOOD_WOOD] ? builders : pl->stock[GOOD_WOOD];
         if (beds >= count) { /* no house wanted: they quarry stone instead */
@@ -1035,6 +1071,7 @@ static void soc_account(int s, int now) {
             if (people[i].home == s + 1 && people[i].hungry >= SOC_LEAVE_HUNGRY) soc_leave(i);
         society_learn(s, hours);
         soc_plans_learn(s, hours);
+        soc_crafts_learn(s, hours);
         soc_gossip_pass(s, hours);
         society_expand(s);
     }
@@ -1102,7 +1139,7 @@ typedef struct {
  * ones); before, the index they had in the game that saved, which the
  * records do not keep when someone had left. */
 #define SOC_TIES_BY_RECORD 1u
-_Static_assert(sizeof(SocPlaceRecord) == 76 && offsetof(SocPlaceRecord, place.latrines) == SOC_PLACE_FIRST, "a place's record grows only at its end");
+_Static_assert(sizeof(SocPlaceRecord) == 80 && offsetof(SocPlaceRecord, place.latrines) == SOC_PLACE_FIRST, "a place's record grows only at its end");
 
 /* A tie (1 + a person, or for SocHeard.of a SOC_HEARD_CAST code, kept as
  * it is) as the save writes it: 1 + the person's record, 0 if not written. */
@@ -1675,6 +1712,7 @@ static int society_answer(int i, int kind, uint64_t by) {
     if (p->sick) return TALK_HOW_SICK;
     int need = society_need(p_i);
     if (need) return talk_of_need(need); /* what they lack, as one asks for it */
+    if (soc_craft_cold(p_i)) return TALK_CRAFT_HEAT; /* their craft, and a fire too cold for it */
     if (likes && every_third) return TALK_REMEMBER;
     if (p->mood < 90) return TALK_HOW_BAD;
     if (p->mood > 185) return TALK_HOW_GOOD;
@@ -1813,6 +1851,101 @@ static void society_chatter(float dt, uint32_t tick) {
     }
 }
 
+/* ---- Crafts ------------------------------------------------------------------------ */
+
+/* A glassmaker, a smith, a cook: each works by what the world's laws say
+ * their craft needs (materials.c, laws.c), not by a recipe. Glass is worked
+ * at the heat that melts it; iron is forged hot (at six tenths of the heat
+ * that melts it, as smiths forge); food is cooked where water boils. A
+ * sanctuary has the heat of the hottest thing the laws keep near it (a
+ * fire, an oven, what they heat), or its campfire's when no player is near
+ * and the laws keep nothing there. One who knows a craft (a few come
+ * knowing it; the others learn it from one of theirs, slowly) takes it up
+ * only where it is hot enough; elsewhere they say so. What a craft makes:
+ * the glassmakers' glass, of the stock's stone and wood, goes into the
+ * sanctuary's windows and Lamp-posts; a cook, a glassmaker or a smith trades
+ * with a player what their craft makes for what it takes. */
+
+/* The degrees craft [job] needs, from what the laws know of what it works. */
+static float soc_craft_heat(int job) {
+    if (job == JOB_GLASS) return matters[thing_matter[GLASS]].melt;
+    if (job == JOB_SMITH) return 0.6f * matters[thing_matter[METAL]].melt;
+    if (job == JOB_COOK) return substances[S_WATER].boil;
+    return 0;
+}
+
+/* The heat place s has: the hottest thing the laws keep within it, or its
+ * campfire's (a beacon's) when they keep nothing hotter. */
+static float soc_place_heat(int s) {
+    float cx, cz, r = soc_radius(s), hottest = 0;
+    soc_center(s, &cx, &cz);
+    if (s < BEACONS && fire_y[s] >= 0) hottest = laws_source(CAMPFIRE);
+    const Heat* h = &heat_in[0];
+    for (int k = 0; h->hot && k < h->count; k++) {
+        float dx = h->hot[k].x + 0.5f - cx, dz = h->hot[k].z + 0.5f - cz;
+        if (dx * dx + dz * dz <= r * r && h->hot[k].t > hottest) hottest = h->hot[k].t;
+    }
+    return hottest;
+}
+
+static int soc_knows_craft(const void* person, int job) {
+    const Person* p = person;
+    return job >= JOB_COOK && job < SOC_JOBS && p->skill[job] >= SOC_CRAFT_KNOWN;
+}
+
+/* Whether craft [job] can be worked in place s: someone of it knows it, and
+ * it is hot enough (the cook's is any fire; anyone may cook). */
+static int soc_craft_works(int s, int job) {
+    if (soc_place_heat(s) < soc_craft_heat(job)) return 0;
+    if (job == JOB_COOK) return 1;
+    for (int i = 0; i < SOC_PEOPLE_MOST; i++)
+        if (people[i].home == s + 1 && soc_knows_craft(&people[i], job)) return 1;
+    return 0;
+}
+
+/* The account's hours for place s's crafts: whoever has one of theirs who
+ * knows a craft, a tie they trust, and a knack for it, learns it slowly. */
+static void soc_crafts_learn(int s, int hours) {
+    for (int i = 0; i < SOC_PEOPLE_MOST; i++) {
+        Person* p = &people[i];
+        if (p->home != s + 1 || (p->flags & PERSON_CHILD)) continue;
+        for (int j = JOB_GLASS; j <= JOB_SMITH; j++) {
+            if (soc_knows_craft(p, j) || p->affinity[j] < 8) continue;
+            int master = 0;
+            for (int k = 0; k < 4 && !master; k++) {
+                int o = p->tie[k] - 1;
+                master = o >= 0 && o < SOC_PEOPLE_MOST && people[o].home == s + 1 && p->trust[k] >= 0 && soc_knows_craft(&people[o], j);
+            }
+            if (!master) continue;
+            int sk = p->skill[j] + (hours * (1 + p->affinity[j]) + 47) / 48;
+            p->skill[j] = (uint8_t)(sk > 255 ? 255 : sk);
+            if (soc_knows_craft(p, j)) soc_remember(p, MEM_LEARNED);
+        }
+    }
+}
+
+/* What person i's craft trades with a player, when they work it now:
+ * cooked meat for raw and wood for the fire; glass for sand and wood; a
+ * saw for metal and coal. Returns 0 if none. */
+static int society_craft_deal(int i, Deal* d) {
+    if (i < 0 || i >= SOC_PEOPLE_MOST || !people[i].home || people[i].home > SOC_PLACES) return 0;
+    const Person* p = &people[i];
+    int s = p->home - 1;
+    if (p->job == JOB_COOK && soc_craft_works(s, JOB_COOK)) *d = (Deal){RAW_MEAT, 2, WOOD, 1, COOKED_MEAT, 2};
+    else if (p->job == JOB_GLASS && soc_craft_works(s, JOB_GLASS)) *d = (Deal){SAND, 2, WOOD, 1, GLASS, 2};
+    else if (p->job == JOB_SMITH && soc_craft_works(s, JOB_SMITH)) *d = (Deal){METAL, 1, COAL, 2, SAW, 1};
+    else return 0;
+    return 1;
+}
+
+/* A craft person i knows and their place is not hot enough for, or 0. */
+static int soc_craft_cold(int i) {
+    const Person* p = &people[i];
+    for (int j = JOB_GLASS; j <= JOB_SMITH; j++)
+        if (soc_knows_craft(p, j) && soc_place_heat(p->home - 1) < soc_craft_heat(j)) return j;
+    return 0;
+}
+
 /* ---- Expansion ------------------------------------------------------------------- */
 
 /* A sanctuary whose land is nearly full puts a Lamp-post of its own,
@@ -1850,9 +1983,12 @@ static void society_expand(int s) {
     SocPlace* pl = &soc_places[s];
     int today = (int)day_count + 1;
     if (pl->no_expand || pl->room == 0 || pl->people * 10 < pl->room * 9 || pl->people < SOC_LAMP_FOUNDERS * 2 ||
-        pl->planted == (uint16_t)today || !soc_knows_lampposts(s) || pl->stock[GOOD_WOOD] < SOC_LAMP_WOOD ||
-        pl->stock[GOOD_STONE] < SOC_LAMP_STONE)
+        pl->planted == (uint16_t)today || !soc_knows_lampposts(s))
         return;
+    /* What a Lamp-post costs: wood and stone, or, with glass of its own
+     * glassmakers, the glass it is made of and half the wood. */
+    int by_glass = pl->glass >= SOC_LAMP_GLASS && pl->stock[GOOD_WOOD] >= SOC_LAMP_WOOD / 2;
+    if (!by_glass && (pl->stock[GOOD_WOOD] < SOC_LAMP_WOOD || pl->stock[GOOD_STONE] < SOC_LAMP_STONE)) return;
     float cx, cz, r = soc_radius(s), reach = ward_radii[0];
     soc_center(s, &cx, &cz);
     int best = -1, best_x = 0, best_z = 0;
@@ -1875,8 +2011,13 @@ static void society_expand(int s) {
         set_block(best_x, y, best_z, AIR);
         return;
     }
-    pl->stock[GOOD_WOOD] -= SOC_LAMP_WOOD;
-    pl->stock[GOOD_STONE] -= SOC_LAMP_STONE;
+    if (by_glass) {
+        pl->glass -= SOC_LAMP_GLASS;
+        pl->stock[GOOD_WOOD] -= SOC_LAMP_WOOD / 2;
+    } else {
+        pl->stock[GOOD_WOOD] -= SOC_LAMP_WOOD;
+        pl->stock[GOOD_STONE] -= SOC_LAMP_STONE;
+    }
     pl->planted = (uint16_t)today;
     int o = BEACONS + i, moved = 0;
     soc_places[o].hour = soc_hour_now();

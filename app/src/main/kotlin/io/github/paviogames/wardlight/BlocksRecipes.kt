@@ -188,7 +188,7 @@ object BlocksRecipes {
     val NATURAL: Set<BuildBlock> = setOf(
         BuildBlock.WOOD, BuildBlock.STONE, BuildBlock.DIRT, BuildBlock.SAND, BuildBlock.LEAVES, BuildBlock.SHADE,
         BuildBlock.STICK, BuildBlock.FLINT, BuildBlock.KNIFE, BuildBlock.SAW, BuildBlock.STOVE, BuildBlock.BERRIES,
-        BuildBlock.RAW_MEAT, BuildBlock.FAT, BuildBlock.HIDE, BuildBlock.WOOL,
+        BuildBlock.RAW_MEAT, BuildBlock.FAT, BuildBlock.HIDE, BuildBlock.WOOL, BuildBlock.EGG,
         BuildBlock.HALF_WOOD, BuildBlock.HALF_PLANKS, BuildBlock.HALF_STONE, BuildBlock.HALF_STONE_BRICKS,
         BuildBlock.HALF_BRICKS, BuildBlock.HALF_GLASS, BuildBlock.HALF_ROOF, BuildBlock.HALF_PLASTER,
         BuildBlock.CRYSTAL_SHARDS, // only the Porteiro leaves them, turned to crystal (lab.c)

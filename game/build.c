@@ -50,6 +50,7 @@ enum {
     BUILD_SAID_REFUSED,    /* they did not (or did not answer in time) */
     BUILD_SAID_OFFER_BUSY, /* another plan already waits for them */
     BUILD_SAID_OFFER_NONE, /* nobody of that name plays here */
+    BUILD_SAID_OFFER_FAR,  /* they are not near enough to hand it over (offering, or taking it) */
     BUILD_SAIDS
 };
 

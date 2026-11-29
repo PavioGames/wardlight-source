@@ -255,7 +255,7 @@ static void parts_move(float dt) {
         int n = part_of(k, part);
         for (int i = 0; i < n; i++) done[part[i]] = 1;
         const Loose* first = &place_loose.at[part[0]];
-        Hot near = {first->x, first->y, first->z, 0, 0, 0, 0, 0, 0};
+        Hot near = {first->x, first->y, first->z, 0, 0, 0, 0, 0, 0, 0};
         if (!laws_near(&near)) continue; /* far from everyone, it waits */
         float mass = 0, push[6];
         for (int i = 0; i < n; i++) {
@@ -346,7 +346,7 @@ typedef struct {
 } LawsHead;
 typedef struct {
     int16_t x, y, z;
-    uint8_t kind, unused;
+    uint8_t kind, grade; /* grade: a fed furnace's, as Hot.grade */
     float t, fuel;
 } HotRecord;
 typedef struct {
@@ -379,7 +379,7 @@ static size_t laws_encode(uint8_t* out) {
     out += sizeof head;
     for (int k = 0; k < h->count; k++) {
         const Hot* o = &h->hot[k];
-        HotRecord r = {o->x, o->y, o->z, o->kind, 0, o->t, o->fuel};
+        HotRecord r = {o->x, o->y, o->z, o->kind, o->grade, o->t, o->fuel};
         memcpy(out, &r, sizeof r);
         out += sizeof r;
     }
@@ -418,13 +418,16 @@ static int laws_decode(const uint8_t* data, size_t size) {
     for (uint32_t k = 0; k < head.hot_count; k++, p += head.hot_record) {
         HotRecord r;
         memcpy(&r, p, sizeof r);
-        if (r.kind > HOT_BURNING || !laws_number(r.t, -100, 5000) || !laws_number(r.fuel, 0, 1e7f)) {
+        if (r.kind > HOT_BURNING || !laws_number(r.t, -100, 5000) || !laws_number(r.fuel, 0, 1e13f)) {
             all = 0;
             continue;
         }
         int m = r.y >= 0 && r.y < WY ? matter_at(r.x, r.y, r.z) : MATTER_NONE;
         int i = laws_find(r.x, r.y, r.z) < 0 ? laws_add(r.x, r.y, r.z, m, r.t, r.kind) : -1;
-        if (i >= 0) place_heat.hot[i].fuel = r.fuel;
+        if (i >= 0) {
+            place_heat.hot[i].fuel = r.fuel;
+            place_heat.hot[i].grade = r.kind == HOT_PLAIN ? r.grade : 0;
+        }
         else all = 0;
     }
     for (uint32_t k = 0; k < head.vessel_count; k++, p += head.vessel_record) {

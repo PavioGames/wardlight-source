@@ -171,17 +171,22 @@ static int block_may_change(int x, int y, int z) {
  * that changes when the mist and the sanctuaries may have (step.c). */
 static uint32_t wards_changes;
 
-static void set_block(int x, int y, int z, int b) {
-    if (x < 0 || z < 0 || x >= WX || z >= WZ || y < 0 || y >= WY) return;
-    if (!structure_open && !block_may_change(x, y, z)) return;
-    int old = block_at(x, y, z), ci = x / CHUNK, cj = z / CHUNK;
-    world_put(x, y, z, b);
+/* What a block changed from old to b at x, y, z tells besides its cell:
+ * the save that something changed, the Lamp-posts and the zones, the
+ * society's land, the light counted in its chunk, and the marks for the
+ * screen and the network, its neighbours' too when light may move. Both
+ * set_block and a block put in a column's journal (world_put_far) tell
+ * it, so a Lamp-post or a lamp put far away is there at once (its record,
+ * its light) though its cell waits for the column. [forms]: the cell is
+ * in memory, and a new block's form is reset to a cube. */
+static void block_news(int x, int y, int z, int old, int b, int forms) {
+    int ci = x / CHUNK, cj = z / CHUNK;
     world_changed = 1;
     if (old == LAMPPOST || b == LAMPPOST) lamppost_changed(x, y, z, old, b); /* wards.c */
     if (at_home && old != b) society_ground_changed(x, z); /* the land a sanctuary has may have changed */
     if (old != b && (old == LAMPPOST || b == LAMPPOST || old == BEACON_ON || b == BEACON_ON || old == BEACON_OFF || b == BEACON_OFF))
         wards_changes++;
-    if (old != b && form_at(x, y, z)) form_put(x, y, z, 0); /* the form and the turn go with the block: a new one is a cube */
+    if (forms && old != b && form_at(x, y, z)) form_put(x, y, z, 0); /* the form and the turn go with the block: a new one is a cube */
     if (gives_light(old)) slot_for(this_dim, ci, cj)->lamps--;
     if (gives_light(b)) slot_for(this_dim, ci, cj)->lamps++;
     mark_dirty(x, z);
@@ -192,9 +197,18 @@ static void set_block(int x, int y, int z, int b) {
                 if (i >= 0 && j >= 0 && i < CHUNKS && j < CHUNKS && !slot_seen(this_dim, i, j)->dirty) slot_for(this_dim, i, j)->dirty = 1;
 }
 
+static void set_block(int x, int y, int z, int b) {
+    if (x < 0 || z < 0 || x >= WX || z >= WZ || y < 0 || y >= WY) return;
+    if (!structure_open && !block_may_change(x, y, z)) return;
+    int old = block_at(x, y, z);
+    world_put(x, y, z, b);
+    block_news(x, y, z, old, b, 1);
+}
+
 /* ---- Far from everyone: the journal of a column (world.c, Journal) ------- */
 
 static void set_form(int x, int y, int z, int form);
+static int chest_at(int x, int y, int z); /* storage.c */
 
 /* The block at x, y, z of the place the rules act in, as block_at gives
  * it, without bringing its column into memory: one that waits is read as
@@ -257,13 +271,16 @@ static void journal_flush_fullest(void) {
 /* Puts block b of [form] at x, y, z of the place the rules act in, for
  * the rules that change the world far from everyone (the society's works,
  * what the Collectors break, what grows): as set_block and set_form, but
- * a column of the world that is not in memory stays so when the block
- * put and the one it replaces are simple (journal_simple, world.c): the
- * block goes in its journal. A column nobody had been near is made, the
- * block put and the column put away again, once; one in memory, a block
- * that is not simple or a full journal take set_block (a column that
- * waited waits again after). Returns 0 when nothing was put (outside the
- * place, or what may not change there). */
+ * a column of the world that is not in memory stays so when the block put
+ * and the one it replaces fit a journal (journal_fits, world.c): the block
+ * goes in its journal, and what set_block tells besides the cell is told
+ * at once (block_news: a Lamp-post's record, the light counted). A chest
+ * that holds a record (its things) is not replaced so: set_block takes
+ * it. A column nobody had been near is made, the block put and the column
+ * put away again, once; one in memory, a block that does not fit or a
+ * full journal take set_block (a column that waited waits again after).
+ * Returns 0 when nothing was put (outside the place, or what may not
+ * change there). */
 static int world_put_far(int x, int y, int z, int b, int form) {
     if (x < 0 || z < 0 || y < 0 || x >= WX || z >= WZ || y >= WY) return 0;
     if (!form_known(form) || form_carved(form) || b == AIR) form = 0;
@@ -271,17 +288,15 @@ static int world_put_far(int x, int y, int z, int b, int form) {
     int ci = x / CHUNK, cj = z / CHUNK;
     const Slot* s = slot_seen(d, ci, cj);
     int waits = at_home && !s->column; /* waits, and waits again after */
-    if (waits && !s->fresh && journal_simple(b)) {
+    if (waits && !s->fresh && journal_fits(b)) {
         int old = block_peek(x, y, z), old_form = form_peek(x, y, z);
-        if (journal_simple(old) && !form_carved(old_form)) {
-            /* block_may_change but for a portal, which is never simple
+        if (journal_fits(old) && !form_carved(old_form) && !(old == CHEST && chest_at(x, y, z) >= 0)) {
+            /* block_may_change but for a portal, which never fits a journal
              * (portal_lets reads the block: it would bring the column in). */
             if (!structure_open && (lab_holds(x, y, z) || !ante_lets(x, y, z) || haven_holds(x, y, z))) return 0;
             if (old == b && old_form == form) return 1;
             if (journal_note(d, ci, cj, x % CHUNK, y, z % CHUNK, b, form)) {
-                world_changed = 1;
-                society_ground_changed(x, z); /* the land a sanctuary has may have changed */
-                mark_dirty(x, z);
+                block_news(x, y, z, old, b, 0);
                 if (journal_total > JOURNAL_WORLD_MOST) journal_flush_fullest();
                 return 1;
             }

@@ -296,6 +296,9 @@ object VoiceMemory {
     /** The recognizer's model open: measured, 92 MB, 100 after a few says with the list of phrases. */
     const val VOSK = 95 * MB
 
+    /** And with a second recognizer hearing with no list (114 MB measured in all), while it hears. */
+    const val VOSK_FREE = 15 * MB
+
     /** The residents' voice open (46 MB measured), and what each second of the longest part it made since adds (it keeps that). */
     const val PIPER = 50 * MB
     const val PIPER_PER_SECOND = 25 * MB

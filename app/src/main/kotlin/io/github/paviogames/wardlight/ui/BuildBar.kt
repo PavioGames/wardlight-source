@@ -81,6 +81,7 @@ private fun saidText(said: Int): Int = when (said) {
     BuildView.SAID_REFUSED -> R.string.blocks_build_said_refused
     BuildView.SAID_OFFER_BUSY -> R.string.blocks_build_said_offer_busy
     BuildView.SAID_OFFER_NONE -> R.string.blocks_build_said_offer_none
+    BuildView.SAID_OFFER_FAR -> R.string.blocks_build_said_offer_far
     else -> 0
 }
 

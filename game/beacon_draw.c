@@ -6,8 +6,8 @@
  * (BOX_GLOW, red above 3.5), and one farther than the world drawn is
  * pulled in along the line from the eye, its size with it, so it covers
  * the same of the screen and stays inside what the view draws. The
- * rotating beam waits for the air pass's budget
- * (section 46). Drawing only: the rules do not need it.
+ * finest graphics add a turning beam at night (below). Drawing only: the
+ * rules do not need it.
  * Part of the game's one translation unit: included by blocks.c, in its
  * order (see the list there). */
 

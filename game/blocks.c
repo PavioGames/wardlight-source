@@ -83,6 +83,7 @@
 #include "mesh.c"
 #include "build_draw.c" /* the build mode's wall (build.c) */
 #include "land_draw.c"  /* the land's edges (land.c) */
+#include "piece_draw.c" /* pieces made by steps, drawn smooth */
 #include "textures.c"
 #include "texpacks_draw.c" /* texture packs on the GPU (the packs and their table: texpacks.c, through net.c) */
 #include "shaders.c"
@@ -437,7 +438,7 @@ static uint64_t player_id(void) {
 /* What the game takes now, as memory.c counts it (the meshes and sounds
  * are the drawing's, so this is here). */
 static MemoryUse memory_use_now(void) {
-    MemoryUse use = {dims_bytes(), net_queued(), meshes_bytes(), sounds_bytes(), 0, 0, 0};
+    MemoryUse use = {dims_bytes() + pieces_bytes(), net_queued(), meshes_bytes(), sounds_bytes(), 0, 0, 0};
     use.process = memory_held_bytes(&use.meshes_apart);
     if (blocks_platform && blocks_platform->voice_memory) use.voice = blocks_platform->voice_memory();
     return use;
@@ -712,7 +713,7 @@ int blocks_main(int argc, char** argv) {
     /* Instances: two boxes per creature, one per particle. */
     enum { PREVIEW_BOXES = 13 }; /* the place a block would go: twelve edges and its front */
     enum { DRAWN_DROPS = 48 };   /* things lying where blocks broke, nearest first in the list's order */
-    enum { MAX_INSTANCES = MAX_CREATURES * 2 + MAX_NIGHT * 4 + MAX_PARTICLES + MAX_PICKUPS * 2 + BEACONS * BEACON_FAR_BOXES +
+    enum { MAX_INSTANCES = MAX_CREATURES * 3 + MAX_NIGHT * 4 + MAX_PARTICLES + MAX_PICKUPS * 2 + BEACONS * BEACON_FAR_BOXES +
                            MAX_DRAWN_FIRES * CAMPFIRE_BOXES + (MAX_SURVIVORS + MAX_PLAYERS) * PERSON_BOXES + MAX_PLAYERS + PREVIEW_BOXES + DRAWN_DROPS * 2 + LAB_BOXES + 2 * HAVEN_RIFT_SEGMENTS /* the Light */ + 64 };
     static float instances[MAX_INSTANCES][INSTANCE_FLOATS];
     GLuint inst_vao, inst_vbo;
@@ -1083,6 +1084,32 @@ int blocks_main(int argc, char** argv) {
     game.bench_z = me->body.z;
     if (getenv("WARDLIGHT_BENCH_PITCH")) bench_pitch = (float)atof(getenv("WARDLIGHT_BENCH_PITCH")); /* measuring: the ground, the sky */
     if (getenv("WARDLIGHT_TEST_IN_CAVE")) game.bench_y = me->body.y; /* in the cave, not over it */
+    /* Pieces made by steps (piece_draw.c): for now only test pieces before the
+     * start (WARDLIGHT_TEST_PIECES=1), meshed once, drawn in one call. */
+    GLuint piece_program = link_program(piece_vs, piece_fs), piece_vao, piece_vbo;
+    GLint upc_view_proj = p_glGetUniformLocation(piece_program, "view_proj"), upc_eye = p_glGetUniformLocation(piece_program, "eye");
+    GLint upc_ambient = p_glGetUniformLocation(piece_program, "ambient"), upc_fog_color = p_glGetUniformLocation(piece_program, "fog_color");
+    GLint upc_fog_end = p_glGetUniformLocation(piece_program, "fog_end");
+    int piece_vertices = 0;
+    p_glGenVertexArrays(1, &piece_vao);
+    p_glBindVertexArray(piece_vao);
+    p_glGenBuffers(1, &piece_vbo);
+    p_glBindBuffer(GL_ARRAY_BUFFER, piece_vbo);
+    p_glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, PIECE_FLOATS * sizeof(float), (void*)0);
+    p_glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, PIECE_FLOATS * sizeof(float), (void*)(3 * sizeof(float)));
+    p_glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, PIECE_FLOATS * sizeof(float), (void*)(6 * sizeof(float)));
+    for (int a = 0; a < 3; a++) p_glEnableVertexAttribArray(a);
+    if (getenv("WARDLIGHT_TEST_PIECES") && !join) {
+        MadePiece test[8];
+        int px = (int)(bench ? game.bench_x : me->body.x) + 2, pz = (int)(bench ? game.bench_z : me->body.z) - 3;
+        px = px < 2 ? 2 : px > WX - 10 ? WX - 10 : px, pz = pz < 12 ? 12 : pz > WZ - 2 ? WZ - 2 : pz;
+        int py = column_top(world_column(px / CHUNK, pz / CHUNK), px % CHUNK, pz % CHUNK) + 1;
+        int count = pieces_for_test(test, px, py, pz);
+        static float verts[60000][PIECE_FLOATS];
+        for (int k = 0; k < count; k++) piece_vertices += piece_mesh(&test[k], verts + piece_vertices, 60000 - piece_vertices);
+        p_glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)piece_vertices * sizeof verts[0], verts, GL_STATIC_DRAW);
+        printf("blocks: %d test pieces at %d %d %d, %d triangles\n", count, px, py, pz, piece_vertices / 3);
+    }
     /* Measuring what drawing them costs (tools/draw_bench.sh): WARDLIGHT_BENCH_COLETORS=n
      * puts a pack of n Coletors in front of the camera every frame, two of them
      * running; WARDLIGHT_BENCH_TOWER=d a lit beacon tower d blocks along +x
@@ -1097,6 +1124,8 @@ int blocks_main(int argc, char** argv) {
         if (tall && beacon_tower_plan(&tower, tall) && plan_stamp(&tower, tx - TOWER_MID, ground + 1, tz - TOWER_MID)) {
             beacon_x[0] = tx, beacon_z[0] = tz, beacon_y[0] = ground + 1 + tall - 3;
             world_put(tx, beacon_y[0], tz, BEACON_ON);
+            for (int i = (tx - TOWER_MID) / CHUNK; i <= (tx + TOWER_MID) / CHUNK; i++) /* meshed already: again, with it */
+                for (int j = (tz - TOWER_MID) / CHUNK; j <= (tz + TOWER_MID) / CHUNK; j++) slot_for(this_dim, i, j)->dirty = 2;
             printf("blocks: a lit beacon tower %d high at %d %d %d, %.0f blocks away\n", tall, tx, beacon_y[0], tz, tx - game.bench_x);
         }
         plan_clear(&tower);
@@ -1675,6 +1704,19 @@ int blocks_main(int argc, char** argv) {
             p_glUniform3f(u_origin, (float)(visible[k] / CHUNKS * CHUNK), 0, (float)(visible[k] % CHUNKS * CHUNK));
             triangles += draw_floors(ch, 0, visible_floors[k]) * 2;
         }
+        if (piece_vertices) { /* the pieces made by steps: one draw call */
+            p_glUseProgram(piece_program);
+            p_glUniformMatrix4fv(upc_view_proj, 1, GL_FALSE, vp);
+            p_glUniform3f(upc_eye, eye_body.x, eye_body.y + EYE_HEIGHT, eye_body.z);
+            p_glUniform3f(upc_ambient, sk.ambient[0], sk.ambient[1], sk.ambient[2]);
+            p_glUniform3f(upc_fog_color, sky[0], sky[1], sky[2]);
+            p_glUniform1f(upc_fog_end, fog_end);
+            p_glBindVertexArray(piece_vao);
+            p_glEnable(GL_CULL_FACE);
+            p_glDrawArrays(GL_TRIANGLES, 0, piece_vertices);
+            triangles += piece_vertices / 3;
+            p_glUseProgram(world_program);
+        }
         if (bench) {
             p_glFinish();
             if (measuring) bench_terrain += now_ms() - terrain_at;
@@ -1702,12 +1744,24 @@ int blocks_main(int argc, char** argv) {
                 if (d > far || (d > 4 && dx * fx + dz * fz < -2)) continue;
                 float bob = c->on_ground ? fabsf(sinf(c->phase)) * 0.06f : 0;
                 float sy = sinf(c->yaw), cy = cosf(c->yaw);
-                if (!pass) {
-                    const float* col = creature_colors[c->color];
-                    float body[INSTANCE_FLOATS] = {c->x, c->y + 0.38f + bob, c->z, 0.32f, 0.26f, 0.42f, c->yaw,
-                                                   col[0], col[1], col[2]};
+                if (!pass && c->animal == ANIMAL_HEN) { /* small and white, a red comb on its head */
+                    float body[INSTANCE_FLOATS] = {c->x, c->y + 0.2f + bob, c->z, 0.16f, 0.15f, 0.2f, c->yaw,
+                                                   hen_color[0], hen_color[1], hen_color[2]};
+                    float head[INSTANCE_FLOATS] = {c->x + sy * 0.2f, c->y + 0.42f + bob, c->z - cy * 0.2f, 0.09f, 0.1f, 0.09f, c->yaw,
+                                                   hen_color[0], hen_color[1], hen_color[2]};
+                    float comb[INSTANCE_FLOATS] = {c->x + sy * 0.2f, c->y + 0.54f + bob, c->z - cy * 0.2f, 0.03f, 0.04f, 0.06f, c->yaw,
+                                                   comb_color[0], comb_color[1], comb_color[2]};
+                    memcpy(instances[n++], body, sizeof body);
+                    memcpy(instances[n++], head, sizeof head);
+                    memcpy(instances[n++], comb, sizeof comb);
+                    triangles += 36;
+                } else if (!pass) { /* a beast of its colour, or a sheep: woolly and wide, thinner shorn, its head dark */
+                    int sheep = c->animal == ANIMAL_SHEEP, shorn = sheep && c->grows > 0;
+                    const float* col = sheep ? (shorn ? shorn_color : wool_color) : creature_colors[c->color];
+                    float wide = sheep && !shorn ? 0.4f : 0.32f, tall = sheep && !shorn ? 0.3f : 0.26f, dark = sheep ? 0.45f : 0.8f;
+                    float body[INSTANCE_FLOATS] = {c->x, c->y + 0.38f + bob, c->z, wide, tall, 0.42f, c->yaw, col[0], col[1], col[2]};
                     float head[INSTANCE_FLOATS] = {c->x + sy * 0.45f, c->y + 0.62f + bob, c->z - cy * 0.45f,
-                                                   0.2f, 0.2f, 0.2f, c->yaw, col[0] * 0.8f, col[1] * 0.8f, col[2] * 0.8f};
+                                                   0.2f, 0.2f, 0.2f, c->yaw, col[0] * dark, col[1] * dark, col[2] * dark};
                     memcpy(instances[n++], body, sizeof body);
                     memcpy(instances[n++], head, sizeof head);
                     triangles += 24;

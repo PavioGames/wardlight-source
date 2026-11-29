@@ -76,6 +76,7 @@ enum { STICK = ITEM_BASE, FLINT, KNIFE, SAW, AXE, PICK, BERRIES, RAW_MEAT, COOKE
        DRAFT_BOARD, /* the prancheta: held and used, it opens the build mode in a safe zone (build.c) */
        ANTE_KEY,    /* used, it gives its holder one more Antessala, up to three (land.c) */
        HAMMER,      /* struck on a block, it looses it from the world or fixes it again (parts.c) */
+       EGG,         /* a hen lays one on the ground now and then (creatures.c); eaten as it is */
        ITEM_END };
 #define THING_TYPES 96 /* blocks and items: the size of the inventory */
 
@@ -85,7 +86,7 @@ static int gives_light(int b);
 /* What the player carries and builds with, in the order the app shows it
  * (must match BlocksPalette.kt): blocks first, then items. */
 /* Mods add their things after these (see mods.c), up to MAX_PALETTE in all. */
-#define BASE_PALETTE 56
+#define BASE_PALETTE 57
 #define MAX_PALETTE 64
 static int palette[MAX_PALETTE] = {PLANKS, STONE_BRICKS, BRICKS, GLASS, ROOF, PLASTER, LAMP,
                           WOOD, STONE, DIRT, SAND, LEAVES, SHADE, KILN, STOVE, CAMPFIRE,
@@ -93,7 +94,7 @@ static int palette[MAX_PALETTE] = {PLANKS, STONE_BRICKS, BRICKS, GLASS, ROOF, PL
                           FAT, HIDE, WOOL, COAT, CHEST, PORTAL_PARTS,
                           HALF_WOOD, HALF_PLANKS, HALF_STONE, HALF_STONE_BRICKS, HALF_BRICKS, HALF_GLASS, WORKBENCH,
                           HALF_ROOF, HALF_PLASTER, CHISEL, PORTAL, POCKET_KEY, LAMPPOST,
-                          CRYSTAL_SHARDS, CONCRETE, METAL, LIT_WINDOW, COT, SIGN, LUME, COAL, DRAFT_BOARD, ANTE_KEY, HAMMER};
+                          CRYSTAL_SHARDS, CONCRETE, METAL, LIT_WINDOW, COT, SIGN, LUME, COAL, DRAFT_BOARD, ANTE_KEY, HAMMER, EGG};
 static int palette_size = BASE_PALETTE;
 #define PALETTE_SIZE palette_size
 
@@ -628,34 +629,224 @@ static int carvings_add(Carvings* cv, int res, const uint8_t* bits) {
     return cv->count++;
 }
 
+/* ---- The pieces of carvings ----------------------------------------------- */
+
+/* A carving cut into pieces of PIECE_SIDE x PIECE_SIDE x PIECE_SIDE little cubes (64 bits:
+ * bit (x * PIECE_SIDE + y) * PIECE_SIDE + z of the piece), each piece kept once in a
+ * dictionary of the world's: a carving that waits or is saved is the list
+ * of its pieces' numbers ((res / PIECE_SIDE) cubed of them, x outermost, then y,
+ * then z), and a carved rail of a thousand blocks, or the faces and edges
+ * many carvings share, costs a piece each. 0 is the empty piece and 1 the
+ * full one, never kept. A number once given stays good for the world's
+ * life (the bytes of a column that waits, or of a place made to stay,
+ * hold it), so the dictionary only grows, to PIECES_MOST; past it a
+ * carving is kept as its cubes. A column in memory keeps its carvings as
+ * cubes (Carvings), as whoever reads a cell wants them; another player is
+ * sent them as cubes too (encode_carvings with [whole]), and a save keeps
+ * the dictionary (save.c, version 37). */
+#define PIECE_SIDE 4
+#define PIECES_MOST (1u << 18) /* 2 MB of them */
+typedef struct {
+    uint64_t* bits;  /* of piece n, from 2 */
+    uint32_t count;  /* the next number: 2 when none is kept */
+    uint32_t most;   /* room in bits */
+    uint32_t* index; /* a hash table of numbers, 0 where none: index_size of them */
+    uint32_t index_size;
+} PieceDict;
+static PieceDict world_pieces = {NULL, 2, 0, NULL, 0};
+/* The dictionary columns are read and written by: the world's, or one
+ * being read from a save until the save is found whole. */
+static PieceDict* pieces = &world_pieces;
+
+static uint32_t piece_hash(uint64_t b) {
+    b ^= b >> 33;
+    b *= 0xff51afd7ed558ccdull;
+    b ^= b >> 33;
+    return (uint32_t)b;
+}
+
+/* Lets go of a dictionary's pieces: none kept. */
+static void pieces_clear(PieceDict* d) {
+    free(d->bits);
+    free(d->index);
+    *d = (PieceDict){NULL, 2, 0, NULL, 0};
+}
+
+/* The number of the piece with these cubes in d: an old one, else a new
+ * one. 0 and 1 for the empty and the full piece; UINT32_MAX when there is
+ * no room (PIECES_MOST, or memory ran out). */
+static uint32_t piece_of(PieceDict* d, uint64_t bits) {
+    if (!bits) return 0;
+    if (bits == ~0ull) return 1;
+    if (d->index_size) {
+        for (uint32_t h = piece_hash(bits) & (d->index_size - 1);; h = (h + 1) & (d->index_size - 1)) {
+            uint32_t n = d->index[h];
+            if (!n) break;
+            if (d->bits[n - 2] == bits) return n;
+        }
+    }
+    if (d->count - 2 >= PIECES_MOST) return UINT32_MAX;
+    if (d->count - 2 == d->most) {
+        uint32_t most = d->most ? d->most * 2 : 256;
+        uint64_t* more = realloc(d->bits, (size_t)most * sizeof *more);
+        if (!more) return UINT32_MAX;
+        d->bits = more;
+        d->most = most;
+    }
+    if ((d->count - 1) * 2 > d->index_size) { /* the table at most half full */
+        uint32_t size = d->index_size ? d->index_size * 2 : 512;
+        uint32_t* table = calloc(size, sizeof *table);
+        if (!table) return UINT32_MAX;
+        for (uint32_t n = 2; n < d->count; n++) {
+            uint32_t h = piece_hash(d->bits[n - 2]) & (size - 1);
+            while (table[h]) h = (h + 1) & (size - 1);
+            table[h] = n;
+        }
+        free(d->index);
+        d->index = table;
+        d->index_size = size;
+    }
+    uint32_t n = d->count++;
+    d->bits[n - 2] = bits;
+    uint32_t h = piece_hash(bits) & (d->index_size - 1);
+    while (d->index[h]) h = (h + 1) & (d->index_size - 1);
+    d->index[h] = n;
+    return n;
+}
+
+/* The bytes the world's dictionary takes in memory (it counts with the
+ * blocks, and never leaves on a cut: the columns that wait name it). */
+static size_t pieces_bytes(void) {
+    return (size_t)world_pieces.most * sizeof *world_pieces.bits + (size_t)world_pieces.index_size * sizeof *world_pieces.index;
+}
+
+/* The cubes of piece n of d, or 0 with *ok cleared when d has none. */
+static uint64_t piece_bits(const PieceDict* d, uint32_t n, int* ok) {
+    if (n == 0) return 0;
+    if (n == 1) return ~0ull;
+    if (n >= d->count) {
+        *ok = 0;
+        return 0;
+    }
+    return d->bits[n - 2];
+}
+
+/* The piece at pi, pj, pk of a carving of [res] (bits as a Carvings holds
+ * them: bit (x * res + y) * res + z). */
+static uint64_t piece_cut(const uint8_t* bits, int res, int pi, int pj, int pk) {
+    uint64_t p = 0;
+    for (int x = 0; x < PIECE_SIDE; x++)
+        for (int y = 0; y < PIECE_SIDE; y++)
+            for (int z = 0; z < PIECE_SIDE; z++) {
+                size_t b = ((size_t)(pi * PIECE_SIDE + x) * res + (size_t)(pj * PIECE_SIDE + y)) * res + (size_t)(pk * PIECE_SIDE + z);
+                if (bits[b >> 3] >> (b & 7) & 1) p |= 1ull << ((x * PIECE_SIDE + y) * PIECE_SIDE + z);
+            }
+    return p;
+}
+
+/* Puts piece p at pi, pj, pk of a carving of [res]. */
+static void piece_lay(uint8_t* bits, int res, int pi, int pj, int pk, uint64_t p) {
+    for (int x = 0; x < PIECE_SIDE; x++)
+        for (int y = 0; y < PIECE_SIDE; y++)
+            for (int z = 0; z < PIECE_SIDE; z++) {
+                size_t b = ((size_t)(pi * PIECE_SIDE + x) * res + (size_t)(pj * PIECE_SIDE + y)) * res + (size_t)(pk * PIECE_SIDE + z);
+                if (p >> ((x * PIECE_SIDE + y) * PIECE_SIDE + z) & 1) bits[b >> 3] |= (uint8_t)(1u << (b & 7));
+                else bits[b >> 3] &= (uint8_t)~(1u << (b & 7));
+            }
+}
+
+/* A number as bytes, 7 bits a byte, the lowest first, the top bit of each
+ * but the last set. Returns how many. */
+static size_t varint_put(uint8_t* out, uint32_t n) {
+    size_t k = 0;
+    while (n >= 0x80) {
+        out[k++] = (uint8_t)(n | 0x80);
+        n >>= 7;
+    }
+    out[k++] = (uint8_t)n;
+    return k;
+}
+
+/* Reads what varint_put wrote at data[*at], at most 4 bytes, inside [size]. */
+static int varint_take(const uint8_t* data, size_t size, size_t* at, uint32_t* n) {
+    *n = 0;
+    for (int k = 0; k < 4 && *at < size; k++) {
+        uint8_t b = data[(*at)++];
+        *n |= (uint32_t)(b & 0x7f) << (7 * k);
+        if (!(b & 0x80)) return 1;
+    }
+    return 0;
+}
+
+/* Whether encode_carvings writes cubes, not pieces' numbers: for another
+ * player, who has no dictionary of this world's, and for a save of a
+ * version before 37 (the tests). */
+static int carvings_whole;
+
 /* Carvings as bytes, after a column's forms: how many, then each one's
- * resolution and its cubes. Returns the size. */
+ * resolution (8 or 16) and its cubes; or, from version 37 of the save and
+ * as a column waits, its resolution with 0x80 set and its pieces' numbers
+ * in the dictionary (varint_put). One whose pieces find no room in the
+ * dictionary is kept as its cubes. Returns the size. */
 static size_t encode_carvings(const Carvings* cv, uint8_t* out) {
     size_t size = 0;
     out[size++] = (uint8_t)cv->count;
     for (int k = 0; k < cv->count; k++) {
-        size_t n = carving_size(cv->res[k]);
-        out[size++] = cv->res[k];
-        memcpy(out + size, cv->bits + cv->at[k], n);
-        size += n;
+        int res = cv->res[k], side = res / PIECE_SIDE;
+        size_t n = carving_size(res), at = size;
+        const uint8_t* bits = cv->bits + cv->at[k];
+        int whole = carvings_whole;
+        if (!whole) {
+            out[size++] = (uint8_t)(res | 0x80);
+            for (int pi = 0; pi < side && !whole; pi++)
+                for (int pj = 0; pj < side && !whole; pj++)
+                    for (int pk = 0; pk < side && !whole; pk++) {
+                        uint32_t id = piece_of(pieces, piece_cut(bits, res, pi, pj, pk));
+                        if (id == UINT32_MAX) whole = 1;
+                        else size += varint_put(out + size, id);
+                    }
+        }
+        if (whole) { /* as its cubes */
+            size = at;
+            out[size++] = (uint8_t)res;
+            memcpy(out + size, bits, n);
+            size += n;
+        }
     }
     return size;
 }
 
 /* Reads what encode_carvings wrote, all of [size]: 0 when it is not
- * exactly one whole table of carvings of known resolutions that fits. */
+ * exactly one whole table of carvings of known resolutions that fits, or
+ * names a piece the dictionary does not have. */
 static int decode_carvings(const uint8_t* data, size_t size, Carvings* out) {
     memset(out, 0, offsetof(Carvings, bits));
     if (size < 1 || data[0] < 1 || data[0] > CARVINGS_MOST) return 0;
     size_t at = 1;
     for (int k = 0; k < data[0]; k++) {
-        size_t n = at < size ? carving_size(data[at]) : 0;
-        if (!n || at + 1 + n > size || out->used + n > CARVING_BYTES_MOST) return 0;
-        out->res[k] = data[at];
+        if (at >= size) return 0;
+        int res = data[at] & 0x7f, as_pieces = data[at] & 0x80;
+        size_t n = carving_size(res);
+        if (!n || out->used + n > CARVING_BYTES_MOST) return 0;
+        out->res[k] = (uint8_t)res;
         out->at[k] = (uint16_t)out->used;
-        memcpy(out->bits + out->used, data + at + 1, n);
+        at++;
+        if (as_pieces) {
+            int side = res / PIECE_SIDE, ok = 1;
+            for (int pi = 0; pi < side; pi++)
+                for (int pj = 0; pj < side; pj++)
+                    for (int pk = 0; pk < side; pk++) {
+                        uint32_t id = 0;
+                        if (!varint_take(data, size, &at, &id)) return 0;
+                        piece_lay(out->bits + out->used, res, pi, pj, pk, piece_bits(pieces, id, &ok));
+                    }
+            if (!ok) return 0;
+        } else {
+            if (at + n > size) return 0;
+            memcpy(out->bits + out->used, data + at, n);
+            at += n;
+        }
         out->used += (int)n;
-        at += 1 + n;
     }
     out->count = data[0];
     return at == size;
@@ -945,7 +1136,7 @@ typedef struct {
  * gets none (it is made once, on the first work). */
 typedef struct {
     uint8_t xz;    /* x * CHUNK + z, inside the column */
-    uint8_t block; /* a simple one (journal_simple) */
+    uint8_t block; /* one that fits a journal (journal_fits) */
     uint16_t y;
     uint8_t form; /* never a carved one */
     uint8_t zero;
@@ -958,14 +1149,17 @@ typedef struct {
 #define JOURNAL_WORLD_MOST 32768  /* in all the world (192 KB): past it, the fullest is laid over its column */
 static int journal_total;         /* entries in all of the world's journals */
 
-/* A block a journal may hold, put or taken: one with nothing kept beside
- * it (no chest, Lamp-post, beacon, portal, laboratory machine, light,
- * water, fire or workstation, no mod's block) and nothing for the light
- * or the mist to follow. */
-static int journal_simple(int b) {
+/* A block a journal may hold, put or taken: the plain ones, and those
+ * whose record lives outside the column and is told at once when one is
+ * put far away (a Lamp-post's, a beacon's, a chest's, made when it is
+ * first opened; the light counted in the chunk). Not what the laws move
+ * (water, fire, a workstation's heat), a portal (its owner and door), a
+ * laboratory's machine or a mod's block. */
+static int journal_fits(int b) {
     switch (b) {
     case AIR: case GRASS: case DIRT: case STONE: case SAND: case WOOD: case LEAVES: case PLANKS: case STONE_BRICKS:
     case BRICKS: case GLASS: case ROOF: case PLASTER: case CONCRETE: case METAL: case COAL_STONE:
+    case LAMP: case LIT_WINDOW: case LUME: case LAMPPOST: case BEACON_OFF: case BEACON_ON: case CHEST:
         return 1;
     default:
         return 0;
@@ -1068,8 +1262,9 @@ static Slot* slot_for(Dim* d, int ci, int cj) {
 }
 
 /* Whether a chunk is all air without a column of its own: never made in a
- * place that is not seeded, nothing held, nothing on the disk. */
-static int slot_air(const Slot* s) { return !s->column && !s->packed && !s->disk.size && !s->fresh; }
+ * place that is not seeded, nothing held, nothing on the disk, nothing in
+ * its journal. */
+static int slot_air(const Slot* s) { return !s->column && !s->packed && !s->disk.size && !s->fresh && !s->journal; }
 
 /* Reads a piece of the world's save into [to] (room for [most]): save.c.
  * Returns 0 unless it is there and its bytes are the ones written. */
@@ -1497,6 +1692,28 @@ static int cell_cubes(int x, int y, int z, uint8_t* out) {
     return any != 0;
 }
 
+/* Any cell as res x res x res little cubes (8 or 16), its bits as a
+ * carving's are (bit (i * res + j) * res + k: CUBES_BYTES of them at 8, as
+ * cell_cubes gives them; carving_size(16) at 16, a cube of 8 being two of
+ * 16 each way). Returns whether any is there. For whoever cuts finer than
+ * what cell_cubes shows (the chisel at 16). */
+static int cell_bits(int x, int y, int z, int res, uint8_t* out) {
+    static uint8_t cubes[CUBES_BYTES];
+    int r = 0;
+    if (res != 16) return cell_cubes(x, y, z, out);
+    if (block_at(x, y, z) != AIR && carving_at(x, y, z, &r, out) && r == 16) return 1;
+    int any = cell_cubes(x, y, z, cubes);
+    memset(out, 0, carving_size(16));
+    for (int i = 0; i < 16; i++)
+        for (int j = 0; j < 16; j++)
+            for (int k = 0; k < 16; k++)
+                if (CUBE_AT(cubes, i / 2, j / 2, k / 2)) {
+                    size_t b = ((size_t)i * 16 + j) * 16 + k;
+                    out[b >> 3] |= (uint8_t)(1u << (b & 7));
+                }
+    return any;
+}
+
 /* Which of the cell x, y, z's faces its block covers, as form_face_mask
  * says it (4 x 4 bits, each a quarter of the face): for a carved block,
  * each quarter whose four little cubes at that side are all there. */
@@ -1569,6 +1786,25 @@ static const uint8_t* column_encoded(const Dim* d, int ci, int cj, uint8_t* buf,
     }
     *size = encode_column(column_peek(d, ci, cj), slot_seen(d, ci, cj)->column ? slot_seen(d, ci, cj)->forms : NULL, slot_seen(d, ci, cj)->column ? slot_seen(d, ci, cj)->carvings : NULL, buf);
     return buf;
+}
+
+/* The same, but its carvings as cubes, never pieces' numbers: for another
+ * player, who has no dictionary of this world's, and for a save of a
+ * version before 37. A column that waits as pieces is read and written
+ * again; one without carvings goes as it waits. */
+static const uint8_t* column_encoded_whole(const Dim* d, int ci, int cj, uint8_t* buf, size_t* size) {
+    static Column cells, forms;
+    static Carvings carvings;
+    const Slot* s = slot_seen(d, ci, cj);
+    int was = carvings_whole, has = 0;
+    carvings_whole = 1;
+    const uint8_t* bytes = column_encoded(d, ci, cj, buf, size);
+    if (!s->column && bytes != buf && decode_column_all(bytes, *size, &cells, &forms, &has, &carvings) && carvings.count) {
+        *size = encode_column(&cells, has ? &forms : NULL, &carvings, buf);
+        bytes = buf;
+    }
+    carvings_whole = was;
+    return bytes;
 }
 
 /* Puts away column ci, cj of d, which is in memory: its blocks and forms
@@ -1692,6 +1928,26 @@ static size_t dim_block_bytes(const Dim* d) {
         if (s->journal) n += sizeof(Journal) + s->journal->most * sizeof(JournalEntry);
     }
     return n;
+}
+
+/* Every piece of the carvings of the columns in memory, of every place,
+ * in the world's dictionary: before a save writes the dictionary, as the
+ * columns it writes after it name their pieces there. */
+static void pieces_note_open(void) {
+    for (int k = 0; k < MAX_DIMS; k++) {
+        Dim* d = &dims[k];
+        if (!d->used) continue;
+        FOR_SLOTS(d, ci, cj, s) {
+            (void)ci, (void)cj;
+            const Carvings* cv = s->column ? s->carvings : NULL;
+            for (int c = 0; cv && c < cv->count; c++) {
+                int res = cv->res[c], side = res / PIECE_SIDE;
+                for (int pi = 0; pi < side; pi++)
+                    for (int pj = 0; pj < side; pj++)
+                        for (int pk = 0; pk < side; pk++) (void)piece_of(&world_pieces, piece_cut(cv->bits + cv->at[c], res, pi, pj, pk));
+            }
+        }
+    }
 }
 
 static int has_front(int b) { return b == KILN || b == CHEST || b == LAB_BENCH || b == LAB_BENCH_ON || b == PORTAL || b == SIGN; }

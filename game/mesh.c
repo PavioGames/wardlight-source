@@ -442,6 +442,10 @@ static void eighth_vertex(Vertex* v, const int* p, int face, int u, int w, int l
     vertex_up(v, p[1] >> 1);
 }
 
+/* The cube i, j, k of a carving of 16 (its cubes as carving_at gives them). */
+#define FINE_RES (2 * CARVE_RES)
+#define FINE_AT(bits, i, j, k) (((bits)[((i) * FINE_RES + (j)) * FINE_RES / 8 + (k) / 8] >> ((k) % 8)) & 1)
+
 /* Whether the little cube of the cell x, y, z at i, j, k, seen from a
  * neighbour across its side [face] (the cube lies on that side), hides
  * what touches it there: it is there and its block hides (opaque, or the
@@ -460,16 +464,46 @@ static int cube_hides(int x, int y, int z, int face, int i, int j, int k, int lo
         }
         return (form_face_mask(f, face) >> (a * 4 + q)) & 1;
     }
+    static uint8_t fine[CARVING_BYTES_MOST];
+    int res = 0;
+    if (carving_at(x, y, z, &res, fine) && res == 2 * CARVE_RES) { /* hides only if all four of its finer cubes on that side are there */
+        int lo[3] = {i * 2, j * 2, k * 2}, axis = face / 2;
+        lo[axis] += face & 1 ? 0 : 1; /* the side it lies on: face 0, 2, 4 look from + (its high half), 1, 3, 5 from - */
+        for (int u = 0; u < 2; u++)
+            for (int w = 0; w < 2; w++) {
+                int c[3] = {lo[0], lo[1], lo[2]}, d1 = axis == 0 ? 1 : 0, d2 = axis == 2 ? 1 : 2;
+                c[d1] += u, c[d2] += w;
+                if (!FINE_AT(fine, c[0], c[1], c[2])) return 0;
+            }
+        return 1;
+    }
     uint8_t cubes[CUBES_BYTES];
     cell_cubes(x, y, z, cubes);
     return CUBE_AT(cubes, i, j, k);
+}
+
+/* The same for a cube of a carving of 16 (i, j, k of 16) looking across
+ * [face] at the cell x, y, z: a neighbour of 16 by its own cube, any
+ * other by the cube of 8 this one is in. */
+static int fine_cube_hides(int x, int y, int z, int face, int i, int j, int k, int looking) {
+    static uint8_t fine[CARVING_BYTES_MOST];
+    int res = 0;
+    if (form_carved(form_at(x, y, z)) && carving_at(x, y, z, &res, fine) && res == 2 * CARVE_RES) {
+        int b = block_at(x, y, z);
+        return b != AIR && (is_opaque(b) || b == looking) && FINE_AT(fine, i, j, k);
+    }
+    return cube_hides(x, y, z, face, i / 2, j / 2, k / 2, looking);
 }
 
 /* The block at x, y, z, carved, as faces into the scratch buffer: the
  * faces of its little cubes that nothing touches, each layer of them
  * merged into as few rectangles as it takes (one quad each, positions and
  * the texture in eighths). Returns count plus the faces emitted. */
+static int carved_emit_fine(int count, int cx, int cz, int x, int y, int z, int block, const uint8_t* fine);
 static int carved_emit(int count, int cx, int cz, int x, int y, int z, int block) {
+    static uint8_t fine[CARVING_BYTES_MOST];
+    int res = 0;
+    if (carving_at(x, y, z, &res, fine) && res == FINE_RES) return carved_emit_fine(count, cx, cz, x, y, z, block, fine);
     uint8_t cubes[CUBES_BYTES];
     if (!cell_cubes(x, y, z, cubes)) return count;
     int light = light_at(x, y, z);
@@ -533,6 +567,87 @@ static int carved_emit(int count, int cx, int cz, int x, int y, int z, int block
                             float q[3] = {(float)(x * CARVE_RES + local[0]), (float)(y * CARVE_RES + local[1]), (float)(z * CARVE_RES + local[2])};
                             int ao, lit;
                             vertex_shade(q, mid, face, &ao, &lit);
+                            vertex_ao(&v[i], ao);
+                            v[i].light = (uint8_t)lit;
+                        }
+                        if (mesh_under(x, y, z)) v[i].ao |= 4;
+                    }
+                    scratch_quads++;
+                    count++;
+                }
+        }
+    }
+    return count;
+}
+
+/* A carving of 16 (its cubes in fine) as carved_emit makes one of 8: each
+ * layer's open faces merged into rectangles. A vertex is in sixteenths of
+ * a block: its quarters in x, y, z, the eighth in the face's bits 3-5 and
+ * the sixteenth in uv's bits 0-2; the face has bit 6 set, so the shader
+ * takes the texture from where the vertex is (as for the rectangles of
+ * whole faces), which leaves uv free. */
+static int carved_emit_fine(int count, int cx, int cz, int x, int y, int z, int block, const uint8_t* fine) {
+    int light = light_at(x, y, z);
+    for (int face = 0; face < 6; face++) {
+        if (face == 3 && y == 0) continue;
+        const int* n = face_normal[face];
+        int ax = face / 2, d1 = ax == 0 ? 1 : 0, d2 = ax == 2 ? 1 : 2, layer = texture_for(block, face);
+        for (int l = 0; l < FINE_RES; l++) {
+            uint8_t open[FINE_RES][FINE_RES] = {{0}}; /* [along d1][along d2] */
+            int any = 0;
+            for (int p = 0; p < FINE_RES; p++)
+                for (int q = 0; q < FINE_RES; q++) {
+                    int c[3];
+                    c[ax] = l, c[d1] = p, c[d2] = q;
+                    if (!FINE_AT(fine, c[0], c[1], c[2])) continue;
+                    int o[3] = {c[0] + n[0], c[1] + n[1], c[2] + n[2]}, hidden;
+                    if (o[ax] >= 0 && o[ax] < FINE_RES) {
+                        hidden = FINE_AT(fine, o[0], o[1], o[2]);
+                    } else {
+                        o[ax] = o[ax] < 0 ? FINE_RES - 1 : 0;
+                        hidden = fine_cube_hides(x + n[0], y + n[1], z + n[2], face ^ 1, o[0], o[1], o[2], block);
+                    }
+                    if (!hidden) open[p][q] = 1, any = 1;
+                }
+            if (!any) continue;
+            for (int p = 0; p < FINE_RES; p++)
+                for (int q = 0; q < FINE_RES; q++) {
+                    if (!open[p][q]) continue;
+                    int w = 1, h = 1;
+                    while (q + w < FINE_RES && open[p][q + w]) w++;
+                    for (int more = 1; p + h < FINE_RES && more; ) {
+                        for (int t = 0; t < w && more; t++) more = open[p + h][q + t];
+                        if (more) h++;
+                    }
+                    for (int pp = p; pp < p + h; pp++)
+                        for (int t = 0; t < w; t++) open[pp][q + t] = 0;
+                    if (!scratch_fits()) return count;
+                    int lo[3], hi[3];
+                    lo[ax] = hi[ax] = l + (n[ax] > 0);
+                    lo[d1] = p, hi[d1] = p + h;
+                    lo[d2] = q, hi[d2] = q + w;
+                    Vertex* v = scratch + scratch_quads * 4;
+                    float mid[3];
+                    for (int a = 0; a < 3; a++) mid[a] = ((a == 0 ? x : a == 1 ? y : z) * FINE_RES + (lo[a] + hi[a]) / 2.0f) / 2.0f;
+                    for (int i = 0; i < 4; i++) {
+                        const int* cc = face_corners[face][i];
+                        int at[3], local[3];
+                        for (int a = 0; a < 3; a++) {
+                            local[a] = a == ax ? lo[a] : cc[a] ? hi[a] : lo[a];
+                            at[a] = (a == 0 ? (x - cx) : a == 1 ? y : (z - cz)) * FINE_RES + local[a]; /* sixteenths */
+                        }
+                        v[i].x = (uint8_t)(at[0] >> 2);
+                        v[i].z = (uint8_t)(at[2] >> 2);
+                        v[i].face = (uint8_t)(face | 64 | (at[0] >> 1 & 1) << 3 | (at[1] >> 1 & 1) << 4 | (at[2] >> 1 & 1) << 5);
+                        v[i].uv = (uint8_t)((at[0] & 1) | (at[1] & 1) << 1 | (at[2] & 1) << 2);
+                        v[i].layer = (uint8_t)layer;
+                        v[i].ao = 3;
+                        v[i].light = (uint8_t)light;
+                        vertex_up(&v[i], at[1] >> 2);
+                        if (mesh_quality >= GRAPHICS_MEDIUM) { /* the corners' shadow and smooth light, as a cube's (vertex_shade takes eighths) */
+                            float qv[3] = {(x * FINE_RES + local[0]) / 2.0f, (y * FINE_RES + local[1]) / 2.0f, (z * FINE_RES + local[2]) / 2.0f};
+                            int ao, lit;
+                            vertex_shade(qv, mid, face, &ao, &lit);
                             vertex_ao(&v[i], ao);
                             v[i].light = (uint8_t)lit;
                         }

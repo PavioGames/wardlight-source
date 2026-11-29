@@ -91,6 +91,9 @@ enum class BuildBlock(
 
     // Struck on a block, it looses it from the world, to move as a part, or fixes it again (game/parts.c).
     HAMMER(R.string.item_hammer, Color(0xFF7D828A), Color(0xFF7A5230), Kind.TOOL),
+
+    // A hen lays them on the ground now and then (game/creatures.c); eaten as they are.
+    EGG(R.string.item_egg, Color(0xFFF2E8D2), Color(0xFFD9C8A6), Kind.FOOD),
     ;
 
     enum class Kind {

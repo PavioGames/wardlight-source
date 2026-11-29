@@ -374,6 +374,10 @@ object ThingIconShapes {
             line accent 0.60 0.38 0.74 0.62 L1
             circle white*0.5 0.5 0.3 0.08
         """,
+        BuildBlock.EGG to """
+            path base M 0.5 0.16 C 0.70 0.16 0.80 0.46 0.80 0.60 C 0.80 0.78 0.66 0.88 0.5 0.88 C 0.34 0.88 0.20 0.78 0.20 0.60 C 0.20 0.46 0.30 0.16 0.5 0.16 Z
+            path accent M 0.30 0.66 C 0.34 0.78 0.44 0.84 0.56 0.84 C 0.44 0.80 0.36 0.74 0.30 0.66 Z
+        """,
         BuildBlock.COAL to """
             path base M 0.22 0.70 L 0.34 0.40 L 0.58 0.30 L 0.78 0.48 L 0.72 0.74 L 0.44 0.82 Z
             path accent M 0.36 0.46 L 0.56 0.38 L 0.64 0.50 L 0.46 0.56 Z

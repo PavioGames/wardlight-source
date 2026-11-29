@@ -476,6 +476,7 @@
     <string name="item_half_plaster">Meio reboco</string>
     <string name="item_chisel">Formão</string>
     <string name="item_hammer">Martelo</string>
+    <string name="item_egg">Ovo</string>
     <string name="item_pocket_key">Chave de bolso</string>
     <string name="item_draft_board">Prancheta</string>
     <string name="item_ante_key">Chave de Antessala</string>
@@ -586,6 +587,8 @@
         <item>reply|Hm. Vamos ver quanto tempo dura.</item>
         <item>reply|Amanhã eu trago um pouco.</item>
         <item>reply|Eu também. Toda noite.</item>
+        <item>craft_heat|Eu sei o meu ofício, mas com este fogo não dá. Precisa de um forno de verdade, bem mais quente.</item>
+        <item>craft_heat|Com um fogo desses eu não trabalho. Me dá um calor que derreta o que eu trabalho, e você vai ver.</item>
     </string-array>
     <string-array name="soc_player_calls">
         <item>new_m|o novo</item>
@@ -686,6 +689,7 @@
     <string name="blocks_build_said_refused">A pessoa não aceitou a planta.</string>
     <string name="blocks_build_said_offer_busy">Outra planta já espera por essa pessoa.</string>
     <string name="blocks_build_said_offer_none">Ninguém com esse nome joga aqui.</string>
+    <string name="blocks_build_said_offer_far">Longe demais: a planta é entregue de perto, um junto do outro.</string>
     <string name="blocks_plan_offer">%1$s oferece a planta %2$s (%3$d × %4$d × %5$d). /aceitar fica com ela, /recusar não.</string>
     <string name="blocks_plan_offer_app">%1$s oferece a planta %2$s (%3$d × %4$d × %5$d).</string>
     <string name="blocks_plan_offer_take">Ficar com ela</string>

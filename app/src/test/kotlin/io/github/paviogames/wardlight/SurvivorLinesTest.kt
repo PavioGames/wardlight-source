@@ -41,7 +41,7 @@ class SurvivorLinesTest {
     fun everyTalkOfTheSocietyHasItsLinesInBothLanguages() {
         // The survivors' talk (game/society.c, Talk): theirs past "reply", and the voice's "gossip", "chat" and "reply" too.
         val talk = SurvivorLines.KINDS.dropWhile { it != "far" }.drop(1).toSet() - "need_work" // the needs' lines are soc_need_lines
-        assertEquals(21, talk.size)
+        assertEquals(22, talk.size)
         assertEquals(10, SurvivorLines.CAST_COUNT)
         assertEquals(SurvivorLines.CAST_COUNT + 1, SurvivorLines.ABOUT_NAME)
         for (dir in listOf("values", "values-pt-rBR")) {

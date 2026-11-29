@@ -1826,6 +1826,31 @@ static void test_old_saves(void) {
         EXPECT(load_into(path, &q) && file_version(path) == SAVE_VERSION && heat_in[0].count == 1 && laws_temp_at(4, 5, 4) == 300);
         laws_reset();
     }
+    /* Version 36: carvings as their cubes, no dictionary of pieces; saved
+     * as 36, a column that waits as pieces is written as cubes, and opens
+     * with no dictionary at all. */
+    {
+        flat_world(2);
+        world_chunks = 4; /* (as becomes_new expects) */
+        world_seed = 77;
+        static uint8_t stairs[64], back[64];
+        for (int k = 0; k < 64; k++) stairs[k] = (uint8_t)(0xFF >> (k % 8));
+        world_put(20, 5, 20, STONE);
+        EXPECT(carve_block(20, 5, 20, 8, stairs) && dim_pack(&dims[0]) && world_pieces.count > 2);
+        Player p = {9.5f, 7.0f, 9.5f, 0, 0, 0, 0}, q = {0};
+        unlink(path);
+        save_as_old = 36;
+        EXPECT(save_as(path, &p));
+        save_as_old = 0;
+        pieces_clear(&world_pieces);
+        flat_world(2);
+        int res = 0;
+        EXPECT(file_version(path) == 36 && load_into(path, &q) && world_pieces.count == 2);
+        EXPECT(carving_at(20, 5, 20, &res, back) && res == 8 && memcmp(back, stairs, 64) == 0);
+        becomes_new(path, 36);
+        EXPECT(load_into(path, &q) && file_version(path) == SAVE_VERSION && carving_at(20, 5, 20, &res, back) && memcmp(back, stairs, 64) == 0);
+        flat_world(2);
+    }
     unlink(beside(path, ".old"));
     free(data);
 }
@@ -2401,12 +2426,34 @@ static void test_column_journal(void) {
     EXPECT(world_put_far(x, g, z, AIR, 0) && block_peek(x, g, z) == AIR && !s->column); /* taken too */
     EXPECT(s->news && s->dirty == 2 && dims[0].woken == woken);
     uint32_t peeked = net_world_sum();
-    /* Not simple (it gives light): as set_block, the column waiting again after, its journal laid. */
-    EXPECT(world_put_far(x + 2, g + 1, z, LAMP, 0) && !s->column && s->packed && !s->journal && journal_total == 0);
-    EXPECT(block_peek(x + 2, g + 1, z) == LAMP && block_peek(x, g + 1, z) == BRICKS && form_peek(x + 1, g + 1, z) == half);
+    /* What the laws move (fire) does not fit: as set_block, the column waiting again after, its journal laid. */
+    EXPECT(world_put_far(x + 2, g + 1, z, CAMPFIRE, 0) && !s->column && s->packed && !s->journal && journal_total == 0);
+    EXPECT(block_peek(x + 2, g + 1, z) == CAMPFIRE && block_peek(x, g + 1, z) == BRICKS && form_peek(x + 1, g + 1, z) == half);
     EXPECT(s->lamps >= 1);
     world_put_far(x + 2, g + 1, z, AIR, 0);
     EXPECT(net_world_sum() == peeked && !s->column);
+    /* A lamp, a Lamp-post and a chest put far away go in the journal, and
+     * what they keep outside the column is there at once: the Lamp-post's
+     * record and the zones, the light counted; a chest's record is made
+     * when it is first opened. Taken away, the Lamp-post's record goes. */
+    reset_lampposts();
+    reset_chests();
+    int lamps_before = s->lamps;
+    uint32_t wards_before = wards_changes;
+    EXPECT(world_put_far(x + 4, g + 1, z, LAMP, 0) && s->journal && !s->column && s->lamps == lamps_before + 1);
+    EXPECT(world_put_far(x + 5, g + 1, z, LAMPPOST, 0) && !s->column && lamppost_at(x + 5, g + 1, z) >= 0 && wards_changes != wards_before);
+    EXPECT(s->lamps == lamps_before + 2 && block_peek(x + 5, g + 1, z) == LAMPPOST);
+    count_lamps(); /* counted again: the journal laid over what waits */
+    EXPECT(s->lamps == lamps_before + 2 && !s->column);
+    EXPECT(world_put_far(x + 6, g + 1, z, CHEST, 0) && !s->column && chest_at(x + 6, g + 1, z) < 0);
+    EXPECT(world_put_far(x + 5, g + 1, z, AIR, 0) && lamppost_at(x + 5, g + 1, z) < 0 && !s->column && s->lamps == lamps_before + 1);
+    EXPECT(world_put_far(x + 4, g + 1, z, AIR, 0) && s->lamps == lamps_before && !s->column);
+    /* A chest that keeps things is not replaced so: set_block takes it. */
+    EXPECT(chest_for(x + 6, g + 1, z) >= 0 && s->column && !s->journal); /* (opened: the column woke with its journal) */
+    EXPECT(dim_pack(&dims[0]) && !s->column);
+    EXPECT(world_put_far(x + 6, g + 1, z, AIR, 0) && !s->column && !s->journal && block_peek(x + 6, g + 1, z) == AIR);
+    reset_lampposts();
+    reset_chests();
     /* A column nobody had been near: made once, the block put, waiting again, with no journal. */
     int fx = 6 * CHUNK + 2, fz = 2 * CHUNK + 2;
     EXPECT(slot_seen(&dims[0], 6, 2)->fresh);
@@ -2452,7 +2499,7 @@ static void test_column_journal(void) {
     static uint8_t bad[sizeof(JournalColumn) + 5 * sizeof(JournalEntry)];
     JournalColumn jc = {5, 5, 5, 0};
     JournalEntry entries[5] = {{(uint8_t)(3 * CHUNK + 4), PLANKS, 41, 0, 0},  /* kept */
-                               {(uint8_t)(3 * CHUNK + 4), LAMP, 42, 0, 0},    /* gives light */
+                               {(uint8_t)(3 * CHUNK + 4), CAMPFIRE, 42, 0, 0}, /* fire: the laws move it */
                                {(uint8_t)(3 * CHUNK + 4), PLANKS, (uint16_t)WY, 0, 0}, /* over the world */
                                {(uint8_t)(3 * CHUNK + 4), PLANKS, 43, (uint8_t)(FORM_CARVED | 1), 0}, /* carved */
                                {(uint8_t)(3 * CHUNK + 4), PLANKS, 44, 0, 7}};  /* not zero */
@@ -2510,6 +2557,127 @@ static void test_new_world_terrain(void) {
     lamppost_here[0] = 0, lamppost_x[0] = lamppost_y[0] = lamppost_z[0] = 0;
     station_y = -1;
     world_new_default = was;
+    flat_world(3);
+}
+
+/* Carvings cut into pieces of 4 x 4 x 4 little cubes (world.c,
+ * PieceDict): a column that waits keeps each carving as its pieces'
+ * numbers, each piece kept once in the world's dictionary, which the save
+ * keeps (version 37); another player is sent the cubes. */
+static void test_carving_pieces(void) {
+    current = "carvings in pieces";
+    static uint8_t a8[64], a16[512], b8[64], back[512];
+    static uint8_t bytes[COLUMN_ENCODED_MAX], whole[COLUMN_ENCODED_MAX];
+    static Column cells, forms;
+    static Carvings cv;
+    int ok = 1, res = 0, has = 0;
+    /* The pieces: the empty and the full are 0 and 1, kept by none; the same cubes the same number. */
+    PieceDict d = {NULL, 2, 0, NULL, 0};
+    EXPECT(piece_of(&d, 0) == 0 && piece_of(&d, ~0ull) == 1 && d.count == 2);
+    uint32_t p = piece_of(&d, 0x1234), q = piece_of(&d, 0x5678);
+    EXPECT(p == 2 && q == 3 && piece_of(&d, 0x1234) == 2 && d.count == 4 && piece_bits(&d, 3, &ok) == 0x5678 && ok);
+    EXPECT(piece_bits(&d, 4, &ok) == 0 && !ok); /* none such */
+    for (uint64_t k = 0; k < 3000; k++) piece_of(&d, k * 0x9e3779b97f4a7c15ull + 7); /* the table grows */
+    ok = 1;
+    EXPECT(piece_of(&d, 0x1234) == 2 && piece_bits(&d, 1000, &ok) != 0 && ok);
+    pieces_clear(&d);
+    /* Cut into pieces and laid back, the same cubes, at 8 and at 16. */
+    for (int k = 0; k < 64; k++) a8[k] = (uint8_t)(k * 37 + 11), b8[k] = (uint8_t)(k < 32 ? 0xFF : 0);
+    for (int k = 0; k < 512; k++) a16[k] = (uint8_t)(k * 53 + 3);
+    memset(back, 0, sizeof back);
+    for (int pi = 0; pi < 2; pi++)
+        for (int pj = 0; pj < 2; pj++)
+            for (int pk = 0; pk < 2; pk++) piece_lay(back, 8, pi, pj, pk, piece_cut(a8, 8, pi, pj, pk));
+    EXPECT(memcmp(back, a8, 64) == 0);
+    for (int pi = 0; pi < 4; pi++)
+        for (int pj = 0; pj < 4; pj++)
+            for (int pk = 0; pk < 4; pk++) piece_lay(back, 16, pi, pj, pk, piece_cut(a16, 16, pi, pj, pk));
+    EXPECT(memcmp(back, a16, 512) == 0);
+    /* A column with carvings: as pieces it takes less than as cubes, and reads back the same. */
+    flat_world(3);
+    pieces_clear(&world_pieces);
+    world_put(20, 4, 20, STONE), world_put(21, 4, 20, STONE), world_put(22, 4, 20, STONE);
+    EXPECT(carve_block(20, 4, 20, 8, a8) && carve_block(21, 4, 20, 16, a16) && carve_block(22, 4, 20, 8, b8));
+    const Slot* s = slot_seen(&dims[0], 1, 1);
+    size_t n = encode_column(s->column, s->forms, s->carvings, bytes);
+    uint32_t kept = world_pieces.count;
+    carvings_whole = 1;
+    size_t w = encode_column(s->column, s->forms, s->carvings, whole);
+    carvings_whole = 0;
+    EXPECT(n < w && kept > 2 && decode_column_all(bytes, n, &cells, &forms, &has, &cv) && cv.count == 3);
+    EXPECT(memcmp(cv.bits + cv.at[0], a8, 64) == 0 && memcmp(cv.bits + cv.at[1], a16, 512) == 0 && memcmp(cv.bits + cv.at[2], b8, 64) == 0);
+    printf("  three carvings (8, 16, 8) of a column: %zu bytes as pieces, %zu as cubes; %u pieces kept\n", n, w, kept - 2);
+    /* The same carving in another column: no piece more. */
+    world_put(40, 4, 40, STONE);
+    EXPECT(carve_block(40, 4, 40, 16, a16));
+    const Slot* t = slot_seen(&dims[0], 2, 2);
+    encode_column(t->column, t->forms, t->carvings, bytes + n);
+    EXPECT(world_pieces.count == kept);
+    /* Without the dictionary the pieces cannot be read; as cubes they can (another player). */
+    PieceDict none = {NULL, 2, 0, NULL, 0};
+    pieces = &none;
+    EXPECT(!decode_column_all(bytes, n, &cells, &forms, &has, &cv) && decode_column_all(whole, w, &cells, &forms, &has, &cv));
+    pieces = &world_pieces;
+    /* Put away (as pieces), and sent to a player as cubes. */
+    uint32_t sum = net_world_sum();
+    EXPECT(dim_pack(&dims[0]) && slot_seen(&dims[0], 1, 1)->packed && slot_seen(&dims[0], 1, 1)->packed_size == n);
+    static uint8_t chunk[CHUNK_ENCODED_MAX];
+    act_in(0);
+    size_t sent = net_encode_chunk(1, 1, chunk);
+    pieces = &none;
+    EXPECT(sent == w && decode_column_all(chunk, sent, &cells, &forms, &has, &cv) && cv.count == 3);
+    pieces = &world_pieces;
+    /* Saved and opened again: the dictionary is the save's. */
+    const char* path = tmp_path("pieces-of-carvings.hpbw");
+    Player pl = {9.5f, 7.0f, 9.5f, 0, 0, 0, 0}, ql = {0};
+    unlink(path);
+    EXPECT(save_as(path, &pl));
+    pieces_clear(&world_pieces);
+    piece_of(&world_pieces, 0xabcdef); /* another world's piece: gone when the save is opened */
+    flat_world(2);
+    EXPECT(load_into(path, &ql) && world_pieces.count == kept && net_world_sum() == sum);
+    EXPECT(carving_at(21, 4, 20, &res, back) && res == 16 && memcmp(back, a16, 512) == 0);
+    EXPECT(carving_at(20, 4, 20, &res, back) && res == 8 && memcmp(back, a8, 64) == 0);
+    /* A new carving in a column in memory, saved at once: its pieces go in the dictionary the save writes. */
+    for (int k = 0; k < 512; k++) a16[k] = (uint8_t)(k * 29 + 101);
+    world_put(23, 4, 20, STONE);
+    EXPECT(carve_block(23, 4, 20, 16, a16) && slot_seen(&dims[0], 1, 1)->column && save_as(path, &pl));
+    flat_world(2);
+    EXPECT(load_into(path, &ql) && carving_at(23, 4, 20, &res, back) && res == 16 && memcmp(back, a16, 512) == 0);
+    /* A save that is not whole (cut in half) leaves the world's dictionary as it was. */
+    uint32_t now = world_pieces.count;
+    size_t size = 0;
+    uint8_t* file = read_file(path, &size);
+    FILE* f = file ? fopen(path, "wb") : NULL;
+    if (f) {
+        fwrite(file, 1, size / 2, f);
+        fclose(f);
+    }
+    free(file);
+    EXPECT(f && !load_into(path, &ql) && world_pieces.count == now && pieces == &world_pieces);
+    unlink(path);
+    /* The chisel at 16 (chisel_res): a cube of 16 out of a whole block, and
+     * then the one under it; a block carved at 8 is cut as its cubes of 8
+     * made two of 16 each way. */
+    flat_world(3);
+    world_put(20, 4, 20, STONE_BRICKS);
+    me->body = (Player){20.53f, 6.0f, 20.53f, 0, 0, -1.5707f, 1};
+    chisel_res = 16;
+    int hit[3], before[3], cube[3];
+    EXPECT(raycast(&me->body, hit, before) && hit[1] == 4 && chisel_aim(&me->body, hit, cube) && cube[0] == 8 && cube[1] == 15 && cube[2] == 8);
+    EXPECT(chisel_take(20, 4, 20, cube) == CUT_DONE && carving_at(20, 4, 20, &res, back) && res == 16);
+    EXPECT(!bit_at(back, 16, 8, 15, 8) && bit_at(back, 16, 8, 14, 8) && bit_at(back, 16, 9, 15, 8));
+    EXPECT(chisel_aim(&me->body, hit, cube) && cube[1] == 14);
+    world_put(21, 4, 20, STONE_BRICKS);
+    EXPECT(carve_block(21, 4, 20, 8, a8) && cell_bits(21, 4, 20, 16, back));
+    static uint8_t eight[CUBES_BYTES];
+    cell_cubes(21, 4, 20, eight);
+    int same = 1;
+    for (int i = 0; i < 16; i++)
+        for (int j = 0; j < 16; j++)
+            for (int k = 0; k < 16; k++) same = same && bit_at(back, 16, i, j, k) == CUBE_AT(eight, i / 2, j / 2, k / 2);
+    EXPECT(same);
+    chisel_res = CARVE_RES;
     flat_world(3);
 }
 
@@ -3231,7 +3399,9 @@ static void test_carving(void) {
     world_put(23, 3, 20, PLANKS);
     EXPECT(form_at(23, 3, 20) == 0 && !carving_at(23, 3, 20, &res, back));
 
-    /* The column as bytes: carvings after the forms, and back as they were. */
+    /* The column as bytes: carvings after the forms, and back as they were
+     * (as cubes, as another player is sent them: the pieces are below). */
+    carvings_whole = 1;
     size_t n = encode_column(world_column(1, 1), slot_seen(&dims[0], 1, 1)->forms, slot_seen(&dims[0], 1, 1)->carvings, bytes);
     EXPECT(n > encode_column(world_column(1, 1), slot_seen(&dims[0], 1, 1)->forms, NULL, packed) && n <= COLUMN_ENCODED_MAX);
     EXPECT(decode_column_all(bytes, n, &cells, &forms, &has, &cv) && has && cv.count == 2 && cv.res[1] == 16);
@@ -3255,6 +3425,7 @@ static void test_carving(void) {
     EXPECT(!decode_carvings(big, sizeof big, &cv) && decode_carvings(big + 0, 1 + 16 * 513, &cv) == 0);
     big[0] = 16;
     EXPECT(decode_carvings(big, 1 + 16 * 513, &cv) && cv.count == 16 && cv.used == CARVING_BYTES_MOST);
+    carvings_whole = 0;
 
     /* Put away and back, the carvings with it, counted in memory. */
     uint32_t sum = net_world_sum();
@@ -11654,6 +11825,103 @@ static void draft_steps(SharedIo* io, int n) {
 /* How many cells the draft of the player the rules act for has. */
 static int draft_count(void) { return draft_of(me)->count; }
 
+/* The animals (creatures.c): sheep shorn with a knife, their wool growing
+ * back; hens laying eggs near people, a few at a time; and what each gives
+ * hunted. */
+static void test_animals(void) {
+    current = "the animals";
+    static Game g;
+    static SharedIo io;
+    flat_world(0);
+    world_chunks = 4;
+    creative = 0;
+    game_init(&g);
+    game_open_world(&g, NULL, 0);
+    game_place_player(&g, 0);
+    game_for(&g, me);
+    flat_world(3);
+    memset(&io, 0, sizeof io);
+    SharedIo* io_before = me->io;
+    me->io = &io;
+    me->build = 0;
+    memset(me->inventory, 0, sizeof me->inventory);
+    reset_drops();
+    /* They come as many sheep and hens as beasts, on grass. */
+    for (int x = 0; x < WX; x++)
+        for (int z = 0; z < WZ; z++) world_put(x, 3, z, GRASS);
+    spawn_creatures(30);
+    int kinds[ANIMAL_KINDS] = {0};
+    for (int i = 0; i < creature_count; i++) kinds[creatures[i].animal]++;
+    EXPECT(creature_count > 0 && kinds[ANIMAL_SHEEP] > 0 && kinds[ANIMAL_HEN] > 0 && kinds[ANIMAL_BEAST] > 0);
+    flat_world(3);
+    /* A sheep two blocks ahead, looked at. */
+    creature_count = 2;
+    memset(creatures, 0, sizeof(Creature) * 2);
+    me->body = (Player){20.5f, 4, 20.5f, 0, 0, -0.5f, 0};
+    Creature* sheep = &creatures[0];
+    *sheep = (Creature){.x = 20.5f, .y = 4, .z = 18.6f, .alive = 1, .kind = KIND_PEACEFUL, .animal = ANIMAL_SHEEP, .on_ground = 1};
+    Creature* hen = &creatures[1];
+    *hen = (Creature){.x = 26.5f, .y = 4, .z = 26.5f, .alive = 1, .kind = KIND_PEACEFUL, .animal = ANIMAL_HEN, .on_ground = 1, .grows = 0.01f};
+    /* Shorn with the knife in hand: two wool, and none again until it has grown back. */
+    me->inventory[KNIFE] = 1;
+    io.selected = palette_index(KNIFE);
+    io.places++;
+    step_use(&g, &io);
+    EXPECT(me->inventory[WOOL] == 2 && sheep->grows == WOOL_GROWS && sheep->alive);
+    io.places++;
+    step_use(&g, &io);
+    EXPECT(me->inventory[WOOL] == 2);
+    /* Without the knife, nothing. */
+    sheep->grows = 0;
+    io.selected = palette_index(PLANKS);
+    io.places++;
+    step_use(&g, &io);
+    EXPECT(me->inventory[WOOL] == 2);
+    sheep->grows = 1.0f;
+    for (int i = 0; i < 25; i++) update_creatures(0.05f, (uint32_t)i);
+    EXPECT(sheep->grows == 0); /* grown back */
+    /* The hen lays near the player, and waits once a few eggs lie about. */
+    int eggs = 0;
+    for (int k = 0; k < MAX_DROPS; k++) eggs += drops[k].n && drops[k].thing == EGG;
+    EXPECT(eggs == 1 && hen->grows >= HEN_LAYS);
+    drop_thing(EGG, 1, 27.5f, 4.2f, 24.5f);
+    drop_thing(EGG, 1, 24.5f, 4.2f, 27.5f);
+    hen->grows = 0.01f;
+    update_creatures(0.05f, 99);
+    eggs = 0;
+    for (int k = 0; k < MAX_DROPS; k++) eggs += drops[k].n && drops[k].thing == EGG;
+    EXPECT(eggs == EGGS_AROUND && hen->grows > 0);
+    /* Far from everyone she does not lay. */
+    reset_drops();
+    hen->x = 20.5f + HEN_NEAR + 4, hen->grows = 0.01f;
+    update_creatures(0.05f, 100);
+    eggs = 0;
+    for (int k = 0; k < MAX_DROPS; k++) eggs += drops[k].n && drops[k].thing == EGG;
+    EXPECT(eggs == 0);
+    /* Hunted with a knife: a shorn sheep gives meat, fat and its hide; a hen a little meat. */
+    memset(me->inventory, 0, sizeof me->inventory);
+    me->inventory[KNIFE] = 1;
+    sheep->grows = WOOL_GROWS;
+    io.breaks++;
+    step_use(&g, &io);
+    io.breaks++;
+    step_use(&g, &io);
+    EXPECT(!sheep->alive && me->inventory[RAW_MEAT] == 2 && me->inventory[FAT] == 1 && me->inventory[HIDE] == 1 && me->inventory[WOOL] == 0);
+    *hen = (Creature){.x = 20.5f, .y = 4, .z = 18.6f, .alive = 1, .kind = KIND_PEACEFUL, .animal = ANIMAL_HEN, .on_ground = 1, .grows = 50};
+    io.breaks++;
+    step_use(&g, &io);
+    io.breaks++;
+    step_use(&g, &io);
+    EXPECT(!hen->alive && me->inventory[RAW_MEAT] == 3 && me->inventory[FAT] == 1);
+    /* The egg is food, eaten as it is; a mod still has a place for an item of its own. */
+    EXPECT(food_value(EGG) > 0 && ITEM_END < THING_TYPES);
+
+    creature_count = 0;
+    reset_drops();
+    memset(me->inventory, 0, sizeof me->inventory);
+    me->io = io_before;
+}
+
 /* Building the draft by hand (survival, stage 4; drafts.c, draft_fill):
  * with the tool Build, a block at a time from the bottom up, from the bag
  * and the base's chests; a shape asks for the saw and gives back what it
@@ -12514,6 +12782,8 @@ static void test_plan_give(void) {
     if (!h || !b || !c->sent) return;
     host.local = h;
     land_host_seat = h;
+    h->body = (Player){10.5f, 4, 10.5f, 0, 0, 0, 0};
+    b->body = (Player){13.5f, 4, 10.5f, 0, 0, 0, 0}; /* near: a plan is handed over */
     Plan two = {0};
     EXPECT(plan_begin(&two, 2, 1, 3, "Casa") && plan_push(&two, STONE, 0, PLAN_NO_CARVING, 6));
     static uint8_t bytes[256];
@@ -12523,6 +12793,10 @@ static void test_plan_give(void) {
     EXPECT(notebook_keep(99, bytes, n) == 0);
     int hseat = (int)(h - seats) + 1, bseat = (int)(b - seats) + 1;
 
+    /* Too far to hand it over: not offered. */
+    b->body.x = 30.5f;
+    EXPECT(!host_say(h, h->name, SAY_PLAN, "g0:Bia") && h->build_said == BUILD_SAID_OFFER_FAR && !b->plan_offer_from);
+    b->body.x = 13.5f;
     /* Hugo offers it to Bia: it waits in her seat; he is told. */
     EXPECT(host_say(h, h->name, SAY_PLAN, "g0:Bia") && b->plan_offer_from == hseat && !strcmp(b->plan_offer_name, "Casa") &&
            b->plan_offer_size[0] == 2 && b->plan_offer_size[1] == 1 && b->plan_offer_size[2] == 3 && h->build_said == BUILD_SAID_OFFERED);
@@ -12550,6 +12824,14 @@ static void test_plan_give(void) {
         EXPECT(net_plan_keep_take(got, got_n[0]) && notebook_of(22, 0) && notebook_of(22, 0)->count == 1);
         me = was;
     }
+    /* Gone far before taking it: it does not arrive, the offer ends, both are told. */
+    EXPECT(host_say(h, h->name, SAY_PLAN, "g0:Bia"));
+    b->body.x = 30.5f;
+    EXPECT(host_say(b, b->name, SAY_PLAN, "a") && !b->plan_offer_from && b->build_said == BUILD_SAID_OFFER_FAR &&
+           h->build_said == BUILD_SAID_OFFER_FAR);
+    b->body.x = 13.5f;
+    conn_flush(&c->conn);
+    EXPECT(plans_heard(&peer, MSG_PLAN_KEEP, got, sizeof got, got_n, 1) == 0);
     /* Refused: nothing goes; unanswered for a minute: refused too. */
     EXPECT(host_say(h, h->name, SAY_PLAN, "g0:Bia"));
     EXPECT(host_say(b, b->name, SAY_PLAN, "r") && !b->plan_offer_from && h->build_said == BUILD_SAID_REFUSED);
@@ -13984,6 +14266,104 @@ static void test_society_notebooks(void) {
     EXPECT(found == 1);
 }
 
+/* The crafts by the laws (society.c, Crafts): the heat each needs, from
+ * what the laws know; a sanctuary's heat, from what the laws keep near it;
+ * who knows a craft takes it only where it is hot enough, and says so where
+ * it is not; the glass made goes into the windows; what a craft trades; a
+ * craft learned from one of theirs; the glass kept by the save. */
+static void test_society_crafts(void) {
+    current = "society crafts";
+    flat_world(0);
+    world_chunks = 24;
+    world_seed = 17;
+    /* An untouched chunk of a place not made from a seed is air, unless
+     * something went into its journal meanwhile. */
+    EXPECT(world_put_far(70, 2, 72, GLASS, 0) && block_peek(70, 2, 72) == GLASS && block_at(70, 2, 72) == GLASS);
+    set_block(70, 2, 72, AIR);
+    reset_lampposts();
+    reset_society();
+    reset_land();
+    laws_reset();
+    EXPECT(soc_craft_heat(JOB_COOK) == 100);
+    EXPECT(soc_craft_heat(JOB_GLASS) > laws_source(CAMPFIRE)); /* a campfire melts no glass... */
+    EXPECT(soc_craft_heat(JOB_SMITH) > laws_source(CAMPFIRE) && soc_craft_heat(JOB_SMITH) < soc_craft_heat(JOB_GLASS)); /* ...and forges no iron */
+    int lx = 60, lz = 60, ly = ground_top(lx, lz) + 1;
+    set_block(lx, ly, lz, LAMPPOST);
+    int li = lamppost_at(lx, ly, lz);
+    EXPECT(li >= 0);
+    if (li < 0) return;
+    int s = BEACONS + li;
+    for (int k = 0; k < 12; k++) soc_arrive(s, 0);
+    soc_recount_all();
+    SocPlace* pl = &soc_places[s];
+    Person* g = &people[0];
+    g->flags &= (uint8_t)~(PERSON_CHILD | PERSON_TOLD);
+    g->skill[JOB_GLASS] = SOC_CRAFT_KNOWN + 40;
+    for (int i = 1; i < 12; i++) people[i].skill[JOB_GLASS] = people[i].skill[JOB_SMITH] = 0;
+    g->skill[JOB_SMITH] = 0;
+    /* No fire here: the glassmaker says so, and makes nothing. */
+    EXPECT(soc_place_heat(s) == 0 && !soc_craft_works(s, JOB_GLASS) && !soc_craft_works(s, JOB_COOK));
+    g->sick = 0, g->hungry = 0, g->cold = 0, g->helped_day = (uint16_t)(day_count + 1); /* nothing they lack today */
+    EXPECT(soc_craft_cold(0) == JOB_GLASS);
+    /* A furnace's heat by it (the laws keep it): now it works, and they take it up. */
+    int hot = laws_add(lx + 3, ly, lz, thing_matter[STONE], soc_craft_heat(JOB_GLASS) + 50, 0);
+    EXPECT(hot >= 0);
+    EXPECT(soc_place_heat(s) >= soc_craft_heat(JOB_GLASS) && soc_craft_works(s, JOB_GLASS) && soc_craft_cold(0) == 0);
+    soc_choose_jobs(s, pl->people);
+    int glassmakers = 0;
+    for (int i = 0; i < 12; i++) glassmakers += people[i].job == JOB_GLASS;
+    EXPECT(glassmakers == 1 && g->job == JOB_GLASS); /* only who knows it */
+    /* What it trades: glass for sand and wood. */
+    Deal d;
+    EXPECT(society_craft_deal(0, &d) && d.give == GLASS && d.want == SAND);
+    /* The account: glass of the stock's stone and wood. */
+    pl->stock[GOOD_STONE] = 5000, pl->stock[GOOD_WOOD] = 20000, pl->stock[GOOD_FOOD] = 100000, pl->glass = 0;
+    day_count = 3;
+    pl->hour = soc_hour_now() - 24;
+    soc_account(s, soc_hour_now());
+    EXPECT(pl->glass > 0 && pl->stock[GOOD_STONE] < 5000);
+    /* A craft learned from one of theirs who knows it. */
+    Person* a = &people[1];
+    a->flags &= (uint8_t)~PERSON_CHILD;
+    a->affinity[JOB_GLASS] = 15, a->skill[JOB_GLASS] = 0;
+    for (int k = 0; k < 4; k++) a->tie[k] = 1, a->trust[k] = 40;
+    soc_crafts_learn(s, 24 * 20); /* some weeks at their side */
+    EXPECT(soc_knows_craft(a, JOB_GLASS));
+    /* The glass goes into a window that waited for it. */
+    soc_works[0] = (SocWork){.place = (uint16_t)(s + 1), .kind = WORK_WINDOW_B, .turn = 0, .x = lx + 8, .z = lz + 8,
+                             .y = ground_top(lx + 8, lz + 8), .placed = WORK_CELLS};
+    const Plan* p = soc_house_plan(WORK_WINDOW_B, 0);
+    int window = -1;
+    for (int at = 0; at < WORK_CELLS && window < 0; at++) {
+        int x, y, z;
+        if (soc_plan_cell(p, at, &x, &y, &z)->block == GLASS) window = at;
+    }
+    EXPECT(window >= 0);
+    if (window < 0) return;
+    soc_works[0].waits[window / 8] |= (uint8_t)(1u << (window % 8));
+    int had = pl->glass;
+    pl->glass = 300;
+    society_works_step(0.01f);
+    int wx, wy, wz;
+    soc_plan_cell(p, window, &wx, &wy, &wz);
+    EXPECT(block_peek(soc_works[0].x + wx, soc_works[0].y + wy, soc_works[0].z + wz) == GLASS && pl->glass == 200);
+    pl->glass = had;
+    /* The cook, at any fire; and the save keeps the glass. */
+    Person* c = &people[2];
+    c->job = JOB_COOK;
+    EXPECT(society_craft_deal(2, &d) && d.give == COOKED_MEAT && d.want == RAW_MEAT);
+    pl->glass = 1234;
+    static uint8_t buf[1 << 20];
+    size_t size = society_encode(NULL);
+    EXPECT(size <= sizeof buf);
+    if (size > sizeof buf) return;
+    society_encode(buf);
+    pl->glass = 0;
+    EXPECT(society_decode(buf, size) && soc_places[s].glass == 1234);
+    memset(&soc_works[0], 0, sizeof soc_works[0]);
+    laws_reset();
+}
+
 static void test_society_needs(void) {
     current = "society needs";
     flat_world(0);
@@ -14853,7 +15233,7 @@ static void test_portals(void) {
     memcpy(before, portals, sizeof before);
     char path[1024];
     snprintf(path, sizeof path, "%s", tmp_path("portals.hpbw"));
-    EXPECT(save_world(path) && file_version(path) == SAVE_VERSION && SAVE_VERSION == 36);
+    EXPECT(save_world(path) && file_version(path) == SAVE_VERSION && SAVE_VERSION == 37);
     reset_portals();
     game_init(&gm);
     EXPECT(game_open_world(&gm, path, 0));
@@ -15866,6 +16246,7 @@ static void heat_world(float x, float z) {
     seats[0].body.y = 11;
     seats[0].body.z = z;
     laws_fire_spreads = 0;
+    laws_furnaces_burn = 0;
     laws_given_out = laws_flames_gave = 0;
     day_time = 0.5f;
 }
@@ -16400,6 +16781,57 @@ static void test_parts(void) {
     flat_world(0);
 }
 
+/* A furnace burns what it is fed (laws.c): coal hotter than wood, never
+ * past the flame's heat, cold again when it has burned it all; an unfed
+ * one is cold; what does not burn, or is not a furnace, takes nothing;
+ * the heat is kept by the laws' sums; the save keeps what is left to burn. */
+static void test_furnace(void) {
+    current = "furnace";
+    materials_init();
+    float peak[2] = {0, 0};
+    for (int run = 0; run < 2; run++) {
+        heat_world(20.5f, 24.5f);
+        laws_furnaces_burn = 1;
+        set_block(20, 11, 20, KILN);
+        heat_steps(30 * 10);
+        EXPECT(laws_find(20, 11, 20) < 0); /* unfed, it is not lit */
+        EXPECT(laws_feed(20, 11, 20, STONE, 1) == 0 && laws_feed(20, 10, 20, COAL, 1) == 0);
+        EXPECT(laws_feed(20, 11, 20, run ? WOOD : COAL, 1) > 0);
+        double start = heat_balance();
+        for (int i = 0; i < 30 * 400; i++) {
+            heat_steps(1);
+            peak[run] = fmaxf(peak[run], laws_temp_at(20, 11, 20));
+        }
+        EXPECT(peak[run] <= fminf(FIRE_MOST, FIRE_PER_MJ * (run ? 14 : 30)) + 0.01f);
+        EXPECT(fabs(heat_balance() - start) < 1e-3 * fabs(laws_flames_gave) + 1e3);
+        int k = laws_find(20, 11, 20);
+        EXPECT(k < 0 || heat_in[0].hot[k].fuel == 0);
+        heat_steps(30 * 600);
+        EXPECT(laws_temp_at(20, 11, 20) < peak[run] / 4); /* burned out, it cooled */
+    }
+    EXPECT(peak[0] > 900 && peak[1] > 300 && peak[0] > peak[1] + 200); /* coal is hotter than wood */
+    /* The save keeps what is left to burn and how hot it burns. */
+    heat_world(20.5f, 24.5f);
+    laws_furnaces_burn = 1;
+    set_block(20, 11, 20, KILN);
+    EXPECT(laws_feed(20, 11, 20, COAL, 2) > 0);
+    heat_steps(30 * 5);
+    int k = laws_find(20, 11, 20);
+    float fuel = k >= 0 ? heat_in[0].hot[k].fuel : -1, t = k >= 0 ? heat_in[0].hot[k].t : -1;
+    int grade = k >= 0 ? heat_in[0].hot[k].grade : -1;
+    const char* path = tmp_path("furnace.hpbw");
+    unlink(path);
+    Player p = seats[0].body, q = {0};
+    EXPECT(fuel > 0 && grade == 30 && save_as(path, &p));
+    laws_reset();
+    EXPECT(load_into(path, &q));
+    k = laws_find(20, 11, 20);
+    EXPECT(k >= 0 && heat_in[0].hot[k].fuel == fuel && heat_in[0].hot[k].grade == grade && heat_in[0].hot[k].t == t);
+    unlink(path);
+    laws_furnaces_burn = 0;
+    flat_world(0);
+}
+
 int main(int argc, char** argv) {
     if (argc < 3) {
         fprintf(stderr, "usage: %s <empty directory> <mods/example>\n", argv[0]);
@@ -16438,6 +16870,7 @@ int main(int argc, char** argv) {
     test_cold();
     test_pressure();
     test_parts();
+    test_furnace();
     test_save_round_trip();
     test_old_saves();
     test_save_unchanged();
@@ -16454,6 +16887,7 @@ int main(int argc, char** argv) {
     test_heart();
     test_beacon_towers();
     test_column_journal();
+    test_carving_pieces();
     test_world_on_demand();
     test_places_kept();
     test_many_places();
@@ -16514,6 +16948,7 @@ int main(int argc, char** argv) {
     test_society_needs();
     test_society_works();
     test_society_notebooks();
+    test_society_crafts();
     test_society_talk();
     test_society_night();
     test_society_options();
@@ -16524,6 +16959,7 @@ int main(int argc, char** argv) {
     test_drafting();
     test_notebook_profile();
     test_draft_fill();
+    test_animals();
     test_coletores();
     test_land();
     test_friends_antessala();

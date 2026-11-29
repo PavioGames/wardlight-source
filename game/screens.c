@@ -553,7 +553,8 @@ static int build_said_text(int said) {
                                            STR_blocks_build_said_no_paste, STR_blocks_build_said_built, STR_blocks_build_said_lacks,
                                            STR_blocks_build_said_no_saw, STR_blocks_build_said_no_chisel, STR_blocks_build_said_in_way,
                                            STR_blocks_build_said_offered, STR_blocks_build_said_given, STR_blocks_build_said_refused,
-                                           STR_blocks_build_said_offer_busy, STR_blocks_build_said_offer_none};
+                                           STR_blocks_build_said_offer_busy, STR_blocks_build_said_offer_none,
+                                           STR_blocks_build_said_offer_far};
     return said > 0 && said < BUILD_SAIDS ? texts[said] : 0;
 }
 
@@ -607,7 +608,8 @@ static void hear_survivor(const SharedIo* io) {
                                                   "gossip_help", "gossip_told", "gossip_told_help", "hello_friend",
                                                   "hello_cold", "how_good", "how_bad", "how_sick", "chat_sick",
                                                   "chat_taken", "chat_hungry", "chat_cold", "chat_player", "chat_gossip",
-                                                  "chat_sad", "chat_glad", "chat_comfort", "chat_wow", "need_work"};
+                                                  "chat_sad", "chat_glad", "chat_comfort", "chat_wow", "need_work",
+                                                  "craft_heat"};
     static const int cast_lines[CAST_COUNT] = {STRA_surv_line_jorge, STRA_surv_line_marta, STRA_surv_line_joana,
                                                STRA_surv_line_helio, STRA_surv_line_lucas, STRA_surv_line_pedro,
                                                STRA_surv_line_marcio, STRA_surv_line_ana, STRA_surv_line_teixeira,

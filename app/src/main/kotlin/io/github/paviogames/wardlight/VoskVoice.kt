@@ -179,15 +179,34 @@ object VoskModels {
  * as "[unk]".
  */
 object VoiceGrammar {
-    /** The list, as the JSON array Vosk takes. */
-    fun build(portuguese: Boolean, names: List<String>, words: List<String>): String {
-        val phrases = (VoiceIntents.phrases(portuguese) + names + words)
+    /** The list, as the JSON array Vosk takes; [common] the everyday words besides ([common]). */
+    fun build(portuguese: Boolean, names: List<String>, words: List<String>, common: List<String> = emptyList()): String {
+        val phrases = (VoiceIntents.phrases(portuguese) + names + words + common)
             .map { it.lowercase().replace(Regex("[^\\p{L}\\p{N}' ]+"), " ").trim().replace(Regex("\\s+"), " ") }
             .filter { it.isNotEmpty() }
         // Each word also on its own: the recognizer may hear only part of a phrase.
         val all = (phrases + phrases.flatMap { it.split(' ') }).distinct() + "[unk]"
         return all.joinToString(",", "[", "]") { "\"" + it.replace("\\", "\\\\").replace("\"", "\\\"") + "\"" }
     }
+
+    /**
+     * The everyday words the list has besides the game's (assets/voice/common-pt.txt,
+     * made by game/tools/voice_common.py): some 600 of the most said in
+     * Portuguese, which halve the words of everyday sentences the list
+     * misses and keep it nearly as fast; more hear no better and slower.
+     * None in English yet.
+     */
+    fun common(context: Context, portuguese: Boolean): List<String> {
+        if (!portuguese) return emptyList()
+        commonWords?.let { return it }
+        val words = runCatching {
+            context.assets.open("voice/common-pt.txt").bufferedReader().readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
+        }.getOrDefault(emptyList())
+        commonWords = words
+        return words
+    }
+
+    @Volatile private var commonWords: List<String>? = null
 
     /**
      * The words of a whole result of Vosk ("result": [{"word", "start",
@@ -229,9 +248,6 @@ class VoskListener(private val context: Context) {
     private val main = Handler(Looper.getMainLooper())
     private var model: org.vosk.Model? = null // only on the worker
     private var openedFor: String? = null
-    private var recognizer: org.vosk.Recognizer? = null
-    private var said = ""
-    private val timed = mutableListOf<VoiceGrammar.TimedWord>() // the say's words with their times, as they come
 
     /** Opens the model ahead, so that the first say is not slow. */
     fun prepare() {
@@ -249,14 +265,60 @@ class VoskListener(private val context: Context) {
         return model
     }
 
-    /** A say starts: the recognizer listens for [grammar] ([VoiceGrammar.build]). */
-    fun begin(grammar: String) {
+    /** One recognizer hearing a say: what it has heard so far, its words' times, and how long it took (ns). */
+    private class Hearing(val recognizer: org.vosk.Recognizer) {
+        var said = ""
+        val timed = mutableListOf<VoiceGrammar.TimedWord>()
+        var took = 0L
+
+        /** Takes [samples]; returns what it has heard so far, the stretch being heard too. */
+        fun accept(samples: ShortArray): String {
+            val t = System.nanoTime()
+            val whole = runCatching { recognizer.acceptWaveForm(samples, samples.size) }.getOrDefault(false)
+            val json = if (whole) recognizer.result else recognizer.partialResult
+            took += System.nanoTime() - t
+            val text = VoiceGrammar.text(json)
+            if (whole && text.isNotEmpty()) said = (said + " " + text).trim() // a stretch after a pause, kept
+            if (whole) timed += VoiceGrammar.timed(json)
+            return if (whole) said else (said + " " + text).trim()
+        }
+
+        /** The say ended: all it heard, and when each word was said (null when it did not say, or not for each word). */
+        fun end(): VoiceTalk.Said {
+            val t = System.nanoTime()
+            val json = runCatching { recognizer.finalResult }.getOrDefault("")
+            took += System.nanoTime() - t
+            timed += VoiceGrammar.timed(json)
+            val text = (said + " " + VoiceGrammar.text(json)).trim()
+            recognizer.close()
+            return VoiceTalk.Said(text, if (timed.isNotEmpty() && timed.joinToString(" ") { it.word } == text) VoiceGrammar.times(timed) else null)
+        }
+    }
+
+    private var hearing: Hearing? = null // only on the worker
+    private var hearingFree: Hearing? = null
+    private var samples = 0
+
+    /**
+     * A say starts: the recognizer listens for [grammar] ([VoiceGrammar.build]),
+     * and with [free] a second one, with no list, hears the same, for the
+     * other players: it understands everyday speech far better than the
+     * list, but takes about eight times as long, which only a fast device
+     * keeps up with ([VoiceSpeed]).
+     */
+    fun begin(grammar: String, free: Boolean = false) {
         worker.execute {
-            recognizer?.close()
-            said = ""
-            timed.clear()
-            recognizer = open()?.let { runCatching { org.vosk.Recognizer(it, Recording.RATE.toFloat(), grammar) }.getOrNull() }
-            recognizer?.let { r -> runCatching { r.setWords(true) } } // when each word was said: the tune of the say (game/voice.c)
+            hearing?.recognizer?.close()
+            hearingFree?.recognizer?.close()
+            samples = 0
+            val m = open()
+            fun made(g: String?) = m?.let {
+                runCatching { if (g == null) org.vosk.Recognizer(it, Recording.RATE.toFloat()) else org.vosk.Recognizer(it, Recording.RATE.toFloat(), g) }
+                    .getOrNull()
+            }?.also { r -> runCatching { r.setWords(true) } } // when each word was said: the tune of the say (game/voice.c)
+            hearing = made(grammar)?.let(::Hearing)
+            hearingFree = if (free) made(null)?.let(::Hearing) else null
+            VoiceMemory.vosk = if (m == null) 0L else VoiceMemory.VOSK + if (hearingFree != null) VoiceMemory.VOSK_FREE else 0L
         }
     }
 
@@ -264,41 +326,40 @@ class VoskListener(private val context: Context) {
     fun accept(chunk: ShortArray, n: Int, onPartial: (String) -> Unit) {
         val copy = chunk.copyOf(n)
         worker.execute {
-            val r = recognizer ?: return@execute
-            val whole = runCatching { r.acceptWaveForm(copy, copy.size) }.getOrDefault(false)
-            val json = if (whole) r.result else r.partialResult
-            val text = VoiceGrammar.text(json)
-            if (whole && text.isNotEmpty()) said = (said + " " + text).trim() // a stretch after a pause, kept
-            if (whole) timed += VoiceGrammar.timed(json)
-            val shown = if (whole) said else (said + " " + text).trim()
+            val h = hearing ?: return@execute
+            samples += copy.size
+            val shown = h.accept(copy)
+            hearingFree?.accept(copy)
             if (shown.isNotEmpty()) main.post { onPartial(shown) }
         }
     }
 
     /**
-     * The say ended: [onDone] gets the words heard ("" none) on the main
-     * thread, and when each was said (start and end in ms, two a word;
-     * null when the recognizer did not say, and then the text is as before).
+     * The say ended: [onDone] gets, on the main thread, what the list heard
+     * ("" nothing; with when each word was said, [VoiceTalk.Said]) and what
+     * the free one heard, if one listened; and [VoiceSpeed] how long each took.
      */
-    fun end(onDone: (String, IntArray?) -> Unit) {
+    fun end(onDone: (VoiceTalk.Said, VoiceTalk.Said?) -> Unit) {
         worker.execute {
-            val r = recognizer
-            val json = r?.let { runCatching { it.finalResult }.getOrDefault("") }.orEmpty()
-            val last = VoiceGrammar.text(json)
-            timed += VoiceGrammar.timed(json)
-            val text = (said + " " + last).trim()
-            // The times only when they are the text's own words, one each (else the game lays the words over the sound).
-            val times = if (timed.isNotEmpty() && timed.joinToString(" ") { it.word } == text) VoiceGrammar.times(timed) else null
-            r?.close()
-            recognizer = null
-            main.post { onDone(text, times) }
+            val h = hearing
+            val f = hearingFree
+            hearing = null
+            hearingFree = null
+            val said = h?.end() ?: VoiceTalk.Said("", null)
+            val free = f?.end()
+            val seconds = samples.toFloat() / Recording.RATE
+            if (h != null) VoiceSpeed.heard(context, seconds, h.took / 1e9f, f?.let { it.took / 1e9f })
+            VoiceMemory.vosk = if (model != null) VoiceMemory.VOSK else 0L
+            main.post { onDone(said, free) }
         }
     }
 
     fun close() {
         worker.execute {
-            recognizer?.close()
-            recognizer = null
+            hearing?.recognizer?.close()
+            hearingFree?.recognizer?.close()
+            hearing = null
+            hearingFree = null
             model?.close()
             model = null
             VoiceMemory.vosk = 0L
@@ -380,5 +441,72 @@ fun VoiceModelRow(pack: VoskModels.Model? = null, label: Int = R.string.voice_se
             style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
             modifier = androidx.compose.ui.Modifier.padding(start = 160.dp),
         )
+    }
+}
+
+/**
+ * How fast this device's recognizer is, measured on the player's own says,
+ * and so whether it keeps up with listening with no list besides the list
+ * ([VoskListener.begin], free): with no list it understands everyday speech
+ * far better (the other players hear what was said, not only the game's
+ * phrases), but takes some eight times as long, which a fast phone or a
+ * PC keeps well ahead of, and a low-end phone does not (there it would be
+ * slower than the speech). Kept between games, for this device.
+ */
+object VoiceSpeed {
+    /** What was measured: [says] heard with the list, its time against the speech's (an average), and the free one's, if it has heard ([freeSays]). */
+    data class State(val says: Int = 0, val list: Float = 0f, val free: Float = -1f, val freeSays: Int = 0, val sinceFree: Int = 0) {
+        /** Whether to listen with no list too. */
+        val keepsUp: Boolean
+            get() = if (free >= 0f) free < FREE_MOST else says >= SAYS_FIRST && list * FREE_PER_LIST < FREE_MOST
+
+        /** One say of [seconds], heard by the list in [listSeconds] and by the free one in [freeSeconds] (null: it did not listen). */
+        fun heard(seconds: Float, listSeconds: Float, freeSeconds: Float?): State {
+            if (seconds < SAY_LEAST) return this
+            val l = listSeconds / seconds
+            var s = copy(says = says + 1, list = if (says == 0) l else list + (l - list) / minOf(says + 1, AVERAGE_OF))
+            s = if (freeSeconds != null) {
+                val f = freeSeconds / seconds
+                s.copy(free = if (s.free < 0f) f else s.free + (f - s.free) / minOf(s.freeSays + 1, AVERAGE_OF), freeSays = s.freeSays + 1, sinceFree = 0)
+            } else {
+                s.copy(sinceFree = s.sinceFree + 1)
+            }
+            // Turned down a while ago: tried again (a device busy or hot that once did not keep up may now).
+            if (s.free >= FREE_MOST && s.sinceFree >= TRY_AGAIN) s = s.copy(free = -1f, freeSays = 0, sinceFree = 0)
+            return s
+        }
+    }
+
+    /** The free recognizer has to keep well ahead of the speech: at most this part of its length. */
+    const val FREE_MOST = 0.6f
+
+    /** What the free one takes against the list (measured: 7 to 11 times, with the everyday words in the list). */
+    const val FREE_PER_LIST = 8f
+
+    /** Says heard before deciding, and how many the averages are of. */
+    const val SAYS_FIRST = 2
+    const val AVERAGE_OF = 8
+
+    /** Says too short to time (a click) are not counted. */
+    const val SAY_LEAST = 0.5f
+
+    /** Says without the free one before trying it again, if it was too slow. */
+    const val TRY_AGAIN = 20
+
+    private const val PREFS = "voice_speed"
+
+    fun state(context: Context): State {
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return State(p.getInt("says", 0), p.getFloat("list", 0f), p.getFloat("free", -1f), p.getInt("free_says", 0), p.getInt("since_free", 0))
+    }
+
+    /** Whether this device listens with no list too, playing together. */
+    fun keepsUp(context: Context): Boolean = state(context).keepsUp
+
+    fun heard(context: Context, seconds: Float, listSeconds: Float, freeSeconds: Float?) {
+        val s = state(context).heard(seconds, listSeconds, freeSeconds)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putInt("says", s.says).putFloat("list", s.list).putFloat("free", s.free).putInt("free_says", s.freeSays).putInt("since_free", s.sinceFree)
+            .apply()
     }
 }

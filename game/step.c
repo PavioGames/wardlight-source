@@ -437,6 +437,26 @@ static void step_use(Game* gm, SharedIo* io) {
                 places = me->seen_places;
             }
         }
+        /* Place with the knife in hand on a sheep with its wool shears it: two wool, and it grows back. */
+        if (places != me->seen_places && !creative && io->selected >= 0 && io->selected < PALETTE_SIZE && palette[io->selected] == KNIFE &&
+            me->inventory[KNIFE] > 0) {
+            float sheep_t;
+            int night_one, k = creature_on_ray(ex, ey, ez, rdx, rdy, rdz, 3.5f, &sheep_t, &night_one);
+            Creature* c = k >= 0 && !night_one ? &creatures[k] : NULL;
+            if (c && c->animal == ANIMAL_SHEEP && sheep_t < block_t) {
+                if (c->grows <= 0) {
+                    c->grows = WOOL_GROWS;
+                    give(WOOL, 2);
+                    io->picked = palette_index(WOOL);
+                    io->picks++;
+                    world_changed = 1;
+                    spawn_puff(c->x, c->y + 0.5f, c->z, wool_color, 8, (uint32_t)gm->frames);
+                    play_at(SND_PICKUP, &me->body, c->x, c->y + 0.5f, c->z, 0.9f);
+                }
+                block_hit = 0;
+                places = me->seen_places;
+            }
+        }
         /* Place with food chosen eats it, wherever the player looks, but on a
          * chest or a beacon it opens or lights that, whatever is in the hand. */
         int aimed = block_hit ? block_at(hit[0], hit[1], hit[2]) : AIR;
@@ -486,13 +506,15 @@ static void step_use(Game* gm, SharedIo* io) {
             if (is_night_kind && me->grab_by == target) {
                 me->grab_escape += 0.22f; /* hitting the one that holds you loosens its grip */
             } else if (!is_night_kind && !creative && (c->hp += 1) >= (blades ? 2 : 3)) {
-                /* Hunted: meat, and with a knife also fat and hide or wool. */
+                /* Hunted: meat, and with a knife also fat and hide or wool; a sheep's wool if it was not
+                 * shorn; a hen, a little meat. */
                 c->alive = 0;
                 spawn_puff(c->x, c->y + 0.45f, c->z, col, 14, (uint32_t)gm->frames + 3);
-                give(RAW_MEAT, 2);
-                if (me->inventory[KNIFE]) {
+                give(RAW_MEAT, c->animal == ANIMAL_HEN ? 1 : 2);
+                if (me->inventory[KNIFE] && c->animal != ANIMAL_HEN) {
                     give(FAT, 1);
-                    give(c->color % 2 ? WOOL : HIDE, 1);
+                    if (c->animal == ANIMAL_SHEEP) give(c->grows > 0 ? HIDE : WOOL, 1);
+                    else give(c->color % 2 ? WOOL : HIDE, 1);
                 }
                 io->picked = palette_index(RAW_MEAT);
                 io->picks++;

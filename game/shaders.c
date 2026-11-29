@@ -25,7 +25,9 @@ static const char* world_vs =
     "    vec3 fine = vec3(mod(floor(f / 8.0), 2.0), mod(floor(f / 16.0), 2.0), mod(floor(f / 32.0), 2.0));\n"
     "    float ao_byte = uv_layer_ao_light.z;\n" /* bits 0-1 the shadow, 2 in a cave, 3-5 the height's band of 64 blocks (mesh.c, vertex_up) */
     "    vec3 at = vec3(pos_face.x, pos_face.y + 256.0 * floor(ao_byte / 8.0), pos_face.z);\n"
-    "    vec3 world = chunk_origin + (at + 0.5 * fine) * 0.25;\n" /* in quarters of a block */
+    "    vec3 finer = f >= 64.0 ? vec3(mod(uv_layer_ao_light.x, 2.0), mod(floor(uv_layer_ao_light.x / 2.0), 2.0), mod(floor(uv_layer_ao_light.x / 4.0), 2.0)) : vec3(0.0);\n" /* a carving of 16: a sixteenth more (mesh.c, carved_emit_fine) */
+    "    at += 0.5 * fine + 0.25 * finer;\n"
+    "    vec3 world = chunk_origin + at * 0.25;\n" /* in quarters of a block */
     "    gl_Position = view_proj * vec4(world, 1.0);\n"
     "    float corner = uv_layer_ao_light.x;\n"
     "    uvl = vec3(mod(corner, 16.0) * 0.125, floor(corner / 16.0) * 0.125, uv_layer_ao_light.y);\n" /* in eighths */
@@ -173,6 +175,44 @@ static const char* beam_fs =
     "    float along = 1.0 - at.x, across = 1.0 - at.y * at.y;\n"
     "    float a = strength * 0.6 * pow(along, 1.5) * across * across;\n"
     "    color = vec4(vec3(1.0, 0.86, 0.6) * a, 1.0);\n" /* added (GL_ONE, GL_ONE) */
+    "}\n";
+
+/* Pieces made by steps (piece_draw.c): the picture of their matter by u
+ * and v, lit by the sun along their normal and by the lamps where they are,
+ * fogged as the world is. */
+static const char* piece_vs =
+    "#version 330 core\n"
+    "layout(location = 0) in vec3 pos;\n"
+    "layout(location = 1) in vec3 normal;\n"
+    "layout(location = 2) in vec4 uv_layer_light;\n"
+    "uniform mat4 view_proj;\n"
+    "uniform vec3 eye;\n"
+    "uniform vec3 ambient;\n"
+    "out vec3 uvl;\n"
+    "out vec3 light;\n"
+    "out vec3 seen;\n"
+    "void main() {\n"
+    "    gl_Position = view_proj * vec4(pos, 1.0);\n"
+    "    uvl = uv_layer_light.xyz;\n"
+    "    float shade = 0.5 + 0.5 * max(dot(normal, normalize(vec3(0.4, 0.8, 0.3))), 0.0);\n"
+    "    vec3 lamp = pow(uv_layer_light.w / 12.0, 1.6) * 1.15 * vec3(1.0, 0.82, 0.56);\n"
+    "    light = max(shade * ambient, lamp);\n"
+    "    seen = pos - eye;\n"
+    "}\n";
+
+static const char* piece_fs =
+    "#version 330 core\n"
+    "uniform sampler2DArray tex;\n"
+    "uniform vec3 fog_color;\n"
+    "uniform float fog_end;\n"
+    "in vec3 uvl;\n"
+    "in vec3 light;\n"
+    "in vec3 seen;\n"
+    "out vec4 color;\n"
+    "void main() {\n"
+    "    vec4 t = texture(tex, uvl);\n"
+    "    float fog = clamp((length(seen) - fog_end * 0.6) / (fog_end * 0.4), 0.0, 1.0);\n"
+    "    color = vec4(mix(t.rgb * light, fog_color, fog), 1.0);\n"
     "}\n";
 
 /* The land's edges (land_draw.c): a low band round the player's height,

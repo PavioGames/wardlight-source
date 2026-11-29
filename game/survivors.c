@@ -42,11 +42,13 @@ enum { TALK_ARRIVE, TALK_HELLO, TALK_DAY, TALK_NIGHT, TALK_RUMOR, TALK_LIT, TALK
        TALK_LEARN, TALK_KNOWN, TALK_FAR, TALK_GOSSIP, TALK_CHAT, TALK_REPLY, TALK_GOSSIP_HELP, TALK_GOSSIP_TOLD,
        TALK_GOSSIP_TOLD_HELP, TALK_HELLO_FRIEND, TALK_HELLO_COLD, TALK_HOW_GOOD, TALK_HOW_BAD, TALK_HOW_SICK, TALK_CHAT_SICK,
        TALK_CHAT_TAKEN, TALK_CHAT_HUNGRY, TALK_CHAT_COLD, TALK_CHAT_PLAYER, TALK_CHAT_GOSSIP, TALK_CHAT_SAD, TALK_CHAT_GLAD,
-       TALK_CHAT_COMFORT, TALK_CHAT_WOW, TALK_NEED_WORK, TALK_KINDS };
+       TALK_CHAT_COMFORT, TALK_CHAT_WOW, TALK_NEED_WORK, TALK_CRAFT_HEAT, TALK_KINDS };
 #define TALK_NEED TALK_NEED_FOOD
 #define TALK_NEED_LAST TALK_NEED_SAFETY
-/* TALK_NEED_WORK, at the end: a builder, what a house going up waits for
- * (society.c, NEED_WORK; works.c). talk_of_need gives any need's line. */
+/* TALK_NEED_WORK: a builder, what a house going up waits for (society.c,
+ * NEED_WORK; works.c); talk_of_need gives any need's line. TALK_CRAFT_HEAT:
+ * one who knows a craft says their fire is not hot enough for it (society.c,
+ * Crafts). */
 static int talk_of_need(int need); /* society.c */
 static int talk_is_need(int kind) { return (kind >= TALK_NEED && kind <= TALK_NEED_LAST) || kind == TALK_NEED_WORK; }
 /* Who speaks, as the screens are told it (Heard.who): past the drawn, one
@@ -739,7 +741,10 @@ static Deal request_of(const Survivor* s) {
     return s->who < CAST_COUNT ? cast_requests[s->who] : drawn_requests[s->trade];
 }
 
+static int society_craft_deal(int i, Deal* d); /* society.c, Crafts */
 static Deal trade_of(const Survivor* s) {
+    Deal craft;
+    if (s->person && society_craft_deal(s->person - 1, &craft)) return craft; /* what their craft makes, for what it takes */
     return s->who < CAST_COUNT ? cast_trades[s->who] : drawn_trades[s->trade];
 }
 

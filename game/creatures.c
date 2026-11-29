@@ -13,6 +13,14 @@
  * lamp (outside the mist) and near a lit beacon. All creatures think and move
  * on the CPU and are drawn together with one instanced draw call. */
 enum { KIND_PEACEFUL, KIND_NIGHT };
+/* The peaceful ones: the beasts of before (meat, fat, hide or wool), sheep
+ * (shorn with a knife, their wool grows back) and hens (they lay eggs near
+ * people, and give a little meat). */
+enum { ANIMAL_BEAST, ANIMAL_SHEEP, ANIMAL_HEN, ANIMAL_KINDS };
+#define WOOL_GROWS 300.0f   /* seconds a shorn sheep's wool takes to grow back */
+#define HEN_LAYS 240.0f     /* seconds between a hen's eggs, about (and up to half more) */
+#define HEN_NEAR 32.0f      /* a hen lays only with someone this near: the eggs are where people are */
+#define EGGS_AROUND 3       /* eggs already lying this near (HEN_NEAR) and she waits */
 
 typedef struct {
     float x, y, z, vy, yaw, target_yaw, speed, timer, phase;
@@ -24,6 +32,8 @@ typedef struct {
     int pack, slot;                  /* a Coletor's pack (1 to MAX_NIGHT; 0: none, one alone) and its place in it */
     float warn;                      /* seconds the pack still stalks before it runs at the player */
     int startled;                    /* a Coletor: times a lamp in hand startled it (each start shorter: COLETOR_STARTLES) */
+    int animal;                      /* a peaceful one: ANIMAL_* (what it gives) */
+    float grows;                     /* a sheep: seconds until its wool is back (0: it has it); a hen: until it lays */
 } Creature;
 
 #define MAX_CREATURES 300
@@ -57,6 +67,9 @@ static const float creature_colors[6][3] = {
     {0.86f, 0.62f, 0.45f}, {0.55f, 0.72f, 0.88f}, {0.92f, 0.85f, 0.55f},
     {0.70f, 0.55f, 0.85f}, {0.60f, 0.82f, 0.60f}, {0.90f, 0.60f, 0.70f},
 };
+/* A sheep's wool and a shorn sheep, a hen's feathers and comb (blocks.c draws them; the puffs use them too). */
+static const float wool_color[3] = {0.93f, 0.91f, 0.86f}, shorn_color[3] = {0.78f, 0.70f, 0.64f};
+static const float hen_color[3] = {0.95f, 0.93f, 0.88f}, comb_color[3] = {0.85f, 0.18f, 0.16f};
 static const float night_color[3] = {0.50f, 0.40f, 0.72f}; /* dim purple at night, lit only by the moon */
 
 /* The grab (each player's, in their seat). */
@@ -169,6 +182,8 @@ static void spawn_creatures(int count) {
         c->color = creature_count % 6;
         c->timer = rand01(tries, 19, 9) * 3;
         c->kind = KIND_PEACEFUL;
+        c->animal = creature_count % 3; /* as many sheep and hens as beasts */
+        c->grows = c->animal == ANIMAL_HEN ? HEN_LAYS * rand01(tries, 23, 11) : 0;
         c->alive = 1;
     }
 }
@@ -189,12 +204,14 @@ static void respawn_creatures(float dt, int is_night, uint32_t tick) {
         int y = scan_from(x, z, WY - 1);
         while (y > 0 && block_at(x, y, z) == AIR) y--;
         if (block_at(x, y, z) != GRASS) return;
-        int color = c->color;
+        int color = c->color, animal = c->animal;
         memset(c, 0, sizeof *c);
         c->x = x + 0.5f;
         c->y = y + 1.0f;
         c->z = z + 0.5f;
         c->color = color;
+        c->animal = animal;
+        c->grows = animal == ANIMAL_HEN ? HEN_LAYS : 0;
         c->kind = KIND_PEACEFUL;
         c->alive = 1;
         return;
@@ -274,13 +291,21 @@ static void update_creatures(float dt, uint32_t tick) {
                 c->timer = 1.0f + 3.0f * rand01(i, (int)tick, 31);
             }
         }
+        /* A sheep's wool grows back; a hen lays, with someone near and few eggs lying about already. */
+        if (c->grows > 0 && (c->grows -= dt) <= 0) {
+            c->grows = 0;
+            if (c->animal == ANIMAL_HEN) {
+                int eggs = 0;
+                for (int k = 0; k < MAX_DROPS; k++)
+                    eggs += drops[k].n && drops[k].thing == EGG && (drops[k].x - c->x) * (drops[k].x - c->x) + (drops[k].z - c->z) * (drops[k].z - c->z) < HEN_NEAR * HEN_NEAR;
+                if (at_home && dx * dx + dz * dz < HEN_NEAR * HEN_NEAR && eggs < EGGS_AROUND) drop_thing(EGG, 1, c->x, c->y + 0.2f, c->z);
+                c->grows = HEN_LAYS * (1 + 0.5f * rand01(i, (int)tick, 37));
+            }
+        }
         step_creature(c, dt);
     }
 }
 
-/* The player a night creature at x, z goes for: the nearest one who is not
- * in a shelter (a closed, lit room, where they cannot be found or reached),
- * or the nearest one at all when every player is sheltered. */
 /* Whether nothing stands between the eye at ex, ey, ez and tx, ty, tz:
  * a solid block or leaves hide what is behind them. */
 static int sight_clear(float ex, float ey, float ez, float tx, float ty, float tz) {
@@ -327,6 +352,9 @@ static void pack_spring(int pack) {
     }
 }
 
+/* The player a night creature at x, z goes for: the nearest one who is not
+ * in a shelter (a closed, lit room, where they cannot be found or reached),
+ * or the nearest one at all when every player is sheltered. */
 static Seat* night_target(float x, float z) {
     Seat *open = NULL, *any = NULL;
     float open_d = 1e30f, any_d = 1e30f;

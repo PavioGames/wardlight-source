@@ -30,6 +30,8 @@ object SurvivorLines {
         "chat_comfort", "chat_wow",
         // A builder of the society: what a house going up waits for that the stock does not make (game/works.c).
         "need_work",
+        // One who knows a craft, with a fire too cold for it (game/society.c, Crafts).
+        "craft_heat",
     )
 
     val HUH = KINDS.indexOf("huh")

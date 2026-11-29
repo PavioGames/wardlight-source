@@ -129,7 +129,7 @@ object VoiceIntents {
  * tune of the say), and when each word was said (start and end in ms from
  * the recording's start, two a word; null when the recognizer does not say).
  */
-typealias Heard = (intent: Int, text: String?, pcm: ShortArray?, times: IntArray?) -> Unit
+typealias Heard = (intent: Int, text: String?, pcm: ShortArray?, said: VoiceTalk.Said?) -> Unit
 
 /**
  * The player speaking to a survivor and the survivor answering aloud, on
@@ -230,6 +230,7 @@ class VoiceTalk(private val context: Context) {
     fun listen(onPartial: (String) -> Unit, onHeard: Heard, words: List<String> = emptyList()) {
         if (!phoneHears && voskHears()) return listenVosk(onPartial, onHeard, words)
         if (!phoneHears || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return onHeard(VoiceIntents.NONE, null, null, null)
+        // The phone's own recognizer hears everyday speech: what it heard goes to the other players as it is, without times.
         val r = recognizer ?: SpeechRecognizer.createOnDeviceSpeechRecognizer(context).also { recognizer = it }
         recording?.stop()
         val rec = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !feedFailed) Recording.start(context) else null
@@ -241,7 +242,7 @@ class VoiceTalk(private val context: Context) {
                 done = true
                 val pcm = rec?.let { it.stop(); it.samples() }
                 if (recording === rec) recording = null
-                onHeard(intent, text, pcm?.takeIf { it.isNotEmpty() }, null) // the phone's recognizer does not say when
+                onHeard(intent, text, pcm?.takeIf { it.isNotEmpty() }, text?.let { Said(it, null) }) // it does not say when
             }
         }
         r.setRecognitionListener(object : RecognitionListener {
@@ -291,7 +292,7 @@ class VoiceTalk(private val context: Context) {
         val v = vosk ?: VoskListener(context).also { vosk = it }
         recording?.stop()
         voskEnd?.invoke()
-        v.begin(VoiceGrammar.build(portuguese, emptyList(), words))
+        v.begin(VoiceGrammar.build(portuguese, emptyList(), words, VoiceGrammar.common(context, portuguese)), free = together && VoiceSpeed.keepsUp(context))
         val rec = Recording.start(context, pipe = false, onChunk = { chunk, n -> v.accept(chunk, n, onPartial) })
             ?: return onHeard(VoiceIntents.NONE, null, null, null)
         recording = rec
@@ -300,9 +301,12 @@ class VoiceTalk(private val context: Context) {
             rec.stop() // every sample is with the recognizer before its end
             val pcm = rec.samples().takeIf { it.isNotEmpty() }
             if (recording === rec) recording = null
-            v.end { text, times ->
+            v.end { said, free ->
+                // The residents hear by the list; the other players get the free hearing when there was one, everyday speech and all.
+                val text = said.text
+                val players = free?.takeIf { it.text.isNotEmpty() } ?: said.takeIf { it.text.isNotEmpty() }
                 // Nothing the recognizer knew: the ear may still know the sound (game/voice.c).
-                if (text.isEmpty()) onHeard(VoiceIntents.NONE, null, pcm, null) else onHeard(VoiceIntents.match(text), text, pcm, times)
+                if (text.isEmpty()) onHeard(VoiceIntents.NONE, null, pcm, players) else onHeard(VoiceIntents.match(text), text, pcm, players)
             }
         }
     }
@@ -363,6 +367,12 @@ class VoiceTalk(private val context: Context) {
         tts = null
         ttsReady = false
     }
+
+    /** Played together (the other players hear what is said): a fast device also listens with no list ([VoiceSpeed]). */
+    @Volatile var together = false
+
+    /** What goes to the other players of a say: its words, and when each was said (start and end in ms, two a word; null: unknown). */
+    class Said(val text: String, val times: IntArray?)
 
     companion object {
         /** From this cut of the game's memory on, the residents' voice is let go of when no conversation shows (game/memory.c, MEMORY_CUT_VOICE). */
@@ -545,10 +555,10 @@ fun VoiceButton(
                     }
                     held = true
                     currentListening(true)
-                    voice.listen({ currentPartial(it) }, { intent, text, pcm, times ->
+                    voice.listen({ currentPartial(it) }, { intent, text, pcm, said ->
                         held = false
                         currentListening(false)
-                        currentHeard(intent, text, pcm, times)
+                        currentHeard(intent, text, pcm, said)
                     }, currentWords())
                     tryAwaitRelease()
                     voice.stopListening() // the recognizer then gives what it heard
@@ -631,7 +641,7 @@ fun WorldVoice(
     words: () -> List<String>,
     names: () -> Pair<List<String>, List<String>>,
     onListening: (Boolean) -> Unit,
-    onSay: (Int, Int, ShortArray?, String?, IntArray?) -> Unit,
+    onSay: (Int, Int, ShortArray?, VoiceTalk.Said?) -> Unit,
     modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
 ) {
     if (!chat.talk.available) return
@@ -654,7 +664,7 @@ fun WorldVoice(
                 onListening(it)
             },
             onPartial = { chat.partial = it },
-            onHeard = { intent, text, pcm, times ->
+            onHeard = { intent, text, pcm, said ->
                 if (intent != VoiceIntents.NONE || pcm != null) { // a sound the phone did not understand may be a word they know
                     val (cast, drawn) = names()
                     chat.said = text
@@ -663,7 +673,7 @@ fun WorldVoice(
                         chat.lastSaid = text
                         chat.lastSaidAt = android.os.SystemClock.uptimeMillis()
                     }
-                    onSay(VoiceNames.target(text.orEmpty(), cast, drawn), intent, pcm, text, times)
+                    onSay(VoiceNames.target(text.orEmpty(), cast, drawn), intent, pcm, said)
                 }
             },
             words = words,

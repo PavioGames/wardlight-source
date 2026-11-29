@@ -137,4 +137,41 @@ class VoiceGrammarTest {
         assertEquals(emptyList<VoiceGrammar.TimedWord>(), VoiceGrammar.timed("""{"partial" : "oi"}"""))
         assertEquals(emptyList<VoiceGrammar.TimedWord>(), VoiceGrammar.timed("""{"text" : ""}"""))
     }
+
+    @Test
+    fun theListHasTheCommonWords() {
+        // The everyday words beside the game's phrases: some 600, in the model's words, with their source and license.
+        val file = File("src/main/assets/voice/common-pt.txt").readLines()
+        assertTrue(file.first().startsWith("#") && file.any { it.contains("CC BY-SA 4.0") })
+        val words = file.filter { it.isNotBlank() && !it.startsWith("#") }
+        assertEquals(600, words.size)
+        assertEquals(words.size, words.distinct().size)
+        assertTrue(words.containsAll(listOf("você", "obrigado", "casa", "água", "noite")))
+        assertTrue(words.none { it in listOf("merda", "porra", "the") || it.contains(' ') })
+        val pt = list(VoiceGrammar.build(true, emptyList(), emptyList(), listOf("água", "noite")))
+        assertTrue(pt.containsAll(listOf("água", "noite", "[unk]")))
+    }
+
+    @Test
+    fun aFastDeviceListensFreelyToo() {
+        // Before two says, nothing is known: the list only.
+        var s = VoiceSpeed.State()
+        assertTrue(!s.keepsUp)
+        // A low-end phone: the list at a third of the speech's length; with no list it would be slower than the speech.
+        repeat(3) { s = s.heard(3f, 1f, null) }
+        assertTrue(!s.keepsUp)
+        // A fast one: the list at a twentieth; with no list, measured once it listens, well ahead of the speech.
+        var fast = VoiceSpeed.State()
+        fast = fast.heard(2f, 0.1f, null).heard(2f, 0.1f, null)
+        assertTrue(fast.keepsUp)
+        fast = fast.heard(2f, 0.1f, 0.8f)
+        assertTrue(fast.keepsUp && fast.freeSays == 1)
+        // The free one too slow after all: it stops, and is tried again some says later.
+        repeat(9) { fast = fast.heard(2f, 0.1f, 1.8f) }
+        assertTrue(!fast.keepsUp)
+        repeat(VoiceSpeed.TRY_AGAIN) { fast = fast.heard(2f, 0.1f, null) }
+        assertTrue(fast.keepsUp && fast.free < 0f)
+        // A click is not timed.
+        assertEquals(VoiceSpeed.State(), VoiceSpeed.State().heard(0.2f, 5f, null))
+    }
 }

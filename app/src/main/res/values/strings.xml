@@ -483,6 +483,7 @@
     <string name="item_half_plaster">Half plaster</string>
     <string name="item_chisel">Chisel</string>
     <string name="item_hammer">Hammer</string>
+    <string name="item_egg">Egg</string>
     <string name="item_pocket_key">Pocket key</string>
     <string name="item_draft_board">Drafting board</string>
     <string name="item_ante_key">Antessala key</string>
@@ -593,6 +594,8 @@
         <item>reply|Mm. Let\'s see how long that lasts.</item>
         <item>reply|I\'ll bring some tomorrow.</item>
         <item>reply|Me too. Every night.</item>
+        <item>craft_heat|I know my craft, but this fire will not do. It needs a real furnace, much hotter.</item>
+        <item>craft_heat|With a fire like this I cannot work. Give me a heat that melts what I work, and you will see.</item>
     </string-array>
     <string-array name="soc_player_calls">
         <item>new_m|the new guy</item>
@@ -693,6 +696,7 @@
     <string name="blocks_build_said_refused">They did not take the plan.</string>
     <string name="blocks_build_said_offer_busy">Another plan already waits for them.</string>
     <string name="blocks_build_said_offer_none">Nobody of that name plays here.</string>
+    <string name="blocks_build_said_offer_far">Too far: a plan is handed over, standing close to each other.</string>
     <string name="blocks_plan_offer">%1$s offers you the plan %2$s (%3$d × %4$d × %5$d). /accept takes it, /refuse does not.</string>
     <string name="blocks_plan_offer_app">%1$s offers you the plan %2$s (%3$d × %4$d × %5$d).</string>
     <string name="blocks_plan_offer_take">Take it</string>
