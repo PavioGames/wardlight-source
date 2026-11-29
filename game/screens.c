@@ -733,26 +733,11 @@ static void save_settings(SharedIo* io) {
     fclose(f);
 }
 
-static void screens_start(SharedIo* io, const char* save_path) {
-    _Static_assert(UI_THINGS == BASE_PALETTE, "BlocksPalette.kt and palette[] must list the same things");
+/* The screens' letters and the player's settings (WARDLIGHT_SETTINGS):
+ * the same for every world, and for the start screen (title.c). */
+static void screens_settings(SharedIo* io) {
     detect_language();
     ui_init();
-    for (int i = 0, n = 0; i < PALETTE_SIZE && n < HOTBAR; i++)
-        if (thing_kind(i) == THING_BLOCK) hotbar[n++] = i;
-    if (save_path) {
-        snprintf(hotbar_path, sizeof hotbar_path, "%s.hotbar", save_path);
-        FILE* f = fopen(hotbar_path, "r");
-        if (f) {
-            int v[HOTBAR + 1], n = 0;
-            while (n <= HOTBAR && fscanf(f, "%d", &v[n]) == 1) n++;
-            fclose(f);
-            if (n == HOTBAR + 1) {
-                for (int i = 0; i < HOTBAR; i++)
-                    if (v[i] >= 0 && v[i] < PALETTE_SIZE) hotbar[i] = v[i];
-                if (v[HOTBAR] >= 0 && v[HOTBAR] < HOTBAR) hot_sel = v[HOTBAR];
-            }
-        }
-    }
     const char* settings = getenv("WARDLIGHT_SETTINGS");
     if (settings) {
         snprintf(settings_path, sizeof settings_path, "%s", settings);
@@ -795,6 +780,32 @@ static void screens_start(SharedIo* io, const char* save_path) {
 
         apply_language();
     }
+    const char* v = getenv("WARDLIGHT_VOICE");
+    if (v) voice = v[0] == 'm' ? 'm' : 'f';
+    voice_started = voice;
+    const char* n = getenv("WARDLIGHT_PLAYER_NAME");
+    if (n && *n) snprintf(player_name, sizeof player_name, "%s", n);
+}
+
+static void screens_start(SharedIo* io, const char* save_path) {
+    _Static_assert(UI_THINGS == BASE_PALETTE, "BlocksPalette.kt and palette[] must list the same things");
+    screens_settings(io);
+    for (int i = 0, n = 0; i < PALETTE_SIZE && n < HOTBAR; i++)
+        if (thing_kind(i) == THING_BLOCK) hotbar[n++] = i;
+    if (save_path) {
+        snprintf(hotbar_path, sizeof hotbar_path, "%s.hotbar", save_path);
+        FILE* f = fopen(hotbar_path, "r");
+        if (f) {
+            int v[HOTBAR + 1], n = 0;
+            while (n <= HOTBAR && fscanf(f, "%d", &v[n]) == 1) n++;
+            fclose(f);
+            if (n == HOTBAR + 1) {
+                for (int i = 0; i < HOTBAR; i++)
+                    if (v[i] >= 0 && v[i] < PALETTE_SIZE) hotbar[i] = v[i];
+                if (v[HOTBAR] >= 0 && v[HOTBAR] < HOTBAR) hot_sel = v[HOTBAR];
+            }
+        }
+    }
     /* Started again after a game joined (the PC): why it ended. */
     {
         const char* why = getenv("WARDLIGHT_NOTICE");
@@ -811,11 +822,6 @@ static void screens_start(SharedIo* io, const char* save_path) {
             notice(0xFFFF9080, line);
         }
     }
-    const char* v = getenv("WARDLIGHT_VOICE");
-    if (v) voice = v[0] == 'm' ? 'm' : 'f';
-    voice_started = voice;
-    const char* n = getenv("WARDLIGHT_PLAYER_NAME");
-    if (n && *n) snprintf(player_name, sizeof player_name, "%s", n);
     seen_picks = io->picks;
     seen_talks = io->talks;
     seen_needs = io->needs;
@@ -1752,7 +1758,12 @@ static void draw_menu(SharedIo* io) {
         }
         y += bh + gap;
     }
-    if (ui_button(x, y, bw, bh, T(STR_blocks_save_and_exit), 1)) io->quit = 1;
+    /* On the PC, leaving goes back to the start screen (title.c), where the worlds are. */
+    int to_title = can_restart && getenv("WARDLIGHT_WORLDS");
+    if (ui_button(x, y, bw, bh, T(to_title ? STR_blocks_title_to_title : STR_blocks_save_and_exit), 1)) {
+        if (to_title && platform_out()) platform_out()->restart = RESTART_TITLE;
+        io->quit = 1;
+    }
 }
 
 /* Playing together, on the PC: open this world to others (the game starts

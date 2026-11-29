@@ -11,18 +11,22 @@
 
 /* The arguments to start again with: argv without what said how to play
  * together before (--host [port], --join <address>, --password <text>),
- * then what kind asks for (RESTART_*). out has room for max pointers and
- * ends with NULL; the strings are argv's own and address. Returns how
- * many, or -1 when they do not fit. */
+ * and without the world (--world <file>) when another is chosen or none
+ * (RESTART_WORLD, RESTART_TITLE), then what kind asks for (RESTART_*):
+ * address is the game joined (RESTART_JOIN) or the world's save
+ * (RESTART_WORLD). out has room for max pointers and ends with NULL; the
+ * strings are argv's own and address. Returns how many, or -1 when they do
+ * not fit. */
 static int restart_args(int argc, char** argv, int kind, char* address, char** out, int max) {
-    static char host_flag[] = "--host", join_flag[] = "--join";
+    static char host_flag[] = "--host", join_flag[] = "--join", world_flag[] = "--world";
     int n = 0;
     if (argc < 1 || max < 2) return -1;
     out[n++] = argv[0];
     for (int i = 1; i < argc; i++) {
         const char* a = argv[i];
         int has_next = i + 1 < argc;
-        if (!strcmp(a, "--join") || !strcmp(a, "--password")) {
+        if (!strcmp(a, "--join") || !strcmp(a, "--password") ||
+            (!strcmp(a, "--world") && (kind == RESTART_WORLD || kind == RESTART_TITLE))) {
             if (has_next) i++;
             continue;
         }
@@ -39,6 +43,10 @@ static int restart_args(int argc, char** argv, int kind, char* address, char** o
     } else if (kind == RESTART_JOIN) {
         if (!address || !address[0] || n + 3 > max) return -1;
         out[n++] = join_flag;
+        out[n++] = address;
+    } else if (kind == RESTART_WORLD) {
+        if (!address || !address[0] || n + 3 > max) return -1;
+        out[n++] = world_flag;
         out[n++] = address;
     }
     out[n] = NULL;

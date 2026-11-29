@@ -112,9 +112,12 @@ typedef struct {
     /* Written by the game when a host refused it for another version
      * (blocks_main returns 6): the host's update. */
     int refused_update;
+    /* Written by the start screen (title.c): the world to play (RESTART_WORLD). */
+    char restart_world[4096];
 } PlatformInput;
 
-enum { RESTART_NONE, RESTART_HOST, RESTART_JOIN, RESTART_ALONE };
+/* RESTART_WORLD: the world restart_world names; RESTART_TITLE: the start screen (title.c). */
+enum { RESTART_NONE, RESTART_HOST, RESTART_JOIN, RESTART_ALONE, RESTART_WORLD, RESTART_TITLE };
 
 typedef struct {
     /* The context is OpenGL ES 3.0 (else desktop OpenGL 3.3 core or newer). */

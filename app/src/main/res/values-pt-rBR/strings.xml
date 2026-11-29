@@ -1102,4 +1102,32 @@
     <string name="voice_model_failed">Não deu para baixar. Tente de novo com internet.</string>
     <string name="voice_model_note">O reconhecedor do próprio jogo, baixado uma vez. Ele fica no aparelho, e a sua voz nunca sai dele.</string>
     <string name="voice_model_phone">Este aparelho já ouve você sozinho; o reconhecedor do jogo não é preciso.</string>
+    <string name="blocks_title_continue" tools:ignore="UnusedResources">Continuar: %1$s</string>
+    <string name="blocks_title_worlds" tools:ignore="UnusedResources">Mundos</string>
+    <string name="blocks_title_together" tools:ignore="UnusedResources">Jogar junto</string>
+    <string name="blocks_title_quit" tools:ignore="UnusedResources">Sair do jogo</string>
+    <string name="blocks_title_no_worlds" tools:ignore="UnusedResources">Nenhum mundo ainda. Crie o primeiro.</string>
+    <string name="blocks_title_create" tools:ignore="UnusedResources">Criar mundo</string>
+    <string name="blocks_title_create_play" tools:ignore="UnusedResources">Criar e jogar</string>
+    <string name="blocks_title_more" tools:ignore="UnusedResources">Mais opções</string>
+    <string name="blocks_title_fewer" tools:ignore="UnusedResources">Menos opções</string>
+    <string name="blocks_title_locked" tools:ignore="UnusedResources">só ao criar</string>
+    <string name="blocks_title_seed" tools:ignore="UnusedResources">Semente (vazio: ao acaso)</string>
+    <string name="blocks_title_together_hint" tools:ignore="UnusedResources">Para abrir um mundo seu para outros, entre nele e use o menu (Esc).</string>
+    <string name="blocks_title_to_title" tools:ignore="UnusedResources">Salvar e voltar ao início</string>
+    <string name="blocks_preset" tools:ignore="UnusedResources">Modo</string>
+    <string name="blocks_preset_classic" tools:ignore="UnusedResources">Clássico</string>
+    <string name="blocks_preset_classic_hint" tools:ignore="UnusedResources">A sobrevivência como foi feita: o frio de sempre, criaturas à noite, o fogo que fica onde foi aceso.</string>
+    <string name="blocks_preset_hard" tools:ignore="UnusedResources">Sobrevivência dura</string>
+    <string name="blocks_preset_hard_hint" tools:ignore="UnusedResources">O frio pela temperatura e o fogo que se espalha. Cada regra dura nova vem ligada aqui.</string>
+    <string name="blocks_preset_creative" tools:ignore="UnusedResources">Criativo</string>
+    <string name="blocks_preset_creative_hint" tools:ignore="UnusedResources">Todos os blocos sem limite, sem criaturas, sem frio.</string>
+    <string name="blocks_preset_custom" tools:ignore="UnusedResources">Personalizado</string>
+    <string name="blocks_wopt_world" tools:ignore="UnusedResources">Mundo</string>
+    <string name="blocks_wopt_cold" tools:ignore="UnusedResources">Frio e névoa</string>
+    <string name="blocks_wopt_fire" tools:ignore="UnusedResources">Fogo e calor</string>
+    <string name="blocks_wopt_build" tools:ignore="UnusedResources">Construção e peças</string>
+    <string name="blocks_wopt_society" tools:ignore="UnusedResources">Moradores</string>
+    <string name="blocks_wopt_creatures" tools:ignore="UnusedResources">Criaturas</string>
+    <string name="blocks_wopt_together" tools:ignore="UnusedResources">Jogar junto</string>
 </resources>

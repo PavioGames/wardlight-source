@@ -335,7 +335,9 @@ static void set_default(const char* name, const char* value) {
  * only when it could not. */
 static void start_again(int argc, char** argv, int kind, const char* notice) {
     char* args[64];
-    if (restart_args(argc, argv, kind, input.restart_address, args, 64) < 0) return;
+    if (restart_args(argc, argv, kind, kind == RESTART_WORLD ? input.restart_world : input.restart_address, args, 64) < 0) return;
+    env_set("WARDLIGHT_SAVE", ""); /* the arguments say the world now (--world), or none: the start screen */
+    env_set("WARDLIGHT_TITLE", "");
     env_set("WARDLIGHT_HOST", ""); /* what said how to play before goes; the arguments say it now */
     env_set("WARDLIGHT_JOIN", "");
     env_set("WARDLIGHT_PASSWORD", kind == RESTART_HOST ? input.restart_password : "");
@@ -391,12 +393,23 @@ int main(int argc, char** argv) {
         fprintf(stderr, "blocks: SDL: %s\n", SDL_GetError());
         return 1;
     }
-    /* One world kept in the user's data folder unless one is named. */
+    /* The worlds are kept in the user's data folder (worlds/, the start
+     * screen's: title.c). With no world named, nor a game joined or hosted,
+     * the game opens on the start screen; one named (--world) opens at once.
+     * Hosting with none named, the one world a PC kept before. */
     char* data = SDL_GetPrefPath("PavioGames", "Wardlight");
     if (data) {
         char path[4096];
+        const char* named = getenv("WARDLIGHT_SAVE");
+        const char* joining = getenv("WARDLIGHT_JOIN");
+        const char* hosting = getenv("WARDLIGHT_HOST");
+        int title = frames == 0 && !(named && named[0]) && !(joining && joining[0]) && !(hosting && hosting[0]);
+        snprintf(path, sizeof path, "%sworlds", data);
+        env_set("WARDLIGHT_WORLDS", path);
         snprintf(path, sizeof path, "%sworld.hpw", data);
-        set_default("WARDLIGHT_SAVE", path);
+        env_set("WARDLIGHT_OLD_WORLD", path);
+        env_set("WARDLIGHT_TITLE", title ? "1" : "");
+        if (!(named && named[0])) env_set("WARDLIGHT_SAVE", path);
         if (!getenv("WARDLIGHT_SEED")) {
             char seed[16];
             snprintf(seed, sizeof seed, "%u", (unsigned)(SDL_GetPerformanceCounter() % 1000000));

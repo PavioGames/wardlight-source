@@ -396,6 +396,9 @@ static struct {
 static int mark_tag_count;
 
 #include "screens.c"
+#include "worlds.c"        /* the PC's worlds, kept in a folder as the phone keeps them */
+#include "world_options.c" /* the choices a world is made with, in one list */
+#include "title.c"         /* the PC's start screen */
 
 /* A number that changes when anything in the world, in what the player
  * carries or in how they are changes: two runs that end with the same one
@@ -546,6 +549,13 @@ int blocks_main(int argc, char** argv) {
     printf("blocks: GL_RENDERER %s\n", p_glGetString(GL_RENDERER));
     printf("blocks: %dx%d, fps limit %d\n", w, h, fps_limit);
     fflush(stdout);
+#ifndef __ANDROID__
+    /* The PC's start screen (title.c), before any world: it ends choosing one,
+     * and the game starts again with it. A world from the folder of worlds
+     * opens with the choices it was made with (world_options.c). */
+    if (getenv("WARDLIGHT_TITLE") && getenv("WARDLIGHT_TITLE")[0] && platform->game_screens) return title_main(io, w, h, fps_limit);
+    if (world_options_apply(getenv("WARDLIGHT_SAVE"))) printf("blocks: the world's choices from its file\n");
+#endif
 
     GLuint fbo = 0;
     if (!create_target(w, h, &fbo)) {

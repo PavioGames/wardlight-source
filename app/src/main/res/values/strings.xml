@@ -1109,4 +1109,32 @@
     <string name="voice_model_failed">It could not be got. Try again with internet.</string>
     <string name="voice_model_note">The game\'s own recognizer, got once. It stays on the phone, and your voice never leaves it.</string>
     <string name="voice_model_phone">This phone already hears you by itself; the game\'s own recognizer is not needed.</string>
+    <string name="blocks_title_continue" tools:ignore="UnusedResources">Continue: %1$s</string>
+    <string name="blocks_title_worlds" tools:ignore="UnusedResources">Worlds</string>
+    <string name="blocks_title_together" tools:ignore="UnusedResources">Play together</string>
+    <string name="blocks_title_quit" tools:ignore="UnusedResources">Quit</string>
+    <string name="blocks_title_no_worlds" tools:ignore="UnusedResources">No worlds yet. Make the first one.</string>
+    <string name="blocks_title_create" tools:ignore="UnusedResources">Create a world</string>
+    <string name="blocks_title_create_play" tools:ignore="UnusedResources">Create and play</string>
+    <string name="blocks_title_more" tools:ignore="UnusedResources">More options</string>
+    <string name="blocks_title_fewer" tools:ignore="UnusedResources">Fewer options</string>
+    <string name="blocks_title_locked" tools:ignore="UnusedResources">only when made</string>
+    <string name="blocks_title_seed" tools:ignore="UnusedResources">Seed (empty: by chance)</string>
+    <string name="blocks_title_together_hint" tools:ignore="UnusedResources">To open one of your worlds to others, enter it and use the menu (Esc).</string>
+    <string name="blocks_title_to_title" tools:ignore="UnusedResources">Save and go to the start</string>
+    <string name="blocks_preset" tools:ignore="UnusedResources">Mode</string>
+    <string name="blocks_preset_classic" tools:ignore="UnusedResources">Classic</string>
+    <string name="blocks_preset_classic_hint" tools:ignore="UnusedResources">Survival as it was made: the cold of always, creatures at night, fire that stays where it was lit.</string>
+    <string name="blocks_preset_hard" tools:ignore="UnusedResources">Hard survival</string>
+    <string name="blocks_preset_hard_hint" tools:ignore="UnusedResources">The cold by the temperature and fire that spreads. Each new hard rule comes on here.</string>
+    <string name="blocks_preset_creative" tools:ignore="UnusedResources">Creative</string>
+    <string name="blocks_preset_creative_hint" tools:ignore="UnusedResources">Every block without limit, no creatures, no cold.</string>
+    <string name="blocks_preset_custom" tools:ignore="UnusedResources">Custom</string>
+    <string name="blocks_wopt_world" tools:ignore="UnusedResources">World</string>
+    <string name="blocks_wopt_cold" tools:ignore="UnusedResources">Cold and mist</string>
+    <string name="blocks_wopt_fire" tools:ignore="UnusedResources">Fire and heat</string>
+    <string name="blocks_wopt_build" tools:ignore="UnusedResources">Building and parts</string>
+    <string name="blocks_wopt_society" tools:ignore="UnusedResources">Residents</string>
+    <string name="blocks_wopt_creatures" tools:ignore="UnusedResources">Creatures</string>
+    <string name="blocks_wopt_together" tools:ignore="UnusedResources">Playing together</string>
 </resources>

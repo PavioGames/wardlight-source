@@ -11,6 +11,8 @@
 #include "../sim.c"
 #include "../net.c"
 #include "../restart.c"
+#include "../worlds.c"        /* the PC's worlds (the start screen's) */
+#include "../world_options.c" /* the choices a world is made with */
 #include "../memory.c"
 #include "../coletor_model.h" /* the Coletor's body (tools/bbmodel.py), for the drawing (the Arte session's) */
 
@@ -8270,6 +8272,96 @@ static void test_lan_notes(void) {
     lan_in.count = 0;
 }
 
+/* The PC's worlds (worlds.c) and the choices they are made with (world_options.c). */
+static void test_pc_worlds(void) {
+    current = "the PC's worlds";
+    char dir[256];
+    snprintf(dir, sizeof dir, "/tmp/wardlight-worlds-%d", (int)getpid());
+    snprintf(worlds_dir, sizeof worlds_dir, "%s/worlds", dir);
+    mkdir(dir, 0755);
+    WorldEntry list[WORLDS_MOST];
+    EXPECT(worlds_list(list, WORLDS_MOST) == 0);
+    /* The one world kept before moves in, with what lay beside it, nothing rewritten. */
+    char old[300], path[WORLD_PATH];
+    snprintf(old, sizeof old, "%s/world.hpw", dir);
+    FILE* f = fopen(old, "wb");
+    fputs("the save", f);
+    fclose(f);
+    snprintf(path, sizeof path, "%s.hotbar", old);
+    f = fopen(path, "w");
+    fputs("1 2 3", f);
+    fclose(f);
+    EXPECT(worlds_take_old(old, "Meu mundo"));
+    EXPECT(access(old, 0) != 0 && !worlds_take_old(old, "Meu mundo"));
+    EXPECT(worlds_list(list, WORLDS_MOST) == 1 && strcmp(list[0].name, "Meu mundo") == 0 && !list[0].creative);
+    world_file(path, sizeof path, list[0].id, ".hpw");
+    char got[32] = "";
+    f = fopen(path, "rb");
+    EXPECT(f && fgets(got, sizeof got, f) && strcmp(got, "the save") == 0);
+    if (f) fclose(f);
+    world_file(path, sizeof path, list[0].id, ".hpw.hotbar");
+    EXPECT(access(path, 0) == 0);
+    /* A world of each mode, its name kept with any letter, as the phone's files keep them. */
+    int chosen[WORLD_OPTIONS];
+    WorldProp props[WORLD_PROPS];
+    char id[40], hard_id[40];
+    world_options_preset(PRESET_HARD, chosen);
+    EXPECT(world_options_which(chosen) == PRESET_HARD);
+    int n = world_options_props(chosen, props, WORLD_PROPS);
+    EXPECT(worlds_create("Ação: #1 = vila", props, n, 4242, hard_id, sizeof hard_id));
+    world_file(path, sizeof path, hard_id, ".properties");
+    f = fopen(path, "r");
+    char line[256], name_line[256] = "";
+    while (f && fgets(line, sizeof line, f))
+        if (!strncmp(line, "name=", 5)) snprintf(name_line, sizeof name_line, "%s", line);
+    if (f) fclose(f);
+    EXPECT(strcmp(name_line, "name=A\\u00E7\\u00E3o\\: \\#1 \\= vila\n") == 0);
+    world_options_preset(PRESET_CREATIVE, chosen);
+    n = world_options_props(chosen, props, WORLD_PROPS);
+    EXPECT(worlds_create("", props, n, 7, id, sizeof id) && strcmp(id, hard_id) != 0);
+    EXPECT(worlds_list(list, WORLDS_MOST) == 3);
+    int found = 0;
+    for (int i = 0; i < 3; i++) {
+        if (!strcmp(list[i].id, hard_id)) found += strcmp(list[i].name, "Ação: #1 = vila") == 0 && !list[i].creative;
+        if (!strcmp(list[i].id, id)) found += list[i].creative; /* peaceful has no sense in creative: kept off, as the phone */
+    }
+    EXPECT(found == 2);
+    /* Opening the hard world: its choices reach the rules, over what was there before. */
+    setenv("WARDLIGHT_CREATIVE", "1", 1);
+    world_file(path, sizeof path, hard_id, ".hpw");
+    EXPECT(world_options_apply(path));
+    EXPECT(!getenv("WARDLIGHT_CREATIVE") && !getenv("WARDLIGHT_PEACEFUL"));
+    EXPECT(getenv("WARDLIGHT_COLD") && strcmp(getenv("WARDLIGHT_COLD"), "temperature") == 0);
+    EXPECT(getenv("WARDLIGHT_FIRE") && strcmp(getenv("WARDLIGHT_FIRE"), "spreads") == 0);
+    EXPECT(getenv("WARDLIGHT_SEED") && strcmp(getenv("WARDLIGHT_SEED"), "4242") == 0);
+    EXPECT(getenv("WARDLIGHT_SOCIETY") && strcmp(getenv("WARDLIGHT_SOCIETY"), "ask=0 people=12 election=20 lots=8 far=0") == 0);
+    /* The creative one: no society, no cold. */
+    world_file(path, sizeof path, id, ".hpw");
+    EXPECT(world_options_apply(path));
+    EXPECT(getenv("WARDLIGHT_CREATIVE") && !getenv("WARDLIGHT_SOCIETY") && !getenv("WARDLIGHT_FIRE"));
+    EXPECT(strcmp(getenv("WARDLIGHT_COLD"), "off") == 0);
+    /* A save with no file beside it keeps what the command line said. */
+    EXPECT(!world_options_apply("/tmp/nowhere/world.hpw") && !world_options_apply(NULL));
+    /* Deleting takes the world and what lay beside it; the others stay. */
+    world_file(path, sizeof path, hard_id, ".hpw.mods");
+    mkdir(path, 0755);
+    snprintf(path + strlen(path), sizeof path - strlen(path), "/a.lua");
+    f = fopen(path, "w");
+    if (f) fclose(f);
+    worlds_delete(hard_id);
+    world_file(path, sizeof path, hard_id, ".hpw.mods");
+    EXPECT(access(path, 0) != 0 && worlds_list(list, WORLDS_MOST) == 2);
+    worlds_delete("../escape");
+    for (int i = 0; i < 2; i++) worlds_delete(list[i].id);
+    EXPECT(worlds_list(list, WORLDS_MOST) == 0);
+    unsetenv("WARDLIGHT_CREATIVE");
+    unsetenv("WARDLIGHT_PEACEFUL");
+    unsetenv("WARDLIGHT_COLD");
+    unsetenv("WARDLIGHT_SEED");
+    rmdir(worlds_dir);
+    rmdir(dir);
+}
+
 /* Starting the PC's game again (restart.c), and the addresses its join screen takes (net.c). */
 static void test_restart(void) {
     current = "starting again";
@@ -8297,6 +8389,14 @@ static void test_restart(void) {
     EXPECT(restart_args(11, argv, RESTART_JOIN, NULL, out, 16) == -1);
     char empty[] = "";
     EXPECT(restart_args(11, argv, RESTART_JOIN, empty, out, 16) == -1);
+    /* Another world (the start screen): the old one goes, the new one is named. */
+    char other[] = "/home/ana/worlds/w1.hpw";
+    n = restart_args(11, argv, RESTART_WORLD, other, out, 16);
+    EXPECT(n == 5 && out[1] == a7 && out[2] == a8 && strcmp(out[3], "--world") == 0 && out[4] == other && out[5] == NULL);
+    EXPECT(restart_args(11, argv, RESTART_WORLD, empty, out, 16) == -1);
+    /* Back to the start screen: no world, no game. */
+    n = restart_args(11, argv, RESTART_TITLE, NULL, out, 16);
+    EXPECT(n == 3 && out[1] == a7 && out[2] == a8 && out[3] == NULL);
 
     /* The addresses the join screen takes: the same as the app's (BlocksNetworkTest.kt). */
     char clean[96];
@@ -16899,6 +16999,7 @@ int main(int argc, char** argv) {
     test_net_rogue();
     test_invites();
     test_restart();
+    test_pc_worlds();
     test_host_word();
     test_prediction();
     test_lan_notes();

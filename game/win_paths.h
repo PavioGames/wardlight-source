@@ -51,6 +51,10 @@ static int win_mkdir(const char* path) {
     static wchar_t wp[WIN_PATH_MOST];
     return win_wide(path, wp, WIN_PATH_MOST) ? _wmkdir(wp) : -1;
 }
+static int win_rmdir(const char* path) {
+    static wchar_t wp[WIN_PATH_MOST];
+    return win_wide(path, wp, WIN_PATH_MOST) ? _wrmdir(wp) : -1;
+}
 /* rename() does not replace a file on Windows: this does. */
 static int replace_file(const char* from, const char* to) {
     static wchar_t wf[WIN_PATH_MOST], wt[WIN_PATH_MOST];
@@ -105,5 +109,6 @@ static int win_stat(const char* path, struct stat* st) {
 #define unlink(path) win_unlink(path)
 #define remove(path) win_remove(path)
 #define access(path, mode) win_access(path, mode)
+#define rmdir(path) win_rmdir(path)
 #endif
 #endif
