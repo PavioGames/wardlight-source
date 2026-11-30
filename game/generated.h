@@ -6,7 +6,7 @@
 
 /* The update this build is (app/build.gradle.kts, versionCode): what a
  * host that refuses another version says it has. */
-#define WARDLIGHT_UPDATE 25
+#define WARDLIGHT_UPDATE 26
 
 enum {
     STR_block_bricks,
@@ -652,6 +652,17 @@ enum {
     STR_blocks_setting_volume_residents,
     STR_blocks_setting_volume_players,
     STR_blocks_setting_mute_away,
+    STR_blocks_backup_title,
+    STR_blocks_backup_export,
+    STR_blocks_backup_import,
+    STR_blocks_backup_exported,
+    STR_blocks_backup_imported,
+    STR_blocks_backup_failed,
+    STR_blocks_backup_hint,
+    STR_blocks_backup_profile_ask,
+    STR_blocks_backup_profile_text,
+    STR_blocks_backup_profile_yes,
+    STR_blocks_backup_profile_no,
     STR_COUNT
 };
 
@@ -1300,6 +1311,17 @@ static const char* const string_names[STR_COUNT] = {
     "blocks_setting_volume_residents",
     "blocks_setting_volume_players",
     "blocks_setting_mute_away",
+    "blocks_backup_title",
+    "blocks_backup_export",
+    "blocks_backup_import",
+    "blocks_backup_exported",
+    "blocks_backup_imported",
+    "blocks_backup_failed",
+    "blocks_backup_hint",
+    "blocks_backup_profile_ask",
+    "blocks_backup_profile_text",
+    "blocks_backup_profile_yes",
+    "blocks_backup_profile_no",
 };
 #endif
 
@@ -1947,6 +1969,17 @@ static const char* const strings_en[STR_COUNT] = {
     "Residents",
     "Players",
     "Silent in the background",
+    "Take everything to another device",
+    "Export everything",
+    "Import",
+    "%d worlds and your profile went into the file.",
+    "%d worlds came in.",
+    "That did not work: the file is not a Wardlight export, or it is too big.",
+    "One file with all your worlds and your profile (name, voice, notebook). Keep it before installing a version that asks to uninstall this one, then import it.",
+    "Bring the profile too?",
+    "The name, the voice, the number hosts know you by and the notebook of plans from the file will take the place of this phone's.",
+    "Bring it",
+    "Only the worlds",
 };
 
 static const char* const strings_pt[STR_COUNT] = {
@@ -2593,6 +2626,17 @@ static const char* const strings_pt[STR_COUNT] = {
     "Moradores",
     "Jogadores",
     "Silenciar em segundo plano",
+    "Levar tudo para outro aparelho",
+    "Exportar tudo",
+    "Importar",
+    "%d mundos e o seu perfil foram para o arquivo.",
+    "%d mundos chegaram.",
+    "Não deu: o arquivo não é uma exportação do Wardlight, ou é grande demais.",
+    "Um arquivo com todos os seus mundos e o seu perfil (nome, voz, caderno). Guarde-o antes de instalar uma versão que pede para desinstalar esta, e depois importe.",
+    "Trazer também o perfil?",
+    "O nome, a voz, o número pelo qual quem hospeda te reconhece e o caderno de plantas do arquivo vão substituir os deste aparelho.",
+    "Trazer",
+    "Só os mundos",
 };
 
 enum {

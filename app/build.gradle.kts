@@ -28,8 +28,8 @@ android {
         minSdk = 28
         targetSdk = 36
         // The update number (updates/patches/NN.md): versionCode NN, versionName 0.NN.
-        versionCode = 25
-        versionName = "0.25"
+        versionCode = 26
+        versionName = "0.26"
         buildConfigField("String", "GIT_COMMIT", "\"$gitCommit\"")
 
         // arm64-v8a is the real target; x86_64 runs on desktop emulators.
