@@ -20,8 +20,8 @@
 #define NOTE_WARDS 11 /* the Altamar's towers: what the laboratory as a base teaches (the Lamp-post) */
 #define HOUSES_PER_VILLAGE 4
 enum { NOTE_PAPER, NOTE_PHONE };
-static const int note_kind[NOTES] = {NOTE_PAPER, NOTE_PAPER, NOTE_PHONE, NOTE_PAPER, NOTE_PHONE,
-                                     NOTE_PAPER, NOTE_PHONE, NOTE_PAPER, NOTE_PAPER, NOTE_PAPER, NOTE_PAPER,
+static const int note_kind[NOTES] = {NOTE_PAPER, NOTE_PAPER, NOTE_PAPER, NOTE_PAPER, NOTE_PAPER,
+                                     NOTE_PAPER, NOTE_PAPER, NOTE_PAPER, NOTE_PAPER, NOTE_PAPER, NOTE_PAPER,
                                      NOTE_PAPER};
 /* Where each lies, in each dimension. */
 static struct {

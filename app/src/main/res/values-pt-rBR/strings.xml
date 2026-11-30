@@ -339,58 +339,21 @@
 
     <!-- The story's notes (see StoryNotes.kt). -->
     <string name="story_note_0_title">Para quem vier</string>
-    <string name="story_note_0_text">Eles vêm com a névoa e a escuridão. Se são um só com a névoa ou se aproveitam dela à noite para fugir das fontes de luz, não sabemos. A única coisa que os que ainda estão vivos sabem é que eles não param depois de encontrar você. São criaturas espertas, que farão de tudo para te arrastar. Para onde? Também não fazemos ideia.\n\nTudo o que sabemos é que não parecem comer carne humana. Mas por que pegar sobreviventes e arrastá-los para onde quer que seja o covil dessas coisas? Mais uma vez, não sabemos. O porquê é um mistério assustador. Eles pegam qualquer ser vivo que encontram e o arrastam pela névoa.\n\nSão difíceis de matar. Se vir um, não atire nem tente lutar: apenas corra. Esse é o último ato de desespero que pode fazer para poupar sua vida. Foi assim que pude escrever este relato para aqueles que virão até aqui.\n\nE saiba: se estiver lendo isto, provavelmente eu já estou morto.</string>
+    <string name="story_note_0_text">Eles vêm com a névoa e a escuridão. Se são um só com a névoa ou se aproveitam dela à noite para fugir das fontes de luz, não sabemos. A única coisa que os que ainda estão vivos sabem é que eles não param depois de encontrar você. São criaturas espertas, que farão de tudo para te arrastar. Para onde? Também não fazemos ideia.\n\nTudo o que sabemos é que não parecem comer carne humana. Mas por que pegar sobreviventes e arrastá-los para onde quer que seja o covil dessas coisas? Mais uma vez, não sabemos. O porquê é um mistério assustador. Eles pegam qualquer ser vivo que encontram e o arrastam pela névoa.\n\nSão difíceis de matar. Se vir um, não tente lutar: apenas corra. Esse é o último ato de desespero que pode fazer para poupar sua vida. Foi assim que pude escrever este relato para aqueles que virão até aqui.\n\nE saiba: se estiver lendo isto, provavelmente eu já estou morto.</string>
     <string name="story_note_1_title">Caderno da Dona Lurdes</string>
-    <string name="story_note_1_text">Dia 3. Os demônios da névoa voltaram. O padre dizia que o fim viria com fogo, mas veio com névoa. Deixei a vela acesa na janela. Deus há de ver.\n\nDia 5. Os vizinhos foram embora pela estrada. Eu fico. Esta casa é minha há quarenta anos.\n\nDia 6. A névoa encostou na janela hoje. A vela tremeu, mas não apagou. Eles ficaram parados lá fora, olhando. Não entram onde tem luz e porta fechada. Ainda não.\n\nDia 9. Acabaram as velas.</string>
+    <string name="story_note_1_text">Dia 3. Os da névoa voltaram. Minha mãe dizia que o fim viria com fogo, mas veio com névoa. Deixei a vela acesa na janela. Alguém há de ver.\n\nDia 5. Os vizinhos foram embora pela estrada. Eu fico. Esta casa é minha há quarenta anos.\n\nDia 6. A névoa encostou na janela hoje. A vela tremeu, mas não apagou. Eles ficaram parados lá fora, olhando. Não entram onde tem luz e porta fechada. Ainda não.\n\nDia 9. Acabaram as velas.</string>
     <string name="blocks_voice_play">Tocar áudio</string>
     <string name="blocks_voice_stop">Parar áudio</string>
-    <string name="story_note_2_title">Mãe</string>
-    <string-array name="story_note_2_chat" tools:ignore="Typos">
-        <item>|mãe cadê vc</item>
-        <item>|a névoa chegou na escola, mandaram todo mundo pra casa</item>
-        <item>Mãe|Filho, fica em casa, tranca a porta e acende todas as luzes. Tô indo</item>
-        <item>|mãe tem uma coisa na rua</item>
-        <item>|alta, parada, com os olhos brilhando</item>
-        <item>|tá olhando pra janela</item>
-        <item>Mãe|~note2_mae_1~Filho, escuta a mãe. Não abre a porta. Fica no quarto, acende tudo que tiver. Tô chegando, tá? Tô chegando.</item>
-        <item>|ela não tá batendo. tá esperando</item>
-        <item>|a luz da cozinha queimou</item>
-        <item>|mãe</item>
-        <item>Mãe|Caio?</item>
-        <item>Mãe|~note2_mae_2~Caio? Caio, responde a mãe. Por favor. Só manda um ponto, qualquer coisa. Caio…</item>
-        <item>Mãe|Tô chegando, filho</item>
-        <item>Mãe|Caio</item>
-    </string-array>
+    <string name="story_note_2_title">Bilhete do Caio</string>
+    <string name="story_note_2_text">Mãe, cadê você.\n\nA névoa chegou na feira e mandaram todo mundo pra casa. Tranquei a porta e acendi todas as velas, como você manda.\n\nTem uma coisa na rua. Alta, parada, com os olhos brilhando. Tá olhando pra janela.\n\nEla não bate. Tá esperando.\n\nA vela da cozinha apagou.\n\nMãe</string>
     <string name="story_note_3_title">Anotações de R. Teixeira, técnico das torres</string>
-    <string name="story_note_3_text">As torres de farol foram construídas antes de eu nascer. Ninguém mais lembrava para que serviam. Agora eu sei.\n\nA névoa não é fumaça nem gás. Ela sai de rachaduras no ar, uma ao lado de cada torre apagada. O ar está rasgado ali, e do outro lado é escuro. Acho que os de lá passam por elas.\n\nCom o cristal da torre aceso, a rachadura fecha. Para religar o cristal são duas lâmpadas e três vidros. Religuei uma torre e a névoa recuou na hora.\n\nVou tentar a próxima. Se alguém achar isto: acenda as torres.</string>
-    <string name="story_note_4_title">Rua das Acácias</string>
-    <string-array name="story_note_4_chat">
-        <item>Seu Jorge|Pessoal, quem tiver tijolo sobrando me avisa</item>
-        <item>Bia|pra quê?</item>
-        <item>Seu Jorge|~note4_jorge_1~Ó, pessoal, é o seguinte: quarto dos fundos, sem janela, sem fresta. Tapa embaixo da porta com pano. Se fechar direitinho, a névoa não entra. Eu vi.</item>
-        <item>Marta|e deixa uma luz lá dentro. eles odeiam luz</item>
-        <item>Bia|aqui em casa a gente chama eles de sombras. minha vó diz que são almas</item>
-        <item>Seu Jorge|Alma não arrasta gente, Bia</item>
-        <item>Marta|~note4_marta_1~Gente, levaram o cavalo do Toninho. Eu vi da janela. Puxaram ele pra dentro da névoa e… sumiu. Nem barulho. Nem sangue.</item>
-        <item>Bia|alguém viu o Toninho?</item>
-        <item>Seu Jorge|Fiquem nos quartos fechados. Amanhã cedo a gente se fala</item>
-        <item>Bia|~note4_bia_1~Gente? Alguém? Tá todo mundo bem? Seu Jorge? Marta?… Por que ninguém responde?</item>
-    </string-array>
+    <string name="story_note_3_text">Nós erguemos estas torres quando chegamos, uma sobre cada região. O povo daqui nunca soube para que serviam. Agora eu sei o que elas seguravam.\n\nA névoa não é fumaça nem gás. Ela sai de rachaduras no ar, uma ao lado de cada torre apagada. O ar está rasgado ali, e do outro lado é escuro. Acho que os de lá passam por elas.\n\nCom o cristal da torre aceso, a rachadura fecha. Para religar o cristal são duas lâmpadas e três vidros. Religuei uma torre e a névoa recuou na hora.\n\nVou tentar a próxima. Se alguém achar isto: acenda as torres.</string>
+    <string name="story_note_4_title">Recados na porta do Seu Jorge</string>
+    <string name="story_note_4_text">Seu Jorge: Quem tiver tijolo sobrando, deixa aqui na porta.\n\nBia, embaixo: Pra quê?\n\nSeu Jorge: Quarto dos fundos, sem janela, sem fresta. Tapa embaixo da porta com pano. Se fechar direitinho, a névoa não entra. Eu vi.\n\nMarta: E deixa uma vela lá dentro. Eles não gostam de luz.\n\nBia: Lá em casa a gente chama eles de sombras. Minha vó diz que são almas.\n\nSeu Jorge: Alma não arrasta gente, Bia.\n\nMarta: Levaram o cavalo do Toninho. Eu vi da janela. Puxaram ele pra dentro da névoa e sumiu. Nem barulho, nem sangue.\n\nBia: Alguém viu o Toninho?\n\nSeu Jorge: Fiquem nos quartos fechados. Amanhã cedo a gente conversa.\n\nBia, com a letra tremida: Seu Jorge? Marta? Por que ninguém escreve mais?</string>
     <string name="story_note_5_title">Bilhete da Ana</string>
     <string name="story_note_5_text">Pai, o Biscoito saiu pra latir pra névoa e as sombras levaram ele. Eu vi. Elas não morderam ele, só puxaram.\n\nEle vai voltar, né? Deixei a ração na porta.\n\nDesculpa eu ter aberto a porta.\n\nAna</string>
-    <string name="story_note_6_title">Pedro</string>
-    <string-array name="story_note_6_chat" tools:ignore="Typos">
-        <item>|~note6_lucas_1~Pedro. Sou eu. Eu sei, eu sei que faz duas semanas. Eu voltei. Não sei como, mas eu voltei.</item>
-        <item>Pedro|Lucas??? todo mundo achou que vc tinha morrido</item>
-        <item>|me levaram. me arrastaram pela névoa e eu apaguei</item>
-        <item>|~note6_lucas_2~Lá não tem dia, cara. É tudo roxo, escuro, e eles andam lá aos montes. E lá eles correm mais que a gente. Não adianta correr. Eu me escondi num buraco e fechei com pedra. Fiquei lá… sei lá quanto tempo.</item>
-        <item>|luz também não adianta. eles passavam e não me viam</item>
-        <item>|~note6_lucas_3~Aí eu ouvi um zumbido. Fui atrás dele bem devagar e achei uma luz. Entrei nela e acordei no mato.</item>
-        <item>Pedro|onde vc tá? vou te buscar</item>
-        <item>|não vem de noite</item>
-        <item>|~note6_lucas_4~Pedro… tinha gente lá. Viva. Parada, em fila. Eu acho que eles não querem matar a gente. Eu acho… que eles querem outra coisa.</item>
-        <item>Pedro|Lucas?</item>
-    </string-array>
+    <string name="story_note_6_title">Carta do Lucas</string>
+    <string name="story_note_6_text">Pedro, sou eu, o Lucas. Eu sei que faz duas semanas. Eu voltei, não sei como.\n\nMe arrastaram pela névoa e eu apaguei. Lá não tem dia. É tudo roxo, escuro, e eles andam aos montes. Lá eles correm mais que a gente: não adianta correr. Me escondi num buraco e fechei com pedra. Fiquei lá não sei quanto tempo. Luz também não adianta lá: eles passavam e não me viam.\n\nAí ouvi um zumbido. Fui atrás bem devagar e achei uma luz. Entrei nela e acordei no mato.\n\nNão venha me buscar de noite.\n\nPedro... tinha gente lá. Viva. Parada, em fila. Acho que eles não querem matar a gente. Acho que querem outra coisa.\n\nLucas</string>
     <string name="story_note_7_title">Folheto rasgado</string>
     <string name="story_note_7_text">ELES NÃO SÃO DEMÔNIOS. São mensageiros.\n\nQuem é levado é escolhido. A névoa é uma passagem, não uma praga.\n\nNÃO ACENDAM AS TORRES. A luz os afasta e nos afasta da passagem.\n\nEu vou esperar a névoa de braços abertos. Venha comigo.</string>
     <string name="story_note_8_title">Rabiscado numa pedra</string>
