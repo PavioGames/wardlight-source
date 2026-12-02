@@ -101,7 +101,7 @@ mac() {
     # shellcheck disable=SC2086
     clang $arch -O2 -w -c -o "$out/wasm3-mac.o" "$here/third_party/wasm3_one.c"
     # shellcheck disable=SC2086
-    clang $arch $mflags -F"$out" -I"$fw/Headers" -o "$dir/wardlight" $sources "$out/lua-mac.o" "$out/wasm3-mac.o" \
+    clang $arch $mflags -F"$out" -I"$fw/Headers" -I"$here/third_party" -o "$dir/wardlight" $sources "$out/lua-mac.o" "$out/wasm3-mac.o" \
         -framework SDL2 -Wl,-rpath,@executable_path -lm -pthread
     # shellcheck disable=SC2086
     clang $arch $mflags -Wno-unused-function -o "$dir/wardlight-server" "$here/server.c" "$out/lua-mac.o" "$out/wasm3-mac.o" -lm -pthread
