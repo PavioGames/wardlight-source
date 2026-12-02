@@ -60,7 +60,7 @@ jobs:
   mac:
     name: PC build (Mac)
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
