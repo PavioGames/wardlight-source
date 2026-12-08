@@ -322,6 +322,16 @@ __attribute__((unused)) static int made_fix(uint32_t id, int fixed) {
     return 1;
 }
 
+/* The bytes the world's pieces and designs hold in memory (MemoryUse):
+ * each region's list with its room, and the dictionary's room. */
+static size_t made_bytes(void) {
+    const Dim* d = &dims[0];
+    size_t n = (size_t)made_design_most * sizeof(MadeDesign);
+    for (int k = 0; k < d->regions_side * d->regions_side; k++)
+        if (d->regions[k] && d->regions[k]->made) n += sizeof(MadeList) + (size_t)d->regions[k]->made->most * sizeof(Made);
+    return n;
+}
+
 /* Lets go of the world's pieces and designs: another world. */
 static void made_clear(void) {
     Dim* d = &dims[0];

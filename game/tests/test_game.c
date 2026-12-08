@@ -2821,6 +2821,9 @@ static void test_made_pieces(void) {
     parts_born_fixed = 0;
     int32_t under[3] = {100 * MADE_UNIT, -MADE_UNIT, 100 * MADE_UNIT};
     EXPECT(a == 1 && b == 2 && made_count == 2 && !(made_find(a)->flags & MADE_FIXED) && (made_find(b)->flags & MADE_FIXED));
+    /* Counted in memory: the first region's list, room for 8, and the dictionary's for 64 designs. */
+    EXPECT(made_bytes() == 64 * sizeof(MadeDesign) + sizeof(MadeList) + 8 * sizeof(Made));
+    printf("  a piece %zu bytes, a design %zu; two pieces and four designs hold %zu\n", sizeof(Made), sizeof(MadeDesign), made_bytes());
     EXPECT(!made_put(dp, under, 0, 0, 0) && !made_put(99, at, 0, 0, 0) && !made_put(dp, at, MADE_TURN + 1, 0, 0));
     /* Found by its box, from the next region too (the pipe reaches past 256). */
     Made* found[8];

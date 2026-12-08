@@ -456,7 +456,7 @@ static uint64_t player_id(void) {
 /* What the game takes now, as memory.c counts it (the meshes and sounds
  * are the drawing's, so this is here). */
 static MemoryUse memory_use_now(void) {
-    MemoryUse use = {dims_bytes() + pieces_bytes(), net_queued(), meshes_bytes(), sounds_bytes(), 0, 0, 0};
+    MemoryUse use = {dims_bytes() + pieces_bytes() + made_bytes(), net_queued(), meshes_bytes(), sounds_bytes(), 0, 0, 0};
     use.process = memory_held_bytes(&use.meshes_apart);
     if (blocks_platform && blocks_platform->voice_memory) use.voice = blocks_platform->voice_memory();
     return use;
