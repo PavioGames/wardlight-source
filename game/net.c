@@ -3334,6 +3334,8 @@ static void mend_creature(Creature* c) {
     MEND_FLOATS(c->check, -1e6f, 1e6f, 0); MEND_FLOATS(c->stun, -1e6f, 1e6f, 0);
     MEND_INT(c->pack, 0, MAX_NIGHT, 0); MEND_INT(c->slot, 0, COLETOR_PACK_MOST - 1, 0); MEND_FLOATS(c->warn, 0, COLETOR_STALK, 0); MEND_INT(c->startled, 0, COLETOR_STARTLES, 0);
     MEND_INT(c->animal, ANIMAL_BEAST, ANIMAL_KINDS - 1, ANIMAL_BEAST); MEND_FLOATS(c->grows, 0, 1e6f, 0);
+    MEND_FLOATS(c->hidden, 0, 1, 0); MEND_FLOATS(c->hide_to, 0, 1, 0);
+    c->leaving = c->leaving != 0;
     MEND_INT(c->color, 0, (int)(sizeof creature_colors / sizeof creature_colors[0]) - 1, 0);
     MEND_INT(c->kind, KIND_PEACEFUL, KIND_NIGHT, KIND_PEACEFUL);
     c->on_ground = c->on_ground != 0;
@@ -3401,6 +3403,8 @@ static void mend_seat(Seat* s) {
     MEND_INT(s->build_undos, 0, DRAFT_UNDO_MOST, 0);
     MEND_INT(s->build_redos, 0, DRAFT_UNDO_MOST, 0);
     MEND_INT(s->land_shown_count, 0, LAND_SHOWN, 0);
+    MEND_INT(s->thought_kind, 0, TALK_KINDS, 0); /* what was said before a "hm?" (voice.c): a kind + 1, or none */
+    MEND_INT(s->thought_index, -1, MAX_SURVIVORS, -1);
     for (int k = 0; k < LAND_SHOWN; k++) s->land_shown_may[k] = s->land_shown_may[k] != 0;
     for (int k = 0; k < s->land_shown_count; k++) /* a rectangle the wrong way round ends the list */
         if (s->land_shown[k * 4] > s->land_shown[k * 4 + 2] || s->land_shown[k * 4 + 1] > s->land_shown[k * 4 + 3]) s->land_shown_count = k;

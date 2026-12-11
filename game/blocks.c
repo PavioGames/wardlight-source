@@ -785,7 +785,7 @@ int blocks_main(int argc, char** argv) {
         p_glBindBuffer(GL_ARRAY_BUFFER, coletor_vbo[1]);
         p_glBufferData(GL_ARRAY_BUFFER, MAX_NIGHT * COLETOR_PLACE * sizeof(float), NULL, GL_STREAM_DRAW);
         p_glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, COLETOR_PLACE * sizeof(float), (void*)0);
-        p_glVertexAttribPointer(4, 2, GL_FLOAT, GL_FALSE, COLETOR_PLACE * sizeof(float), (void*)(4 * sizeof(float)));
+        p_glVertexAttribPointer(4, 3, GL_FLOAT, GL_FALSE, COLETOR_PLACE * sizeof(float), (void*)(4 * sizeof(float)));
         for (int a = 3; a < 5; a++) {
             p_glVertexAttribDivisor(a, 1);
             p_glEnableVertexAttribArray(a);
@@ -1092,6 +1092,8 @@ int blocks_main(int argc, char** argv) {
 
     start_audio();
     if (platform && platform->game_screens) screens_start(io, save_path);
+    else detect_language(); /* the app's own screens: the letters a note is read in still follow the language */
+    printf("blocks: language %s\n", lang_pt ? "pt" : "en");
     if (getenv("WARDLIGHT_GRAPHICS")) io->graphics_quality = atoi(getenv("WARDLIGHT_GRAPHICS")); /* testing and measuring */
     if (getenv("WARDLIGHT_GLOW")) glow_percent = atoi(getenv("WARDLIGHT_GLOW"));
     if (getenv("WARDLIGHT_MIST_MORE")) io->mist_more = atoi(getenv("WARDLIGHT_MIST_MORE")); /* testing "Avançado" */
@@ -1261,7 +1263,7 @@ int blocks_main(int argc, char** argv) {
         int paused = io->paused != 0;
         if (was_paused && !paused) stop_speech(); /* the note was closed */
         was_paused = paused;
-        /* A phone's voice message: played, stopped, and how far it has gone. */
+        /* A recorder's voice: played, stopped, and how far it has gone. */
         static int seen_voice_plays, seen_voice_stops;
         if (io->voice_plays != seen_voice_plays) {
             seen_voice_plays = io->voice_plays;
@@ -1830,11 +1832,12 @@ int blocks_main(int argc, char** argv) {
                     /* A Coletor (boxes.c): its body drawn below with the others, and two eyes that glow through the fog. */
                     float stride = c->stun > 0 ? 0 : fminf(1.0f, fabsf(c->speed) / 4.0f);
                     float* at = coletors[coletor_count++];
-                    at[0] = c->x, at[1] = c->y + bob * 0.5f, at[2] = c->z, at[3] = c->yaw, at[4] = c->phase, at[5] = stride;
-                    for (int e = -1; e <= 1; e += 2) { /* the head's front, 1.15 ahead of the middle and 1.3 up */
+                    float hidden = c->hidden < 0 ? 0 : c->hidden > 1 ? 1 : c->hidden, glow = 1 - hidden; /* the mist hides it, eyes and all */
+                    at[0] = c->x, at[1] = c->y + bob * 0.5f, at[2] = c->z, at[3] = c->yaw, at[4] = c->phase, at[5] = stride, at[6] = hidden;
+                    for (int e = -1; e <= 1 && glow > 0.1f; e += 2) { /* the head's front, 1.15 ahead of the middle and 1.3 up */
                         float ex = 0.07f * e, ez = -1.16f;
                         float eye[INSTANCE_FLOATS] = {c->x + cy * ex - sy * ez, c->y + 1.3f + bob * 0.5f, c->z + sy * ex + cy * ez,
-                                                      0.04f, 0.035f, 0.02f, c->yaw, 4.85f, 5.0f, 4.55f};
+                                                      0.04f, 0.035f, 0.02f, c->yaw, 4.85f * glow, 5.0f * glow, 4.55f * glow};
                         memcpy(instances[n++], eye, sizeof eye);
                     }
                     triangles += COLETOR_TRIS + 24;
@@ -2083,7 +2086,8 @@ int blocks_main(int argc, char** argv) {
                 }
             }
         }
-        /* Notes: a sheet of paper, or a phone whose screen still glows. */
+        /* Notes: a sheet of paper, or an Altamar recorder, a grey box whose
+         * small lamp still glows. */
         for (int k = 0; k < NOTES; k++) {
             if (!note_here[k]) continue;
             float dx = note_x[k] - eye_body.x, dz = note_z[k] - eye_body.z;
@@ -2094,12 +2098,14 @@ int blocks_main(int argc, char** argv) {
                 memcpy(instances[n++], paper, sizeof paper);
                 triangles += 12;
             } else {
-                float body[INSTANCE_FLOATS] = {note_x[k], note_y[k] + 0.02f, note_z[k], 0.07f, 0.02f, 0.13f, note_yaw[k],
-                                               0.12f, 0.12f, 0.14f};
-                float screen[INSTANCE_FLOATS] = {note_x[k], note_y[k] + 0.042f, note_z[k], 0.055f, 0.003f, 0.11f, note_yaw[k],
-                                                 2.45f, 2.7f, 2.95f};
+                float body[INSTANCE_FLOATS] = {note_x[k], note_y[k] + 0.035f, note_z[k], 0.1f, 0.035f, 0.065f, note_yaw[k],
+                                               0.34f, 0.35f, 0.37f};
+                float ys = sinf(note_yaw[k]), yc = cosf(note_yaw[k]); /* the lamp at one corner of its top */
+                float lamp[INSTANCE_FLOATS] = {note_x[k] + yc * 0.065f + ys * 0.035f, note_y[k] + 0.075f,
+                                               note_z[k] - ys * 0.065f + yc * 0.035f, 0.012f, 0.006f, 0.012f, note_yaw[k],
+                                               2.95f, 2.55f, 2.2f}; /* above 1.5: it glows, amber */
                 memcpy(instances[n++], body, sizeof body);
-                memcpy(instances[n++], screen, sizeof screen);
+                memcpy(instances[n++], lamp, sizeof lamp);
                 triangles += 24;
             }
         }

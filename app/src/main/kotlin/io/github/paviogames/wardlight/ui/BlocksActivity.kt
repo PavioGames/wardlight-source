@@ -109,6 +109,8 @@ import io.github.paviogames.wardlight.RunLogs
 import io.github.paviogames.wardlight.SurvivorLines
 import io.github.paviogames.wardlight.Recording
 import io.github.paviogames.wardlight.VoiceChat
+import io.github.paviogames.wardlight.VoiceGrammar
+import io.github.paviogames.wardlight.VoicePlayerWords
 import io.github.paviogames.wardlight.WorldVoice
 import io.github.paviogames.wardlight.VoiceWriteRow
 import io.github.paviogames.wardlight.VoiceIntents
@@ -916,6 +918,7 @@ private fun BlocksScreen(
                     )
                 }
                 GoalDone(stats)
+                StumbleAchievement(stats, Modifier.align(Alignment.TopCenter).padding(top = 72.dp))
                 SurvivorSpeech(
                     stats, Modifier.align(Alignment.BottomCenter).padding(bottom = 140.dp),
                     onDeal = { index, trade -> session.deal(index, trade) },
@@ -1297,6 +1300,30 @@ private fun BagCompass(stats: BlocksStats) {
     }
 }
 
+/** The hidden achievement, for a few seconds when it is won (not when a world that has it opens). */
+@Composable
+private fun StumbleAchievement(stats: BlocksStats, modifier: Modifier) {
+    var seen by remember { mutableStateOf<Boolean?>(null) }
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(stats.ready, stats.stumbled) {
+        if (!stats.ready) return@LaunchedEffect
+        if (seen == null) seen = stats.stumbled else if (stats.stumbled && seen == false) {
+            seen = true
+            visible = true
+            delay(6000)
+            visible = false
+        }
+    }
+    if (!visible) return
+    Text(
+        stringResource(R.string.blocks_achievement_stumble),
+        color = Color(0xFFFFE3A8),
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Bold,
+        modifier = modifier.background(Color(0xCC1C1B1F), RoundedCornerShape(10.dp)).padding(horizontal = 14.dp, vertical = 8.dp),
+    )
+}
+
 /** Once, when the last beacon is lit: the world is finished, with the time it took. */
 @Composable
 private fun GoalDone(stats: BlocksStats) {
@@ -1431,6 +1458,7 @@ private fun SurvivorSpeech(
     var seen by remember { mutableIntStateOf(stats.talks) }
     var shown by remember { mutableStateOf<Speech?>(null) }
     val res = LocalResources.current
+    val appContext = LocalContext.current
     // Speaking aloud (VoiceTalk.kt): the HUD's button speaks; here the answer shows, and is said aloud.
     val voice = chat?.talk?.takeIf { it.available }
     // The game's memory cut (game/memory.c): the residents' voice gives its memory back while no conversation shows.
@@ -1457,11 +1485,13 @@ private fun SurvivorSpeech(
             ).let { // "come closer", what they heard, or what is said between them, is no deal
                 if (it.kind in SurvivorLines.NO_DEAL || it.aside) it.copy(request = emptyList(), wants = emptyList(), gives = null, folk = false, work = false) else it
             }
-            if (!aside) chat?.said = null
+            // "Hm?" (not sure what was said, heard again): the answer that follows is to the same words, aloud too.
+            val keep = aside || speech.kind == SurvivorLines.THINK
+            if (!keep) chat?.said = null
             shown = speech
             // Said aloud: an answer to what was said aloud, and what they say to each other.
             if (speech.byVoice || speech.aside) chat?.talk?.say(speech.line, stats.talkWho, stats.talkName)
-            if (!aside) chat?.byVoice = false
+            if (!keep) chat?.byVoice = false
             val deal = speech.request.isNotEmpty() || speech.gives != null || speech.folk
             onShown(deal)
             try {
@@ -1502,7 +1532,13 @@ private fun SurvivorSpeech(
         Text(speech.line, color = if (speech.aside) Color.White.copy(alpha = 0.75f) else Color.White, style = MaterialTheme.typography.bodyMedium)
         if (speech.byVoice && speech.kind == SurvivorLines.HUH) {
             // They did not understand: say it again, or write it, and what was said comes to mean it (game/voice.c).
-            VoiceWriteRow { text -> chat?.said = text; chat?.byVoice = true; onWrite(speech.index, text) }
+            VoiceWriteRow { text ->
+                chat?.said = text
+                chat?.byVoice = true
+                // What they wrote for what was not understood: the recognizer listens for those words from now on.
+                VoicePlayerWords.learn(appContext, text.split(' '), VoiceGrammar.common(appContext, AppLanguage.gameCode(appContext) == "pt").toSet())
+                onWrite(speech.index, text)
+            }
         }
         if (speech.request.isNotEmpty()) {
             DealRow(stringResource(R.string.blocks_deal_ask, things(speech.request)), stringResource(R.string.blocks_deal_give), affordable(speech.request)) {

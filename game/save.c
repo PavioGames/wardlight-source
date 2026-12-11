@@ -133,6 +133,7 @@ typedef struct {
 #define GOAL_AWAY 8u   /* version 5: saved on the other side (the position is where the player was taken) */
 #define GOAL_CAIO_FOUND 16u /* version 8: the player found Caio on the other side */
 #define GOAL_CAIO_HOME 32u  /* version 8: Caio and his mother met again */
+#define GOAL_STUMBLE 64u    /* a player saw a Coletor stumble (the hidden achievement, creatures.c); a bit an old save has clear */
 #define NOTE_SHIFT 16  /* version 5: goal_flags bit NOTE_SHIFT + n: note n was found */
 static float play_seconds, done_seconds;
 static uint32_t goal_flags;

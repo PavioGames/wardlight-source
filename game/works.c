@@ -72,6 +72,7 @@ static SocWork soc_works[SOC_WORKS_MOST];
 static uint8_t soc_work_far[SOC_WORKS_MOST];     /* nobody was near it last step */
 static uint16_t soc_work_catch[SOC_WORKS_MOST];  /* blocks to put at once: what went up while nobody saw */
 static float soc_work_wait[SOC_WORKS_MOST];      /* seconds before a builder puts the next */
+static uint8_t soc_fire_wait[SOC_PLACES];        /* tends before a village looks again for its fire's site */
 static float soc_work_tend = 0;                  /* seconds before the next look for a site */
 
 static void reset_works(void) {
@@ -79,6 +80,7 @@ static void reset_works(void) {
     memset(soc_work_far, 1, sizeof soc_work_far);
     memset(soc_work_catch, 0, sizeof soc_work_catch);
     memset(soc_work_wait, 0, sizeof soc_work_wait);
+    memset(soc_fire_wait, 0, sizeof soc_fire_wait);
     soc_work_tend = 0;
 }
 
@@ -160,6 +162,7 @@ static int soc_plan_blocks(const Plan* p, int at) {
 
 static int soc_work_near(const SocWork* w);
 static int soc_work_kind(int s, int house); /* Each resident's notebook, below */
+static int soc_fire_tend(int s);            /* The village's fire, below */
 
 /* The ground a work may stand on: what the land is made of, never what
  * someone built. */
@@ -243,6 +246,10 @@ static int soc_work_site_fits(int s, int x0, int z0, int lot, int* y) {
         const SocWork* w = &soc_works[k];
         if (w->place && x0 <= w->x + WORK_SX && w->x <= x0 + WORK_SX && z0 <= w->z + WORK_SZ && w->z <= z0 + WORK_SZ) return 0;
     }
+    const SocPlace* pl = &soc_places[s];
+    if (pl->fire != SOC_FIRE_NONE && x0 <= pl->fire_x + 2 && pl->fire_x - 2 <= x0 + WORK_SX - 1 && z0 <= pl->fire_z + 2 &&
+        pl->fire_z - 2 <= z0 + WORK_SZ - 1)
+        return 0; /* the fire's ring and a block round it, lit or out */
     *y = hi;
     return 1;
 }
@@ -295,6 +302,7 @@ static const int soc_work_out[4][2] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
 static int soc_work_facing(int s, int x0, int z0) {
     float cx, cz;
     soc_center(s, &cx, &cz);
+    if (soc_places[s].fire != SOC_FIRE_NONE) cx = soc_places[s].fire_x + 0.5f, cz = soc_places[s].fire_z + 0.5f; /* towards their fire */
     float dx = cx - (x0 + WORK_SX / 2.0f), dz = cz - (z0 + WORK_SZ / 2.0f);
     if (fabsf(dz) >= fabsf(dx)) return dz < 0 ? 0 : 2;
     return dx > 0 ? 1 : 3;
@@ -453,6 +461,7 @@ static void society_works_step(float dt) {
             int s = (from + t) % SOC_PLACES;
             const SocPlace* pl = &soc_places[s];
             if (!pl->people || !soc_active(s)) continue;
+            if (soc_fire_tend(s)) searches--; /* a village's great fire first: before its houses */
             int have = soc_place_works(s), want = pl->homes + (pl->building > 0);
             if (want > SOC_WORKS_EACH) want = SOC_WORKS_EACH;
             if (have >= want) continue;
@@ -580,6 +589,177 @@ static int soc_work_given(int s, int thing, int n) {
         }
     }
     return put;
+}
+
+/* ---- The village's fire ------------------------------------------------------- */
+
+/* A village's home is its great fire: built beside its middle when the
+ * sanctuary becomes a village, before its houses, which then face it. The
+ * fire is a campfire in a ring of half stones; it burns SOC_FIRE_WOOD of
+ * the stock's wood a day, and with none it goes out (the campfire leaves
+ * the world) until there is wood again. Lit, it gives the village heart
+ * and keeps the night back as many lights would (society.c, the account
+ * and the night); out, they feel it, and the cold ask a player for wood.
+ * Light here is protection, never something to worship: what the people
+ * say of it says so. */
+#define SOC_FIRE_FROM 3 /* how far from the middle (the beacon or the Lamp-post), at least */
+#define SOC_FIRE_TO 6
+#define SOC_FIRE_KINDLE 100 /* hundredths of wood it takes to light it again */
+#define SOC_FIRE_WAIT 30    /* tends a village whose fire found no site waits before looking again (a minute) */
+
+/* Whether the fire's 3 by 3 may stand round x, z of place s: ground
+ * within a block of level, nothing on it, the land free or the
+ * village's, away from the houses. Gives its height in *y (the higher
+ * ground's, the lower then filled up to it: soc_fire_put). */
+static int soc_fire_fits(int s, int x, int z, int* y) {
+    int v = soc_places[s].village - 1, village = v >= 0 && v < LAND_INSTS ? soc_village_claim_of(v) : -1;
+    int lo = 1 << 30, hi = -1;
+    for (int dx = -1; dx <= 1; dx++)
+        for (int dz = -1; dz <= 1; dz++) {
+            int top = soc_work_top(x + dx, z + dz, 3);
+            if (top < 1 || top + 3 >= WY || !soc_work_ground(block_peek(x + dx, top, z + dz)) || !soc_work_may(x + dx, top, z + dz))
+                return 0;
+            int c = land_claim_at(x + dx, z + dz);
+            if (c >= 0 && c != village) return 0; /* someone's land */
+            if (top < lo) lo = top;
+            if (top > hi) hi = top;
+        }
+    if (hi - lo > 1) return 0;
+    for (int k = 0; k < SOC_WORKS_MOST; k++) {
+        const SocWork* w = &soc_works[k];
+        if (w->place && x + 2 >= w->x && x - 2 <= w->x + WORK_SX && z + 2 >= w->z && z - 2 <= w->z + WORK_SZ) return 0;
+    }
+    *y = hi + 1;
+    return 1;
+}
+
+/* Puts the fire of place s where it stands: the ring, and the campfire if
+ * it burns (level: when it is first built, the lower ground under it
+ * filled up to the higher). What a player breaks of it gives nothing
+ * (society_fire_at): it is the village's, put back by them. */
+static void soc_fire_put(int s, int lit, int level) {
+    const SocPlace* pl = &soc_places[s];
+    for (int dx = -1; dx <= 1; dx++)
+        for (int dz = -1; dz <= 1; dz++) {
+            int x = pl->fire_x + dx, z = pl->fire_z + dz;
+            if (level && block_peek(x, pl->fire_y - 1, z) == AIR) soc_work_put(x, pl->fire_y - 1, z, STONE, 0);
+            if (!dx && !dz) {
+                int now = block_peek(x, pl->fire_y, z);
+                if (lit && now == AIR) soc_work_put(x, pl->fire_y, z, CAMPFIRE, 0);
+                else if (!lit && now == CAMPFIRE) soc_work_put(x, pl->fire_y, z, AIR, 0); /* out: only the ring is left */
+            } else if (block_peek(x, pl->fire_y, z) == AIR) {
+                soc_work_put(x, pl->fire_y, z, STONE, MAKE_FORM(SHAPE_HALF, DIR_PZ, 0));
+            }
+        }
+}
+
+/* Whether the blocks of place s's fire may change now: near a player, or
+ * as the world lets works go on far from everyone (soc_works_go_far);
+ * otherwise only its state changes, and the blocks follow when someone
+ * comes (soc_fire_tend). */
+static int soc_fire_here(int s) {
+    SocWork probe = {.x = soc_places[s].fire_x - 1, .z = soc_places[s].fire_z - 1};
+    return soc_works_go_far() || soc_work_near(&probe);
+}
+
+/* Whether x, y, z is part of a village's great fire: 2 its campfire, 1 a
+ * stone of its ring, 0 neither; its place in *place. */
+static int society_fire_at(int x, int y, int z, int* place) {
+    for (int s = 0; s < SOC_PLACES; s++) {
+        const SocPlace* pl = &soc_places[s];
+        if (pl->fire == SOC_FIRE_NONE || y != pl->fire_y || abs(x - pl->fire_x) > 1 || abs(z - pl->fire_z) > 1) continue;
+        if (place) *place = s;
+        return x == pl->fire_x && z == pl->fire_z ? 2 : 1;
+    }
+    return 0;
+}
+
+/* A player broke x, y, z: if it was a village's campfire, the fire is out
+ * until the village lights it again with its wood (the account). */
+static void society_fire_broken(int x, int y, int z) {
+    int s;
+    if (society_fire_at(x, y, z, &s) == 2) soc_places[s].fire = SOC_FIRE_OUT;
+}
+
+/* A village without its fire gets one, near a player or as the world lets
+ * works go on far (soc_works_go_far); one that has its fire gets its
+ * blocks as the fire is (the account may have lit it or put it out far
+ * from everyone). Returns 1 when it looked for a site. */
+static int soc_fire_tend(int s) {
+    SocPlace* pl = &soc_places[s];
+    if (!pl->village) return 0;
+    if (pl->fire != SOC_FIRE_NONE) {
+        if (soc_fire_here(s)) soc_fire_put(s, pl->fire == SOC_FIRE_LIT, 0);
+        return 0;
+    }
+    if (soc_fire_wait[s]) { /* no site last time: not every tend */
+        soc_fire_wait[s]--;
+        return 0;
+    }
+    float cx, cz;
+    soc_center(s, &cx, &cz);
+    SocWork probe = {.x = (int32_t)cx - 1, .z = (int32_t)cz - 1};
+    soc_work_opens = soc_work_near(&probe);
+    if (!soc_work_opens && !soc_works_go_far()) return 0;
+    soc_work_columns_anew();
+    int found = 0, y = 0, x = 0, z = 0;
+    for (int t = 0; t < 24 && !found; t++) {
+        float a = rand01(world_seed, s * 41 + t, 380) * 6.2831853f, d = SOC_FIRE_FROM + (SOC_FIRE_TO - SOC_FIRE_FROM) * rand01(world_seed, s * 41 + t, 381);
+        x = (int)floorf(cx + cosf(a) * d), z = (int)floorf(cz + sinf(a) * d);
+        found = soc_fire_fits(s, x, z, &y);
+    }
+    soc_work_opens = 0;
+    if (!found) {
+        soc_fire_wait[s] = SOC_FIRE_WAIT;
+        return 1;
+    }
+    pl->fire_x = (int16_t)x, pl->fire_y = (int16_t)y, pl->fire_z = (int16_t)z;
+    pl->fire = pl->stock[GOOD_WOOD] >= SOC_FIRE_WOOD ? SOC_FIRE_LIT : SOC_FIRE_OUT;
+    soc_fire_put(s, pl->fire == SOC_FIRE_LIT, 1);
+    printf("blocks: sanctuary %d's great fire stands at %d %d %d\n", s, x, y, z);
+    return 1;
+}
+
+/* What of the account's hours place s's fire burns: kept out of the
+ * stock before the works and the glass take theirs. */
+static int soc_fire_burns(int s, int hours) {
+    const SocPlace* pl = &soc_places[s];
+    if (!pl->village || pl->fire == SOC_FIRE_NONE) return 0;
+    return (SOC_FIRE_WOOD * hours + 23) / 24 + (pl->fire == SOC_FIRE_OUT ? SOC_FIRE_KINDLE : 0);
+}
+
+/* The account's hours for place s's fire: its wood burned, or out for want
+ * of it, lit again (with a little more wood) when there is. A sanctuary
+ * that is no village keeps no fire. */
+static void soc_fire_account(int s, int hours) {
+    SocPlace* pl = &soc_places[s];
+    if (pl->fire == SOC_FIRE_NONE) return;
+    if (!pl->village) {
+        if (soc_fire_here(s) && block_peek(pl->fire_x, pl->fire_y, pl->fire_z) == CAMPFIRE)
+            soc_work_put(pl->fire_x, pl->fire_y, pl->fire_z, AIR, 0); /* nobody's to feed: it dies down; the ring stays */
+        pl->fire = SOC_FIRE_NONE;
+        return;
+    }
+    int burn = soc_fire_burns(s, hours);
+    if (pl->stock[GOOD_WOOD] >= burn) {
+        pl->stock[GOOD_WOOD] -= burn;
+        if (pl->fire == SOC_FIRE_OUT) {
+            pl->fire = SOC_FIRE_LIT;
+            if (soc_fire_here(s)) soc_fire_put(s, 1, 0);
+        }
+    } else if (pl->fire == SOC_FIRE_LIT) {
+        pl->fire = SOC_FIRE_OUT;
+        if (soc_fire_here(s)) soc_fire_put(s, 0, 0);
+    }
+}
+
+/* What a person of place s says of its fire, or -1: that it is out, or,
+ * now and then, what it is for. */
+static int soc_fire_talk(int s, int now_and_then) {
+    const SocPlace* pl = &soc_places[s];
+    if (pl->fire == SOC_FIRE_OUT) return TALK_FIRE_OUT;
+    if (pl->fire == SOC_FIRE_LIT && now_and_then) return TALK_FIRE_LIT;
+    return -1;
 }
 
 /* ---- Each resident's notebook ---------------------------------------------------- */

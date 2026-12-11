@@ -34,6 +34,11 @@ typedef struct {
     int startled;                    /* a Coletor: times a lamp in hand startled it (each start shorter: COLETOR_STARTLES) */
     int animal;                      /* a peaceful one: ANIMAL_* (what it gives) */
     float grows;                     /* a sheep: seconds until its wool is back (0: it has it); a hen: until it lays */
+    /* A Coletor in the mist: how much of it the mist hides (0: all of it
+     * seen; 1: none), what that goes towards, and whether it is going back
+     * into the mist (it does nothing more, and is gone when hidden). */
+    float hidden, hide_to;
+    int leaving;
 } Creature;
 
 #define MAX_CREATURES 300
@@ -41,6 +46,25 @@ typedef struct {
 /* How many were drawn, for a player's screen (SharedIo names it as the
  * list below is named: written here, before that name means the list). */
 static void io_creatures_drawn(SharedIo* io, int n) { io->creatures = n; }
+
+/* How a hunting Coletor finds its way (Ways, below), only at the host: the
+ * short path it follows (columns, up to WAY_STEPS), the goal it was made
+ * for, the next look for a straight line; the last places it got stuck
+ * at or walked into, to keep out of, and for how long; where it was a
+ * moment ago; and how long the turn it took after walking into something
+ * holds before the path steers it again. */
+#define WAY_STEPS 16
+#define WAY_STUCK_CELLS 4
+typedef struct {
+    int16_t step[WAY_STEPS][2];
+    int steps, at, goal[2];
+    float aim[2]; /* the place it was last going to */
+    float again, stuck_for, moved_check, was[2];
+    int stuck[WAY_STUCK_CELLS][2], stuck_next, direct;
+    float turn_for, turn_yaw; /* the turn after a bump, and for how long it holds before the path steers it again */
+    int bumps;      /* walked into something this many times in a row, BUMP_SPAN apart at most (the classic walk) */
+    float bump_for; /* how long the last bump counts toward the next */
+} NightWay;
 
 /* Each dimension has its own creatures. */
 static struct {
@@ -51,6 +75,8 @@ static struct {
     int was_alive[MAX_NIGHT], was_hunting[MAX_NIGHT];
     float spawn_timer;   /* until another may come out of the mist */
     uint32_t spawn_turn; /* whose turn it is to have one come near */
+    NightWay way[MAX_NIGHT];
+    int searched; /* a path was searched this step (one a step) */
 } creatures_in[MAX_DIMS];
 /* The night creatures of dimension d. */
 static Creature* night_of(int d) { return creatures_in[d].night; }
@@ -61,6 +87,7 @@ static Creature* night_of(int d) { return creatures_in[d].night; }
 #define was_hunting (creatures_in[here_i].was_hunting)
 #define spawn_timer (creatures_in[here_i].spawn_timer)
 #define spawn_turn (creatures_in[here_i].spawn_turn)
+#define night_way (creatures_in[here_i].way)
 static int night_limit = 10; /* at once; 0 when nothing may attack */
 
 static const float creature_colors[6][3] = {
@@ -108,6 +135,9 @@ static const float night_color[3] = {0.50f, 0.40f, 0.72f}; /* dim purple at nigh
 #define COLETOR_AMBUSH 9.0f    /* how far past the player, away from the bait, the others wait */
 #define COLETOR_SPRING 5.0f    /* the player this near one that waits: the ambush springs */
 #define COLETOR_SEEN 16.0f     /* one in the open this near, in front of the player, is seen */
+#define COLETOR_EMERGE 2.5f    /* seconds it takes to come out of the mist, or to go back into it */
+#define COLETOR_GLIMPSE 0.4f   /* how much the mist hides the bait while it prowls (a shape in it) */
+#define COLETOR_SHADOW 0.75f   /* ...and the others, waiting in it */
 enum { HUNT_NO, HUNT_YES, HUNT_BAIT, HUNT_HIDE, HUNT_KINDS }; /* not hunting; stalking or running in; prowling, shown; prowling, hidden */
 
 static void spawn_puff(float x, float y, float z, const float* color, int count, uint32_t tick);
@@ -224,9 +254,136 @@ static float wrap_angle(float a) {
     return a;
 }
 
-/* Turns towards target_yaw and moves at speed: hops up single blocks and
- * turns back from water and the world's edge. Then falls onto the ground. */
-static void step_creature(Creature* c, float dt) {
+/* ---- The body ---------------------------------------------------------- */
+
+/* How much of the world a creature's body takes: half its width and half
+ * its length about its middle, and its height in blocks. A Coletor is a
+ * box a little narrower than its legs' spread (its model is 2.3 blocks
+ * each way and 2 tall); a peaceful one is a point. */
+#define COLETOR_HALF_W 0.9f
+#define COLETOR_HALF_L 1.0f
+#define BODY_POINTS 9
+static void creature_body(const Creature* c, float* hw, float* hl, int* tall) {
+    int n = c->kind == KIND_NIGHT && !script_coletor_classic;
+    *hw = n ? COLETOR_HALF_W : 0;
+    *hl = n ? COLETOR_HALF_L : 0;
+    *tall = n ? 2 : 1;
+}
+
+/* The points of the body at x, z facing yaw that the blocks are tested at:
+ * its middle, then its front row, its sides and its back row (a point: the
+ * middle alone). Returns how many. */
+static int body_points(const Creature* c, float x, float z, float yaw, float (*p)[2]) {
+    float hw, hl;
+    int tall, n = 1;
+    creature_body(c, &hw, &hl, &tall);
+    p[0][0] = x, p[0][1] = z;
+    if (hw <= 0 && hl <= 0) return 1;
+    float fx = sinf(yaw), fz = -cosf(yaw), sx = -fz, sz = fx;
+    for (int a = 1; a >= -1; a--)
+        for (int b = -1; b <= 1; b++)
+            if (a || b) p[n][0] = x + fx * hl * a + sx * hw * b, p[n][1] = z + fz * hl * a + sz * hw * b, n++;
+    return n;
+}
+
+/* Whether the body has room at x, z with its feet at y, facing yaw: nothing
+ * solid from its feet (what it walks up onto aside) to its head. *low (if
+ * asked) is set when what is in its way is only at its feet, a step it might
+ * hop onto. lead: only its middle and front row (the body already presses
+ * into something behind or beside it, after a turn: it may still go on). */
+static int body_room(const Creature* c, float x, float y, float z, float yaw, int lead, int* low) {
+    float p[BODY_POINTS][2], hw, hl;
+    int tall, n = body_points(c, x, z, yaw, p);
+    creature_body(c, &hw, &hl, &tall);
+    if (lead && n > 4) n = 4;
+    int feet = (int)floorf(y + 0.1f), head = (int)floorf(y + tall - 0.05f), step = 0;
+    if (low) *low = 0;
+    for (int k = 0; k < n; k++) {
+        int bx = (int)floorf(p[k][0]), bz = (int)floorf(p[k][1]);
+        if (p[k][0] < 1 || p[k][1] < 1 || p[k][0] > WX - 1 || p[k][1] > WZ - 1) return 0;
+        for (int h = feet + 1; h <= head; h++)
+            if (is_solid(block_at(bx, h, bz))) return 0;
+        if (is_solid(block_at(bx, feet, bz)) && !walks_up(p[k][0], y, p[k][1], feet)) step = 1;
+    }
+    if (low) *low = step;
+    return !step;
+}
+
+/* The ground under the body at x, z (feet near y, facing yaw): the highest
+ * under any of its points, none of them higher than a step it walks up
+ * (a block that comes into its body does not lift it on top). */
+static float body_ground(const Creature* c, float x, float y, float z, float yaw) {
+    float p[BODY_POINTS][2], best = 0;
+    int n = body_points(c, x, z, yaw, p);
+    for (int k = 0; k < n; k++) {
+        float g = ground_below(p[k][0], y, p[k][1]);
+        if (g > best && g <= y + 0.6f) best = g;
+    }
+    return best;
+}
+
+/* A heading near want the body may go along (a block and a half of room
+ * ahead, no water under it), the nearest to want of sixteen; want itself
+ * when none is. */
+static float free_heading(const Creature* c, float want) {
+    for (int k = 0; k < 16; k++) {
+        float a = want + ((k + 1) / 2) * (k & 1 ? 0.3927f : -0.3927f);
+        float x = c->x + sinf(a) * 1.5f, z = c->z - cosf(a) * 1.5f;
+        int low, feet = (int)floorf(c->y + 0.1f);
+        if (block_at((int)floorf(x), feet - 1, (int)floorf(z)) == WATER || block_at((int)floorf(x), feet, (int)floorf(z)) == WATER) continue;
+        if (body_room(c, x, c->y, z, a, 1, &low) || (low && body_room(c, x, c->y + 1, z, a, 1, NULL))) return a;
+    }
+    return want;
+}
+
+/* The heading from x, z to the nearest dry ground near height y (sixteen
+ * headings, out to nine blocks), the nearest to yaw first; yaw when none. */
+static float shore_yaw(float x, float y, float z, float yaw) {
+    int feet = (int)floorf(y + 0.1f);
+    for (int r = 1; r <= 9; r += 2)
+        for (int k = 0; k < 16; k++) {
+            float a = yaw + ((k + 1) / 2) * (k & 1 ? 0.3927f : -0.3927f);
+            int bx = (int)floorf(x + sinf(a) * r), bz = (int)floorf(z - cosf(a) * r);
+            for (int h = feet + 2; h >= feet - 2 && h >= 0; h--) {
+                int b = block_at(bx, h, bz);
+                if (b == WATER) break;
+                if (is_solid(b)) {
+                    if (!is_solid(block_at(bx, h + 1, bz))) return a;
+                    break;
+                }
+            }
+        }
+    return yaw;
+}
+
+/* Out of a block that came into it (put there, or a shape it fell into):
+ * towards the nearest cell beside it with room, never up onto it. Returns
+ * 0 when none has room (then it climbs out, as before). */
+static int body_push_out(Creature* c, float dt, int feet) {
+    int cx = (int)floorf(c->x), cz = (int)floorf(c->z);
+    for (int k = 0; k < 8; k++) {
+        static const int around[8][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, 1}, {1, -1}, {-1, -1}};
+        int bx = cx + around[k][0], bz = cz + around[k][1];
+        if (is_solid(block_at(bx, feet, bz)) || is_solid(block_at(bx, feet + 1, bz))) continue;
+        float gx = bx + 0.5f - c->x, gz = bz + 0.5f - c->z, gd = sqrtf(gx * gx + gz * gz), move = 3.0f * dt;
+        if (move > gd) move = gd;
+        c->x += gx / gd * move, c->z += gz / gd * move;
+        c->vy = 0;
+        return 1;
+    }
+    return 0;
+}
+
+/* Turns towards target_yaw and moves at speed, its body tested against the
+ * blocks at its feet and at its head: hops up single blocks it has room
+ * over, turns back from the world's edge and from water, and in water swims
+ * (slower, its back above it) to the nearest dry ground. Then it stands on
+ * the ground under its body. */
+/* How a Coletor first walked (a mod brings it back: set("coletor_classic", 1),
+ * scripts.c): a point that hops onto a step or turns where something is in
+ * its way, and nothing more. Returns 1 when it walked into something. */
+static int step_creature_classic(Creature* c, float dt) {
+    int bumped = 0;
     c->yaw += wrap_angle(c->target_yaw - c->yaw) * (dt * 4 < 1 ? dt * 4 : 1);
     float nx = c->x + sinf(c->yaw) * c->speed * dt, nz = c->z - cosf(c->yaw) * c->speed * dt;
     int feet = (int)floorf(c->y + 0.1f);
@@ -236,14 +393,14 @@ static void step_creature(Creature* c, float dt) {
         c->target_yaw = c->yaw + 3.1416f; /* turn back from edges and water */
         c->timer = 1.5f;
     } else if (is_solid(ahead) && !walks_up(nx, c->y, nz, feet)) {
-        int tall = c->kind == KIND_NIGHT ? 2 : 1; /* room above the step for its height */
-        int room = 1;
-        for (int k = 1; k <= tall; k++) room &= !is_solid(block_at((int)floorf(nx), feet + k, (int)floorf(nz)));
+        int room = 1; /* room above the step for its height */
+        for (int k = 1; k <= 2; k++) room &= !is_solid(block_at((int)floorf(nx), feet + k, (int)floorf(nz)));
         if (c->on_ground && room) {
             c->vy = 6.5f; /* hop up one block */
             c->on_ground = 0;
         } else {
             c->target_yaw = c->yaw + 1.6f;
+            bumped = 1;
         }
     } else {
         c->x = nx;
@@ -260,6 +417,342 @@ static void step_creature(Creature* c, float dt) {
         c->on_ground = 0;
     }
     if (c->speed > 0) c->phase += dt * c->speed * 8;
+    return bumped;
+}
+
+/* Returns 1 when it walked into something and had to turn. */
+static int step_creature(Creature* c, float dt) {
+    if (script_coletor_classic && c->kind == KIND_NIGHT) return step_creature_classic(c, dt);
+    int bumped = 0;
+    int feet = (int)floorf(c->y + 0.1f), cx = (int)floorf(c->x), cz = (int)floorf(c->z);
+    int wet = block_at(cx, feet, cz) == WATER;
+    if (!wet && is_solid(block_at(cx, feet, cz)) && !walks_up(c->x, c->y, c->z, feet) && body_push_out(c, dt, feet)) return 0;
+    if (wet) c->target_yaw = shore_yaw(c->x, c->y, c->z, c->target_yaw);
+    c->yaw += wrap_angle(c->target_yaw - c->yaw) * (dt * 4 < 1 ? dt * 4 : 1);
+    float speed = c->speed * (wet ? 0.6f : 1), fx = sinf(c->yaw), fz = -cosf(c->yaw), hw, hl;
+    int tall;
+    creature_body(c, &hw, &hl, &tall);
+    float nx = c->x + fx * speed * dt, nz = c->z + fz * speed * dt, ax = nx + fx * (hl + 0.3f), az = nz + fz * (hl + 0.3f);
+    int abx = (int)floorf(ax), abz = (int)floorf(az), low = 0;
+    int lead = !body_room(c, c->x, c->y, c->z, c->yaw, 0, NULL); /* pressed into something after a turn: only its front counts */
+    if (nx < 1 || nz < 1 || nx > WX - 1 || nz > WZ - 1 ||
+        (!wet && (block_at(abx, feet, abz) == WATER || block_at(abx, feet - 1, abz) == WATER))) {
+        c->target_yaw = c->yaw + 3.1416f; /* turn back from edges and water */
+        c->timer = 1.5f;
+    } else if (speed > 0 && !body_room(c, nx, c->y, nz, c->yaw, lead, &low)) {
+        if (low && (c->on_ground || wet) && body_room(c, nx, c->y + 1, nz, c->yaw, lead, NULL)) {
+            c->vy = 6.5f; /* hop up one block */
+            c->on_ground = 0;
+        } else {
+            c->target_yaw = c->yaw + 1.6f;
+            bumped = 1;
+        }
+    } else {
+        c->x = nx;
+        c->z = nz;
+    }
+    float ground = body_ground(c, c->x, c->y, c->z, c->yaw);
+    if (wet && c->vy <= 0) { /* afloat: its back above the water */
+        int top = feet;
+        while (top < WY - 1 && block_at(cx, top + 1, cz) == WATER) top++;
+        float afloat = top + 1 - (c->kind == KIND_NIGHT ? 0.6f : 0.4f);
+        c->y = c->y < afloat ? fminf(afloat, c->y + 2.0f * dt) : afloat;
+        if (c->y < ground) c->y = ground;
+        c->vy = 0;
+        c->on_ground = 1;
+    } else {
+        c->vy -= 20.0f * dt;
+        c->y += c->vy * dt;
+        if (c->y <= ground) {
+            c->y = ground;
+            c->vy = 0;
+            c->on_ground = 1;
+        } else {
+            c->on_ground = 0;
+        }
+    }
+    if (speed > 0) c->phase += dt * speed * 8;
+    return bumped;
+}
+
+/* ---- The stumble ------------------------------------------------------
+ * A Coletor that walks into what is in its way STUMBLE_BUMPS times in a
+ * row, each within BUMP_SPAN of the one before, has stumbled; whoever sees
+ * it (near, looking its way, the Coletor out of the mist) gets the world's
+ * hidden achievement, once (GOAL_STUMBLE). Only the classic walk (a mod's)
+ * stumbles: the walk of today, walking into something, holds its turn a
+ * moment and its way keeps out of that place (BUMP_TURN, way_keep_out). */
+#define STUMBLE_BUMPS 6
+#define BUMP_SPAN 1.5f
+#define BUMP_TURN 0.5f /* how long the turn after a bump holds, in the walk of today */
+#define STUMBLE_SEEN 20.0f
+
+static int sight_clear(float ex, float ey, float ez, float tx, float ty, float tz);
+
+static void stumble_seen(const Creature* c) {
+    if (goal_flags & GOAL_STUMBLE) return;
+    for (int k = 0; k < MAX_PLAYERS; k++) {
+        Seat* s = &seats[k];
+        if (!seat_here(s) || s->grab_by >= 0 || c->hidden > 0.5f) continue;
+        float dx = c->x - s->body.x, dy = c->y + 1 - (s->body.y + EYE_HEIGHT), dz = c->z - s->body.z;
+        float d = sqrtf(dx * dx + dy * dy + dz * dz);
+        if (d > STUMBLE_SEEN || d < 0.5f) continue;
+        float lx = cosf(s->body.pitch) * sinf(s->body.yaw), ly = sinf(s->body.pitch), lz = -cosf(s->body.pitch) * cosf(s->body.yaw);
+        if ((dx * lx + dy * ly + dz * lz) / d < 0.75f) continue; /* not looking its way */
+        float ey = s->body.y + EYE_HEIGHT; /* its middle or its head in sight */
+        if (!sight_clear(s->body.x, ey, s->body.z, c->x, c->y + 1, c->z) && !sight_clear(s->body.x, ey, s->body.z, c->x, c->y + 1.8f, c->z))
+            continue;
+        goal_flags |= GOAL_STUMBLE;
+        world_changed = 1;
+        Seat* was = me;
+        me = s; /* theirs to hear */
+        play_sound(SND_ACHIEVEMENT, 0.8f, 0, 1.0f);
+        me = was;
+        printf("blocks: a Coletor stumbled in sight: the hidden achievement\n");
+        return;
+    }
+}
+
+/* ---- Ways: how a hunting Coletor gets round what is in its way ----------- */
+
+/* Where it is going, when a straight line is not walkable: a short path
+ * over the columns round it (a square of WAY_SIDE), looked for in at most
+ * WAY_LOOKS columns, one search a step in each place and again only after
+ * WAY_AGAIN; without water, caves, sanctuaries or the place it last got
+ * stuck at (kept out of for WAY_STUCK). Too far to reach in the square, it
+ * goes to the nearest place it found. */
+#define WAY_SIDE 32
+#define WAY_LOOKS 256
+#define WAY_AGAIN 1.0f
+#define WAY_STUCK 12.0f
+#define WAY_LINE 12.0f /* how far ahead a straight line is looked along */
+
+/* A column to keep out of for a while: where it got stuck or walked into. */
+static void way_keep_out(NightWay* w, int x, int z) {
+    for (int k = 0; k < WAY_STUCK_CELLS; k++)
+        if (w->stuck[k][0] == x && w->stuck[k][1] == z) {
+            w->stuck_for = WAY_STUCK;
+            return;
+        }
+    w->stuck[w->stuck_next][0] = x, w->stuck[w->stuck_next][1] = z;
+    w->stuck_next = (w->stuck_next + 1) % WAY_STUCK_CELLS;
+    w->stuck_for = WAY_STUCK;
+}
+
+/* What a search has learned of each column of its square (way_search),
+ * so that what is dear to ask (a sanctuary, under the ground) is asked
+ * once a column: calm 0 not asked, 1 not, 2 a sanctuary; earth the same,
+ * for the feet height earth_f. */
+static struct {
+    uint8_t calm[WAY_SIDE * WAY_SIDE], earth[WAY_SIDE * WAY_SIDE];
+    int16_t earth_f[WAY_SIDE * WAY_SIDE];
+} way_known;
+
+/* Where a body tall blocks high stands in column x, z coming from feet
+ * height y: its feet's height, from a block up to three down, or -1 (a
+ * wall, water, no room, a cave, a sanctuary, where it got stuck). Its body
+ * is wider than a column: the four columns beside it have room at its
+ * head's height too (a step at its feet it walks over; a wall it does
+ * not), so the way never goes through a gap narrower than three blocks.
+ * [known] is the column's place in the search's square, or -1 outside a
+ * search. */
+static int way_stand_known(const NightWay* w, int x, int y, int z, int tall, int known) {
+    if (x < 1 || z < 1 || x >= WX - 1 || z >= WZ - 1) return -1;
+    if (w && w->stuck_for > 0)
+        for (int k = 0; k < WAY_STUCK_CELLS; k++)
+            if (x == w->stuck[k][0] && z == w->stuck[k][1]) return -1;
+    for (int f = y + 1; f >= y - 3 && f >= 1; f--) {
+        int below = block_at(x, f - 1, z);
+        if (below == WATER) return -1;
+        if (!is_solid(below)) continue;
+        for (int h = 0; h < tall; h++) {
+            int b = block_at(x, f + h, z);
+            if (is_solid(b) || b == WATER) return -1;
+        }
+        if (is_solid(block_at(x + 1, f + 1, z)) || is_solid(block_at(x - 1, f + 1, z)) || is_solid(block_at(x, f + 1, z + 1)) ||
+            is_solid(block_at(x, f + 1, z - 1)))
+            return -1;
+        if (known < 0) return calm_at(x + 0.5f, z + 0.5f) || (at_home && under_earth(x + 0.5f, f + 0.5f, z + 0.5f)) ? -1 : f;
+        if (!way_known.calm[known]) way_known.calm[known] = calm_at(x + 0.5f, z + 0.5f) ? 2 : 1;
+        if (way_known.calm[known] == 2) return -1;
+        if (at_home) {
+            if (!way_known.earth[known] || way_known.earth_f[known] != f)
+                way_known.earth[known] = under_earth(x + 0.5f, f + 0.5f, z + 0.5f) ? 2 : 1, way_known.earth_f[known] = (int16_t)f;
+            if (way_known.earth[known] == 2) return -1;
+        }
+        return f;
+    }
+    return -1;
+}
+
+static int way_stand(const NightWay* w, int x, int y, int z, int tall) { return way_stand_known(w, x, y, z, tall, -1); }
+
+/* Whether the straight way from the Coletor to gx, gz (as far as WAY_LINE)
+ * is walkable column by column. */
+static int way_line(const Creature* c, const NightWay* w, float gx, float gz) {
+    float dx = gx - c->x, dz = gz - c->z, d = sqrtf(dx * dx + dz * dz);
+    if (d < 0.5f) return 1;
+    if (d > WAY_LINE) d = WAY_LINE;
+    int h = (int)floorf(c->y + 0.1f), lx = (int)floorf(c->x), lz = (int)floorf(c->z);
+    float ux = dx / sqrtf(dx * dx + dz * dz), uz = dz / sqrtf(dx * dx + dz * dz);
+    for (float t = 0.5f; t <= d; t += 0.5f) {
+        int x = (int)floorf(c->x + ux * t), z = (int)floorf(c->z + uz * t);
+        if (x == lx && z == lz) continue;
+        int f = way_stand(w, x, h, z, 2);
+        if (f < 0 || (f > h && is_solid(block_at(lx, h + 2, lz)))) return 0;
+        lx = x, lz = z, h = f;
+    }
+    return 1;
+}
+
+/* The search's columns, kept between searches (one at a time). */
+static struct {
+    float g[WAY_SIDE * WAY_SIDE];
+    int16_t from[WAY_SIDE * WAY_SIDE], stand[WAY_SIDE * WAY_SIDE];
+    uint8_t state[WAY_SIDE * WAY_SIDE]; /* 0 not seen, 1 open, 2 done, 3 no room (from the height in stand) */
+    int heap[WAY_LOOKS * 8 + 8], count;
+    float f[WAY_SIDE * WAY_SIDE];
+} way_grid;
+
+static void way_push(int k) {
+    int i = way_grid.count++;
+    way_grid.heap[i] = k;
+    while (i > 0 && way_grid.f[way_grid.heap[(i - 1) / 2]] > way_grid.f[way_grid.heap[i]]) {
+        int p = (i - 1) / 2, t = way_grid.heap[p];
+        way_grid.heap[p] = way_grid.heap[i], way_grid.heap[i] = t, i = p;
+    }
+}
+
+static int way_pop(void) {
+    int top = way_grid.heap[0], i = 0;
+    way_grid.heap[0] = way_grid.heap[--way_grid.count];
+    for (;;) {
+        int l = 2 * i + 1, r = l + 1, m = i;
+        if (l < way_grid.count && way_grid.f[way_grid.heap[l]] < way_grid.f[way_grid.heap[m]]) m = l;
+        if (r < way_grid.count && way_grid.f[way_grid.heap[r]] < way_grid.f[way_grid.heap[m]]) m = r;
+        if (m == i) break;
+        int t = way_grid.heap[m];
+        way_grid.heap[m] = way_grid.heap[i], way_grid.heap[i] = t, i = m;
+    }
+    return top;
+}
+
+/* A short path for the Coletor c to gx, gz into w (its steps, from the
+ * first after where it stands); none when there is no way at all. */
+static void way_search(const Creature* c, NightWay* w, float gx, float gz) {
+    int sx = (int)floorf(c->x), sz = (int)floorf(c->z), ox = sx - WAY_SIDE / 2, oz = sz - WAY_SIDE / 2;
+    int tx = (int)floorf(gx) - ox, tz = (int)floorf(gz) - oz;
+    tx = tx < 0 ? 0 : tx >= WAY_SIDE ? WAY_SIDE - 1 : tx;
+    tz = tz < 0 ? 0 : tz >= WAY_SIDE ? WAY_SIDE - 1 : tz;
+    memset(way_grid.state, 0, sizeof way_grid.state);
+    memset(way_known.calm, 0, sizeof way_known.calm);
+    memset(way_known.earth, 0, sizeof way_known.earth);
+    way_grid.count = 0;
+    int start = (WAY_SIDE / 2) * WAY_SIDE + WAY_SIDE / 2, best = start, looked = 0;
+    float best_h = 1e30f;
+    way_grid.g[start] = 0;
+    way_grid.stand[start] = (int16_t)floorf(c->y + 0.1f);
+    way_grid.from[start] = -1;
+    way_grid.f[start] = 0;
+    way_grid.state[start] = 1;
+    way_push(start);
+    w->steps = w->at = 0;
+    while (way_grid.count && looked < WAY_LOOKS) {
+        int k = way_pop();
+        if (way_grid.state[k] == 2) continue;
+        way_grid.state[k] = 2;
+        looked++;
+        int x = k % WAY_SIDE, z = k / WAY_SIDE, h = way_grid.stand[k];
+        float ex = (float)abs(x - tx), ez = (float)abs(z - tz), left = fmaxf(ex, ez) + 0.414f * fminf(ex, ez);
+        if (left < best_h) best_h = left, best = k;
+        if (x == tx && z == tz) break;
+        int room_up = !is_solid(block_at(ox + x, h + 2, oz + z)); /* a hop up needs room over its head */
+        int open[8];
+        for (int n = 0; n < 8; n++) {
+            static const int around[8][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, 1}, {1, -1}, {-1, -1}};
+            int nx = x + around[n][0], nz = z + around[n][1];
+            open[n] = 0;
+            if (nx < 0 || nz < 0 || nx >= WAY_SIDE || nz >= WAY_SIDE) continue;
+            if (n >= 4 && (!open[around[n][0] > 0 ? 0 : 1] || !open[around[n][1] > 0 ? 2 : 3])) continue; /* no corner cut */
+            int j = nz * WAY_SIDE + nx;
+            if (way_grid.state[j] == 2) { open[n] = 1; continue; }
+            /* A column already opened is where it was found to stand: within
+             * a step up or three down from here, it is not looked at again. */
+            if (way_grid.state[j] == 3 && way_grid.stand[j] == h) continue; /* no room there, from this height either */
+            int f = way_grid.state[j] == 1 ? (way_grid.stand[j] <= h + 1 && way_grid.stand[j] >= h - 3 ? way_grid.stand[j] : -1)
+                                           : way_stand_known(w, ox + nx, h, oz + nz, 2, j);
+            if (f < 0 && way_grid.state[j] != 1) way_grid.state[j] = 3, way_grid.stand[j] = (int16_t)h;
+            if (f < 0 || (f > h && !room_up)) continue;
+            open[n] = 1;
+            float g = way_grid.g[k] + (n < 4 ? 1.0f : 1.414f) + (f != h ? 0.5f : 0);
+            if (way_grid.state[j] == 1 && g >= way_grid.g[j]) continue;
+            float dx = (float)abs(nx - tx), dz = (float)abs(nz - tz);
+            way_grid.g[j] = g;
+            way_grid.f[j] = g + fmaxf(dx, dz) + 0.414f * fminf(dx, dz);
+            way_grid.from[j] = (int16_t)k;
+            way_grid.stand[j] = (int16_t)f;
+            way_grid.state[j] = 1;
+            if (way_grid.count < (int)(sizeof way_grid.heap / sizeof way_grid.heap[0])) way_push(j);
+        }
+    }
+    int chain[WAY_SIDE * WAY_SIDE], n = 0;
+    for (int k = best; k != start && k >= 0 && n < WAY_SIDE * WAY_SIDE; k = way_grid.from[k]) chain[n++] = k;
+    for (int k = 0; k < n && w->steps < WAY_STEPS; k++) {
+        int at = chain[n - 1 - k];
+        w->step[w->steps][0] = (int16_t)(ox + at % WAY_SIDE), w->step[w->steps][1] = (int16_t)(oz + at / WAY_SIDE);
+        w->steps++;
+    }
+    w->goal[0] = (int)floorf(gx), w->goal[1] = (int)floorf(gz);
+}
+
+/* The hunting Coletor i (c) has set its heading to the place gx, gz: if a
+ * straight line there is not walkable, its heading follows a short path
+ * instead; where it does not move for a second it remembers and keeps out
+ * of for a while; with no path, the free heading nearest to where it goes. */
+static void night_steer(Creature* c, int i, float gx, float gz, float dt, int look) {
+    NightWay* w = &night_way[i];
+    w->aim[0] = gx, w->aim[1] = gz;
+    if (w->stuck_for > 0) w->stuck_for -= dt;
+    w->again -= dt;
+    w->moved_check -= dt;
+    if (w->moved_check <= 0) {
+        float mx = c->x - w->was[0], mz = c->z - w->was[1];
+        if (c->speed > 0.5f && mx * mx + mz * mz < 0.3f * 0.3f) { /* stuck: keep out of what is in front of it */
+            way_keep_out(w, (int)floorf(c->x + sinf(c->yaw) * (COLETOR_HALF_L + 0.5f)),
+                         (int)floorf(c->z - cosf(c->yaw) * (COLETOR_HALF_L + 0.5f)));
+            w->direct = 0;
+            w->steps = w->at = 0;
+            w->again = 0;
+        }
+        w->moved_check = 1.0f;
+        w->was[0] = c->x, w->was[1] = c->z;
+    }
+    if (w->turn_for > 0) { /* turning away from what it walked into */
+        w->turn_for -= dt;
+        c->target_yaw = w->turn_yaw;
+        return;
+    }
+    if (look) w->direct = way_line(c, w, gx, gz);
+    if (w->direct) {
+        w->steps = w->at = 0;
+        return;
+    }
+    int far = abs((int)floorf(gx) - w->goal[0]) + abs((int)floorf(gz) - w->goal[1]) > 3;
+    if ((w->at >= w->steps || far) && w->again <= 0 && !creatures_in[here_i].searched) {
+        creatures_in[here_i].searched = 1;
+        w->again = WAY_AGAIN;
+        way_search(c, w, gx, gz);
+    }
+    while (w->at < w->steps) {
+        float sx = w->step[w->at][0] + 0.5f - c->x, sz = w->step[w->at][1] + 0.5f - c->z;
+        if (sx * sx + sz * sz < 0.7f * 0.7f) {
+            w->at++;
+            continue;
+        }
+        c->target_yaw = atan2f(sx, -sz);
+        return;
+    }
+    c->target_yaw = free_heading(c, c->target_yaw);
 }
 
 /* Makes c run away from x, z for a while. */
@@ -319,17 +812,20 @@ static int sight_clear(float ex, float ey, float ez, float tx, float ty, float t
     return 1;
 }
 
-/* Where near x, z a Coletor waiting in ambush stands out of sight of the
- * player prey (a hill, a tree between them), into *wx, *wz, *wy (its feet):
- * the first of a few places round it that hides one and has ground to
- * stand on. Returns 0 when none does (it waits at x, z all the same). */
-static int ambush_spot(const Seat* prey, float x, float z, float* wx, float* wy, float* wz) {
+/* Where near x, z a Coletor (its feet at height at) waiting in ambush
+ * stands out of sight of the player prey (a hill, a tree between them),
+ * into *wx, *wz, *wy (its feet): the first of a few places round it that
+ * hides one and has ground to stand on that it can reach, at most a block
+ * above its feet (never a roof over its head). Returns 0 when none does
+ * (it waits at x, z all the same). */
+static int ambush_spot(const Seat* prey, float at, float x, float z, float* wx, float* wy, float* wz) {
     float ex = prey->body.x, ey = prey->body.y + EYE_HEIGHT, ez = prey->body.z;
     for (int k = 0; k < 9; k++) {
         float a = k * 0.7854f, r = k ? 2.5f : 0;
         int bx = (int)floorf(x + sinf(a) * r), bz = (int)floorf(z - cosf(a) * r);
         if (bx < 1 || bz < 1 || bx >= WX - 1 || bz >= WZ - 1) continue;
-        int y = scan_from(bx, bz, WY - 3);
+        int y = (int)floorf(at + 0.1f); /* from the block over its feet down: a roof above is not a place */
+        if (y >= WY - 3) y = WY - 3;
         while (y > 0 && !is_solid(block_at(bx, y, bz))) y--;
         int b = block_at(bx, y, bz);
         if (b == WATER || b == LEAVES || is_solid(block_at(bx, y + 1, bz)) || is_solid(block_at(bx, y + 2, bz)) ||
@@ -381,6 +877,7 @@ static Seat* held_by(int i) {
 static void update_night(float dt, uint32_t tick, int is_night) {
     int alive = 0, players = seats_in(here_i);
     Seat* around = &seats[0]; /* whose turn it is to have one come near */
+    creatures_in[here_i].searched = 0; /* one path a step (Ways) */
     for (int i = 0; i < MAX_NIGHT; i++) alive += night[i].alive;
     for (int i = 0, n = 0; i < MAX_PLAYERS && players; i++)
         if (seat_here(&seats[i]) && n++ == (int)(spawn_turn % (uint32_t)players)) around = &seats[i];
@@ -439,6 +936,8 @@ static void update_night(float dt, uint32_t tick, int is_night) {
                 c->check = rand01(m, (int)tick, 57);
                 c->pack = id;
                 c->slot = made++;
+                c->hidden = c->hide_to = 1; /* out of the mist: it comes into sight (COLETOR_EMERGE) */
+                memset(&night_way[m], 0, sizeof night_way[m]);
             }
             pack_alive[id] = made;
             break;
@@ -463,19 +962,37 @@ static void update_night(float dt, uint32_t tick, int is_night) {
             /* Never alone: the last of a pack goes back into the mist (unless it holds someone). */
             if (!away && !held && c->pack > 0 && c->pack <= MAX_NIGHT && pack_alive[c->pack] < 2) fade = 1;
         }
+        if (c->leaving) fade = 0; /* already going back into the mist */
+        else if (fade && !held && mist_at(c->x, c->z) >= 0.5f) fade = 0, c->leaving = 1; /* in the mist: back into it, slowly */
         if (fade) {
             spawn_puff(c->x, c->y + 0.9f, c->z, night_color, 12, tick + i);
             c->alive = 0;
             if (held) held->grab_by = -1; /* the player drops free */
             continue;
         }
+        if (c->leaving) { /* going back into the mist: still, fading, then gone */
+            c->speed = 0;
+            c->hunting = HUNT_NO;
+            c->hidden = fminf(1, c->hidden + dt / COLETOR_EMERGE); /* never past whole: what a client checks it against */
+            step_creature(c, dt);
+            if (c->hidden >= 1) c->alive = 0;
+            continue;
+        }
+        /* The mist hides it while it prowls (the bait a shape in it, the
+         * others shadows); out of it, or hunting, it is all seen. */
+        if (look) {
+            int misty = mist_at(c->x, c->z) >= 0.5f;
+            c->hide_to = !misty ? 0 : c->hunting == HUNT_BAIT ? COLETOR_GLIMPSE : c->hunting == HUNT_HIDE ? COLETOR_SHADOW : 0;
+        }
+        float to_go = c->hide_to - c->hidden, most = dt / COLETOR_EMERGE;
+        c->hidden += to_go > most ? most : to_go < -most ? -most : to_go;
         if (held) { /* dragging the player into the mist */
             float ox = c->x, oz = c->z;
-            c->target_yaw = held->drag_yaw;
+            c->target_yaw = free_heading(c, held->drag_yaw); /* the way it drags them, or the nearest free one */
             c->speed = 2.3f;
             c->phase += dt * 6;
             step_creature(c, dt);
-            /* Blocked: it feels its way round. */
+            /* Still blocked all round: it feels its way along. */
             if ((c->x - ox) * (c->x - ox) + (c->z - oz) * (c->z - oz) < 0.25f * c->speed * c->speed * dt * dt) held->drag_yaw += 2.0f * dt;
             continue;
         }
@@ -483,6 +1000,8 @@ static void update_night(float dt, uint32_t tick, int is_night) {
         if (prey != cave_asked) cave_asked = prey, cave_prey = at_home && under_earth(prey->body.x, prey->body.y + 0.5f, prey->body.z);
         int sheltered = prey->sheltered || cave_prey; /* or in a cave (asked once a step for each player they go for) */
         float dx = prey->body.x - c->x, dz = prey->body.z - c->z, d = sqrtf(dx * dx + dz * dz);
+        float goal_x = 0, goal_z = 0; /* where it is going, hunting (its way is found there: Ways) */
+        int goal = 0;
         if (away) { /* keepers: they come close, stop a few steps off and watch over the player */
             c->hunting = 0;
             c->timer -= dt;
@@ -547,6 +1066,7 @@ static void update_night(float dt, uint32_t tick, int is_night) {
                 float gd = sqrtf(gx * gx + gz * gz);
                 c->target_yaw = gd > 0.8f ? atan2f(gx, -gz) : atan2f(dx, -dz);
                 c->speed = gd > 0.8f ? (gd > 4 ? 3.0f : 1.4f) : 0;
+                goal = 1, goal_x = c->x + gx, goal_z = c->z + gz;
             } else if (look) { /* behind the player, where they would run from the bait, out of their sight */
                 static const float side[COLETOR_PACK_MOST][2] = {{0, 0}, {3.5f, 0}, {-3.5f, 0}, {0, 3}}; /* across, further */
                 int k = c->slot % COLETOR_PACK_MOST;
@@ -558,7 +1078,7 @@ static void update_night(float dt, uint32_t tick, int is_night) {
                     if (sx * tox + sz * toz < 0) sx = -sx, sz = -sz;
                     tx = ex + sx * (COLETOR_SEEN + 2), tz = ez + sz * (COLETOR_SEEN + 2);
                 } else {
-                    ambush_spot(prey, tx, tz, &tx, &ty, &tz);
+                    ambush_spot(prey, c->y, tx, tz, &tx, &ty, &tz);
                 }
                 gx = tx - c->x, gz = tz - c->z;
                 if (d < COLETOR_SPRING + 3) { /* never across the player's way: round them */
@@ -569,6 +1089,7 @@ static void update_night(float dt, uint32_t tick, int is_night) {
                 float gd = sqrtf(gx * gx + gz * gz);
                 c->target_yaw = gd > 0.6f ? atan2f(gx, -gz) : atan2f(dx, -dz);
                 c->speed = gd > 0.6f ? fminf(3.2f, gd / 0.5f) : 0; /* there before the next look, not past it */
+                goal = 1, goal_x = c->x + gx, goal_z = c->z + gz;
                 /* Seen in the open, in front of the player: the ambush is found out. */
                 if (d < COLETOR_SEEN && ahead > 0.8f && sight_clear(ex, ey, ez, c->x, c->y + 1.6f, c->z)) pack_spring(c->pack);
             }
@@ -582,6 +1103,7 @@ static void update_night(float dt, uint32_t tick, int is_night) {
             c->target_yaw = gd > 0.8f ? atan2f(gx, -gz) : atan2f(dx, -dz);
             c->speed = gd > 0.8f ? (gd > 4 ? 3.2f : 1.6f) : 0;
             c->prey = 0;
+            goal = 1, goal_x = c->x + gx, goal_z = c->z + gz;
         } else if (c->hunting && c->pack) { /* running in: round the player from all sides, then straight at them */
             float gx = dx, gz = dz;
             if (d > COLETOR_CLOSE && c->slot > 0) {
@@ -593,10 +1115,12 @@ static void update_night(float dt, uint32_t tick, int is_night) {
             c->target_yaw = atan2f(gx, -gz);
             c->speed = d < 0.9f ? 0 : COLETOR_SPEED;
             c->prey = 0;
+            goal = 1, goal_x = c->x + gx, goal_z = c->z + gz;
         } else if (c->hunting) { /* it does not stop */
             c->target_yaw = atan2f(dx, -dz);
             c->speed = d < 0.9f ? 0 : chase;
             c->prey = 0;
+            goal = 1, goal_x = prey->body.x, goal_z = prey->body.z;
         } else {
             /* Any living thing will do: the nearest peaceful creature. */
             if (look && !c->prey) {
@@ -632,17 +1156,31 @@ static void update_night(float dt, uint32_t tick, int is_night) {
                 }
             }
         }
-        /* A cave: they never go in under the ground; at its mouth they turn away. */
-        if (c->speed > 0 && at_home && under_earth(c->x + sinf(c->yaw) * 0.8f, c->y + 0.5f, c->z - cosf(c->yaw) * 0.8f)) {
+        /* Hunting, a short path round what is in its way (Ways); waiting
+         * between two looks, still to where it was going. */
+        if (!goal && c->hunting == HUNT_HIDE && c->speed > 0) goal = 1, goal_x = night_way[i].aim[0], goal_z = night_way[i].aim[1];
+        if (goal && c->speed > 0 && c->hunting && !script_coletor_classic) night_steer(c, i, goal_x, goal_z, dt, look);
+        /* The prey up out of reach right over it (on a pillar, a roof): it
+         * waits below, looking up, and does not push into what holds them. */
+        if (c->speed > 0 && c->hunting && d < COLETOR_HALF_L + 1.5f && prey->body.y - c->y > 1.6f) {
             c->speed = 0;
-            c->hunting = 0;
+            c->target_yaw = atan2f(dx, -dz);
+        }
+        /* A cave: they never go in under the ground. Hunting, at its mouth
+         * they stop and watch the player (who is not in it yet); otherwise
+         * they turn away. */
+        float reach = COLETOR_HALF_L + 0.3f, mx = c->x + sinf(c->target_yaw) * reach, mz = c->z - cosf(c->target_yaw) * reach;
+        /* (the air of the cave: inside a wall is not under the ground, only in its way) */
+        if (c->speed > 0 && at_home && !is_solid(block_at((int)floorf(mx), (int)floorf(c->y + 0.5f), (int)floorf(mz))) &&
+            under_earth(mx, c->y + 0.5f, mz)) {
+            c->speed = 0;
             c->prey = 0;
-            c->target_yaw = c->yaw + 3.1416f;
-            c->timer = 2;
+            if (c->hunting) c->target_yaw = atan2f(dx, -dz);
+            else c->target_yaw = c->yaw + 3.1416f, c->timer = 2;
         }
         /* A lit beacon's sanctuary: they stop at its edge and watch. */
         if (c->speed > 0 && !calm_at(c->x, c->z) &&
-            calm_at(c->x + sinf(c->yaw) * 0.8f, c->z - cosf(c->yaw) * 0.8f)) {
+            calm_at(c->x + sinf(c->yaw) * reach, c->z - cosf(c->yaw) * reach)) {
             c->speed = 0;
             c->target_yaw = atan2f(dx, -dz);
             c->prey = 0;
@@ -660,7 +1198,18 @@ static void update_night(float dt, uint32_t tick, int is_night) {
             int k = nearest_unlit(c->x, c->z, &bd);
             prey->drag_yaw = k >= 0 ? atan2f(beacon_x[k] + 0.5f - c->x, -(beacon_z[k] + 0.5f - c->z)) : c->yaw + 3.1416f;
         }
-        step_creature(c, dt);
+        NightWay* w = &night_way[i];
+        w->bump_for -= dt;
+        if (step_creature(c, dt) && c->speed > 0) {
+            if (script_coletor_classic) { /* the classic walk walks into it again and again: a stumble */
+                w->bumps = w->bump_for > 0 ? w->bumps + 1 : 1;
+                w->bump_for = BUMP_SPAN;
+                if (w->bumps >= STUMBLE_BUMPS) stumble_seen(c);
+            } else {
+                w->turn_for = BUMP_TURN; /* the turn holds a moment before the way steers it again */
+                w->turn_yaw = c->target_yaw;
+            }
+        }
     }
 }
 

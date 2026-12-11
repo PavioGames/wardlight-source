@@ -102,21 +102,23 @@ static const char* instanced_fs =
  * through the fog (BOX_GLOW, red above 3.5). */
 #include "coletor_model.h"
 #define COLETOR_FLOATS 7   /* a vertex: x, y, z, normal, part */
-#define COLETOR_PLACE 6    /* an instance: x, y, z, yaw, phase, stride */
+#define COLETOR_PLACE 7    /* an instance: x, y, z, yaw, phase, stride, how much the mist hides it */
 static const char* coletor_vs =
     "#version 330 core\n"
     "layout(location = 0) in vec3 pos;\n"
     "layout(location = 1) in vec3 normal;\n"
     "layout(location = 2) in float part;\n"
     "layout(location = 3) in vec4 place;\n" /* x, y, z, yaw */
-    "layout(location = 4) in vec2 gait;\n"  /* phase, stride */
+    "layout(location = 4) in vec3 gait;\n"  /* phase, stride, hidden by the mist */
     "uniform mat4 view_proj;\n"
     "uniform vec3 eye;\n"
     "uniform vec4 pivots[10];\n" /* of each part: what it swings about, and its phase (below 0: it does not swing) */
     "out float light;\n"
     "out float dist;\n"
+    "out float hidden;\n"
     "void main() {\n"
     "    vec3 p = pos, n = normal;\n"
+    "    hidden = gait.z;\n"
     "    vec4 pv = pivots[int(part + 0.5)];\n"
     "    if (pv.w >= 0.0) {\n"
     "        float a = sin(gait.x + pv.w) * 0.45 * gait.y, c = cos(a), s = sin(a);\n"
@@ -141,9 +143,10 @@ static const char* coletor_fs =
     "uniform vec3 ambient;\n"
     "in float light;\n"
     "in float dist;\n"
+    "in float hidden;\n"
     "out vec4 frag;\n"
     "void main() {\n"
-    "    float fog = clamp((dist - fog_end * 0.6) / (fog_end * 0.4), 0.0, 1.0);\n"
+    "    float fog = max(clamp((dist - fog_end * 0.6) / (fog_end * 0.4), 0.0, 1.0), hidden);\n"
     "    frag = vec4(mix(color * light * ambient, fog_color, fog), 1.0);\n"
     "}\n";
 

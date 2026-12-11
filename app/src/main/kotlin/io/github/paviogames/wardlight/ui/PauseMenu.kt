@@ -10,9 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -25,7 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -398,7 +396,7 @@ private fun NotesPage(menu: PauseMenu, mask: Int) {
         StoryNotes.found(mask).forEach { note ->
             OutlinedButton(onClick = { menu.openFromList(note.id) }, modifier = Modifier.width(300.dp)) {
                 Text(
-                    stringResource(if (note.kind == StoryNotes.Kind.PHONE) R.string.blocks_note_phone else R.string.blocks_note_paper, stringResource(note.title)),
+                    stringResource(if (note.kind == StoryNotes.Kind.RECORDER) R.string.blocks_note_recorder else R.string.blocks_note_paper, stringResource(note.title)),
                     color = Color.White,
                 )
             }
@@ -407,14 +405,15 @@ private fun NotesPage(menu: PauseMenu, mask: Int) {
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
 }
 
-/** A note being read: a sheet of paper, or a phone's last conversation. */
+/** A note being read: a sheet of paper, or an Altamar recorder (its play, and what it says written out). */
 @Composable
 private fun NotePage(menu: PauseMenu, voices: VoiceMessages?) {
     val note = StoryNotes.of(menu.note.intValue) ?: return
-    // Which press of play each voice message got, and what is speaking now.
-    val pressed = remember(note.id) { mutableStateMapOf<String, Int>() }
+    val recording = StoryNotes.recording(note)
+    // The press of play the recorder got, and what is speaking now.
+    var pressed by remember(note.id) { mutableIntStateOf(0) }
     var speaking by remember { mutableStateOf(VoiceMessages.State()) }
-    if (voices != null && note.kind == StoryNotes.Kind.PHONE) {
+    if (voices != null && recording != null) {
         LaunchedEffect(note.id) {
             while (true) {
                 speaking = voices.voiceState()
@@ -436,7 +435,7 @@ private fun NotePage(menu: PauseMenu, voices: VoiceMessages?) {
             Text(stringResource(R.string.blocks_close), color = Color.White)
         }
     }
-    if (note.kind == StoryNotes.Kind.PAPER) {
+    if (recording == null) {
         Text(
             stringResource(note.text),
             color = Color(0xFF2B2418),
@@ -446,44 +445,26 @@ private fun NotePage(menu: PauseMenu, voices: VoiceMessages?) {
         )
     } else {
         Column(
-            Modifier.width(440.dp).heightIn(max = 230.dp).background(Color(0xFF101418), RoundedCornerShape(12.dp))
-                .verticalScroll(scroll).padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
+            Modifier.width(440.dp).heightIn(max = 230.dp).background(Color(0xFF22252A), RoundedCornerShape(6.dp))
+                .verticalScroll(scroll).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            stringArrayResource(note.chat).forEach { item ->
-                val (sender, text) = StoryNotes.message(item)
-                val mine = sender.isEmpty()
-                Column(
-                    Modifier.fillMaxWidth(),
-                    horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
-                ) {
-                    if (!mine) Text(sender, color = Color(0xFF8FA3B8), style = MaterialTheme.typography.labelSmall)
-                    val voice = StoryNotes.voice(text)
-                    if (voice != null && voices != null && voices.hasVoice(voice.first)) {
-                        val name = voice.first
-                        val playing = speaking.playing != 0 && speaking.playing == pressed[name]
-                        val length = voices.voiceSeconds(name)
-                        VoiceBubble(
-                            mine,
-                            playing,
-                            progress = if (playing && speaking.lengthMs > 0) speaking.positionMs / speaking.lengthMs.toFloat() else 0f,
-                            seconds = if (playing) speaking.positionMs / 1000f else length,
-                            onPress = {
-                                if (playing) voices.stopVoice() else pressed[name] = voices.playVoice(name)
-                            },
-                        )
-                        return@Column
-                    }
-                    Text(
-                        voice?.second ?: text,
-                        color = Color.White,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.widthIn(max = 320.dp)
-                            .background(if (mine) Color(0xFF2F5D8A) else Color(0xFF2C3238), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                    )
-                }
+            // Without its sound file (the open repository, or not made yet) the words alone.
+            if (voices != null && voices.hasVoice(recording)) {
+                val playing = speaking.playing != 0 && speaking.playing == pressed
+                VoiceBubble(
+                    playing = playing,
+                    progress = if (playing && speaking.lengthMs > 0) speaking.positionMs / speaking.lengthMs.toFloat() else 0f,
+                    seconds = if (playing) speaking.positionMs / 1000f else voices.voiceSeconds(recording),
+                    onPress = { if (playing) voices.stopVoice() else pressed = voices.playVoice(recording) },
+                )
             }
+            Text(
+                stringResource(note.text),
+                color = Color(0xFFD8DEE6),
+                style = MaterialTheme.typography.bodyMedium,
+                fontFamily = FontFamily.Monospace,
+            )
         }
     }
     // A controller or keyboard scrolls the note with the d-pad once Close has focus.

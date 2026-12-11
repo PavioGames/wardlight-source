@@ -179,15 +179,63 @@ object VoskModels {
  * as "[unk]".
  */
 object VoiceGrammar {
-    /** The list, as the JSON array Vosk takes; [common] the everyday words besides ([common]). */
-    fun build(portuguese: Boolean, names: List<String>, words: List<String>, common: List<String> = emptyList()): String {
-        val phrases = (VoiceIntents.phrases(portuguese) + names + words + common)
-            .map { it.lowercase().replace(Regex("[^\\p{L}\\p{N}' ]+"), " ").trim().replace(Regex("\\s+"), " ") }
-            .filter { it.isNotEmpty() }
+    /**
+     * The list for one say, as the JSON array Vosk takes: made anew each
+     * time Talk is pressed, of what is likely said now. Always the
+     * intentions' phrases, [names] and [words] (the names, what the one
+     * spoken to knows, what is in hand); then, while the list has fewer than
+     * [most] words, the words of what the residents just said ([recent]: an
+     * answer is often in the words of the question), the player's own words
+     * ([player], [VoicePlayerWords]) and the everyday ones ([common]), in
+     * that order. Up to some 800 words it hears more and stays as fast; with
+     * 1500 it is slower and hears worse.
+     */
+    fun build(
+        portuguese: Boolean,
+        names: List<String>,
+        words: List<String>,
+        common: List<String> = emptyList(),
+        player: List<String> = emptyList(),
+        recent: List<String> = emptyList(),
+        most: Int = LIVING_MOST,
+    ): String = json(phrases(portuguese, names, words, common, player, recent, most))
+
+    /** The list's phrases and words, before they are JSON ([build]). */
+    fun phrases(
+        portuguese: Boolean,
+        names: List<String>,
+        words: List<String>,
+        common: List<String> = emptyList(),
+        player: List<String> = emptyList(),
+        recent: List<String> = emptyList(),
+        most: Int = LIVING_MOST,
+    ): List<String> {
+        val all = LinkedHashSet<String>()
+        val single = HashSet<String>()
         // Each word also on its own: the recognizer may hear only part of a phrase.
-        val all = (phrases + phrases.flatMap { it.split(' ') }).distinct() + "[unk]"
-        return all.joinToString(",", "[", "]") { "\"" + it.replace("\\", "\\\\").replace("\"", "\\\"") + "\"" }
+        fun add(phrase: String) {
+            val p = clean(phrase)
+            if (p.isEmpty()) return
+            all += p
+            for (w in p.split(' ')) if (single.add(w)) all += w
+        }
+        (VoiceIntents.phrases(portuguese) + names + words).forEach(::add)
+        for (w in recent + player + common) {
+            if (single.size >= most) break
+            add(w)
+        }
+        return all.toList() + "[unk]"
     }
+
+    /** The words of [text] as the list has them. */
+    fun clean(text: String): String = text.lowercase().replace(Regex("[^\\p{L}\\p{N}' ]+"), " ").trim().replace(Regex("\\s+"), " ")
+
+    /** [all] (the list's [phrases]) as the JSON array Vosk takes. */
+    fun json(all: List<String>): String =
+        all.joinToString(",", "[", "]") { "\"" + it.replace("\\", "\\\\").replace("\"", "\\\"") + "\"" }
+
+    /** The most words the list has (the intentions, the names and what is in hand go in past it). */
+    const val LIVING_MOST = 800
 
     /**
      * The everyday words the list has besides the game's (assets/voice/common-pt.txt,
@@ -219,11 +267,15 @@ object VoiceGrammar {
             val word = Regex("\"word\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").find(w)?.groupValues?.get(1) ?: return@mapNotNull null
             val start = Regex("\"start\"\\s*:\\s*([0-9.]+)").find(w)?.groupValues?.get(1)?.toDoubleOrNull() ?: return@mapNotNull null
             val end = Regex("\"end\"\\s*:\\s*([0-9.]+)").find(w)?.groupValues?.get(1)?.toDoubleOrNull() ?: return@mapNotNull null
-            TimedWord(word, (start * 1000).toInt(), (end * 1000).toInt()).takeIf { word != "[unk]" && word.isNotBlank() }
+            val conf = Regex("\"conf\"\\s*:\\s*([0-9.eE+-]+)").find(w)?.groupValues?.get(1)?.toFloatOrNull() ?: 1f
+            TimedWord(word, (start * 1000).toInt(), (end * 1000).toInt(), conf).takeIf { word != "[unk]" && word.isNotBlank() }
         }.toList()
 
-    /** A word heard, and when: ms from the start of the say. */
-    data class TimedWord(val word: String, val startMs: Int, val endMs: Int)
+    /** A word heard, and when: ms from the start of the say; [conf] how sure the recognizer was of it (0 to 1). */
+    data class TimedWord(val word: String, val startMs: Int, val endMs: Int, val conf: Float = 1f)
+
+    /** Whether a result of Vosk had something said it could not place ("[unk]"). */
+    fun unknown(json: String): Boolean = json.contains("[unk]")
 
     /** [words] as the game takes their times (NativeGame.spoken): start and end of each, in turn. */
     fun times(words: List<TimedWord>): IntArray = IntArray(words.size * 2) { if (it % 2 == 0) words[it / 2].startMs else words[it / 2].endMs }
@@ -270,6 +322,7 @@ class VoskListener(private val context: Context) {
         var said = ""
         val timed = mutableListOf<VoiceGrammar.TimedWord>()
         var took = 0L
+        var unknown = false
 
         /** Takes [samples]; returns what it has heard so far, the stretch being heard too. */
         fun accept(samples: ShortArray): String {
@@ -280,6 +333,7 @@ class VoskListener(private val context: Context) {
             val text = VoiceGrammar.text(json)
             if (whole && text.isNotEmpty()) said = (said + " " + text).trim() // a stretch after a pause, kept
             if (whole) timed += VoiceGrammar.timed(json)
+            if (whole && VoiceGrammar.unknown(json)) unknown = true
             return if (whole) said else (said + " " + text).trim()
         }
 
@@ -289,14 +343,21 @@ class VoskListener(private val context: Context) {
             val json = runCatching { recognizer.finalResult }.getOrDefault("")
             took += System.nanoTime() - t
             timed += VoiceGrammar.timed(json)
+            if (VoiceGrammar.unknown(json)) unknown = true
             val text = (said + " " + VoiceGrammar.text(json)).trim()
             recognizer.close()
-            return VoiceTalk.Said(text, if (timed.isNotEmpty() && timed.joinToString(" ") { it.word } == text) VoiceGrammar.times(timed) else null)
+            val each = timed.isNotEmpty() && timed.joinToString(" ") { it.word } == text
+            return VoiceTalk.Said(text, if (each) VoiceGrammar.times(timed) else null, if (each) timed.toList() else emptyList(), unknown)
         }
     }
 
     private var hearing: Hearing? = null // only on the worker
     private var hearingFree: Hearing? = null
+
+    private companion object {
+        /** What [hearAgain] hands the recognizer at a time: a quarter of a second. */
+        const val AGAIN_CHUNK = 4000
+    }
     private var samples = 0
 
     /**
@@ -351,6 +412,36 @@ class VoskListener(private val context: Context) {
             if (h != null) VoiceSpeed.heard(context, seconds, h.took / 1e9f, f?.let { it.took / 1e9f })
             VoiceMemory.vosk = if (model != null) VoiceMemory.VOSK else 0L
             main.post { onDone(said, free) }
+        }
+    }
+
+    /**
+     * Hears [pcm] (a say the list was unsure of) again with no list, on the
+     * worker, and gives [onDone] what it heard, on the main thread; null
+     * when it could not. A fast device does it in under a second for a say
+     * of two ([VoiceSpeed]).
+     */
+    fun hearAgain(pcm: ShortArray, onDone: (VoiceTalk.Said?) -> Unit) {
+        worker.execute {
+            val m = open()
+            val r = m?.let { runCatching { org.vosk.Recognizer(it, Recording.RATE.toFloat()) }.getOrNull() }
+            if (r == null) {
+                main.post { onDone(null) }
+                return@execute
+            }
+            runCatching { r.setWords(true) }
+            VoiceMemory.vosk = VoiceMemory.VOSK + VoiceMemory.VOSK_FREE
+            val h = Hearing(r)
+            var at = 0
+            while (at < pcm.size) {
+                val n = minOf(AGAIN_CHUNK, pcm.size - at)
+                h.accept(pcm.copyOfRange(at, at + n))
+                at += n
+            }
+            val said = h.end()
+            VoiceSpeed.heardFree(context, pcm.size.toFloat() / Recording.RATE, h.took / 1e9f)
+            VoiceMemory.vosk = VoiceMemory.VOSK
+            main.post { onDone(said) }
         }
     }
 
@@ -475,6 +566,13 @@ object VoiceSpeed {
             if (s.free >= FREE_MOST && s.sinceFree >= TRY_AGAIN) s = s.copy(free = -1f, freeSays = 0, sinceFree = 0)
             return s
         }
+
+        /** A say of [seconds] heard again with no list ([VoskListener.hearAgain]) in [freeSeconds]: only the free one's time. */
+        fun heardFree(seconds: Float, freeSeconds: Float): State {
+            if (seconds < SAY_LEAST) return this
+            val f = freeSeconds / seconds
+            return copy(free = if (free < 0f) f else free + (f - free) / minOf(freeSays + 1, AVERAGE_OF), freeSays = freeSays + 1, sinceFree = 0)
+        }
     }
 
     /** The free recognizer has to keep well ahead of the speech: at most this part of its length. */
@@ -503,8 +601,11 @@ object VoiceSpeed {
     /** Whether this device listens with no list too, playing together. */
     fun keepsUp(context: Context): Boolean = state(context).keepsUp
 
-    fun heard(context: Context, seconds: Float, listSeconds: Float, freeSeconds: Float?) {
-        val s = state(context).heard(seconds, listSeconds, freeSeconds)
+    fun heard(context: Context, seconds: Float, listSeconds: Float, freeSeconds: Float?) = keep(context, state(context).heard(seconds, listSeconds, freeSeconds))
+
+    fun heardFree(context: Context, seconds: Float, freeSeconds: Float) = keep(context, state(context).heardFree(seconds, freeSeconds))
+
+    private fun keep(context: Context, s: State) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putInt("says", s.says).putFloat("list", s.list).putFloat("free", s.free).putInt("free_says", s.freeSays).putInt("since_free", s.sinceFree)
             .apply()

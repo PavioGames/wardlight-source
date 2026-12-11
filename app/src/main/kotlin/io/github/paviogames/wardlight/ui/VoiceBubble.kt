@@ -28,17 +28,17 @@ import io.github.paviogames.wardlight.R
 import java.util.Locale
 
 /**
- * A phone's voice message, as chat apps show them: a play button, a line
- * the dot walks along while it speaks, and its length (or how far it has
- * gone). [progress] is 0-1; [seconds] what the label shows.
+ * A recorded voice (an Altamar recorder's): a play button, a line the dot
+ * walks along while it speaks, and its length (or how far it has gone).
+ * [progress] is 0-1; [seconds] what the label shows.
  */
 @Composable
-fun VoiceBubble(mine: Boolean, playing: Boolean, progress: Float, seconds: Float, onPress: () -> Unit) {
-    val accent = if (mine) Color(0xFFBFD9F2) else Color(0xFF9FD3B0)
+fun VoiceBubble(playing: Boolean, progress: Float, seconds: Float, onPress: () -> Unit) {
+    val accent = Color(0xFFE8B36A)
     val description = stringResource(if (playing) R.string.blocks_voice_stop else R.string.blocks_voice_play)
     Row(
         Modifier.width(230.dp)
-            .background(if (mine) Color(0xFF2F5D8A) else Color(0xFF2C3238), RoundedCornerShape(10.dp))
+            .background(Color(0xFF33373E), RoundedCornerShape(10.dp))
             .clickable(onClick = onPress)
             .semantics { contentDescription = description }
             .padding(horizontal = 8.dp, vertical = 6.dp),

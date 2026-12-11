@@ -28,7 +28,6 @@ static void read_note_aloud(int note) { (void)note; }
 static int has_sound(int id) { (void)id; return 1; }
 static int has_player_sound(int which) { (void)which; return 1; }
 static double hint_silence(void) { return 1000; }
-static int is_phone_note(int note) { return note == 2 || note == 4 || note == 6; }
 static int hum_plays(void) { return 0; }
 
 static uint32_t bot_rand(uint32_t* s) {

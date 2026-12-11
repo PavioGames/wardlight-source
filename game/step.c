@@ -415,7 +415,7 @@ static void step_use(Game* gm, SharedIo* io) {
                     goal_flags |= 1u << (NOTE_SHIFT + note);
                     world_changed = 1;
                 }
-                play_sound(is_phone_note(note) ? SND_PHONE_AUDIO : SND_PAPER, 0.5f, 0, 1.0f);
+                play_sound(is_recorder_note(note) ? SND_RECORDER : SND_PAPER, 0.5f, 0, 1.0f);
                 printf("blocks: note %d opened\n", note);
                 read_note_aloud(note);
                 block_hit = 0;
@@ -650,6 +650,8 @@ static void step_use(Game* gm, SharedIo* io) {
             if (breaks != me->seen_breaks) {
                 int broken = block_at(hit[0], hit[1], hit[2]), drop = drop_for(broken), tool, drops = 1;
                 drop = cut_drop(hit[0], hit[1], hit[2], drop, &drops); /* a cut block: the halves it holds */
+                int theirs = at_home && society_fire_at(hit[0], hit[1], hit[2], NULL); /* a village's great fire (works.c) */
+                if (theirs) drop = AIR; /* theirs: they put it back, so it gives nothing */
                 if (broken == SHARD_PILE) drops = SHARD_PILE_GIVES; /* the crystal's shards (lab.c) */
                 int need = blows_for(broken, &tool);
                 if (hit[0] != me->dig_x || hit[1] != me->dig_y || hit[2] != me->dig_z) me->dig_blows = 0;
@@ -675,8 +677,9 @@ static void step_use(Game* gm, SharedIo* io) {
                     if (broken == CHEST) chest_broken(hit[0], hit[1], hit[2]);
                     if (broken == PORTAL && at_home) portal_broken(hit[0], hit[1], hit[2]);
                     if (broken == CAMPFIRE && survivors_fire_broken(hit[0], hit[1], hit[2])) drop = AIR; /* theirs */
+                    if (at_home) society_fire_broken(hit[0], hit[1], hit[2]); /* a village's campfire: out until they light it again */
                     if (!creative && drop != AIR) yield_thing(drop, drops, hit[0], hit[1], hit[2]);
-                    if (!creative) extra_drops(broken, hit[0], hit[1], hit[2]);
+                    if (!creative && !theirs) extra_drops(broken, hit[0], hit[1], hit[2]);
                     spawn_particles(hit[0], hit[1], hit[2], broken, (uint32_t)gm->frames);
                     play_at(break_sound(broken), &me->body, hit[0] + 0.5f, hit[1] + 0.5f, hit[2] + 0.5f,
                             0.9f + 0.2f * rand01(hit[0], hit[1], hit[2]));
@@ -849,12 +852,6 @@ static void step_aim(Game* gm, SharedIo* io) {
     }
     int aimed_note = note_on_ray(o, dir, 3.5f, &note_t);
     me->aiming_note = aimed_note >= 0 && note_t < block_t;
-    /* A phone not read yet buzzes when the player first looks at it. */
-    if (me->aiming_note && is_phone_note(aimed_note) && aimed_note < 32 && !(me->buzzed & (1u << aimed_note)) &&
-        !(goal_flags & (1u << (NOTE_SHIFT + aimed_note)))) {
-        me->buzzed |= 1u << aimed_note;
-        play_sound(SND_PHONE_BUZZ, 0.7f, 0, 1.0f);
-    }
     me->aiming_pickup = at_home && pickup_on_ray(o, dir, 3.5f, &note_t) >= 0 && note_t < block_t;
     me->aiming_survivor = (survivor_on_ray(o, dir, 4.0f, &note_t) >= 0 || caio_on_ray(o, dir, 4.0f, &note_t)) &&
                           note_t < block_t;
@@ -1383,7 +1380,8 @@ static void step_report(Game* gm, SharedIo* io) {
     io->health_tenths = (int)ceilf(me->health * 10 - 0.01f);
     io->story_flags = (me->grab_by >= 0 ? STORY_GRABBED : 0) | (me->sheltered ? STORY_SHELTERED : 0) |
                       (me->aiming_note ? STORY_AIM_NOTE : 0) | (away ? STORY_AWAY : 0) |
-                      (me->aiming_pickup ? STORY_AIM_PICKUP : 0) | (me->aiming_survivor ? STORY_AIM_SURVIVOR : 0);
+                      (me->aiming_pickup ? STORY_AIM_PICKUP : 0) | (me->aiming_survivor ? STORY_AIM_SURVIVOR : 0) |
+                      ((goal_flags & GOAL_STUMBLE) ? STORY_STUMBLED : 0);
 }
 
 /* ---- One step ---------------------------------------------------------- */

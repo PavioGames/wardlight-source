@@ -43,14 +43,18 @@ enum { TALK_ARRIVE, TALK_HELLO, TALK_DAY, TALK_NIGHT, TALK_RUMOR, TALK_LIT, TALK
        TALK_GOSSIP_TOLD_HELP, TALK_HELLO_FRIEND, TALK_HELLO_COLD, TALK_HOW_GOOD, TALK_HOW_BAD, TALK_HOW_SICK, TALK_CHAT_SICK,
        TALK_CHAT_TAKEN, TALK_CHAT_HUNGRY, TALK_CHAT_COLD, TALK_CHAT_PLAYER, TALK_CHAT_GOSSIP, TALK_CHAT_SAD, TALK_CHAT_GLAD,
        TALK_CHAT_COMFORT, TALK_CHAT_WOW, TALK_NEED_WORK, TALK_CRAFT_HEAT, TALK_TEACH_COOK, TALK_TEACH_GLASS,
-       TALK_TEACH_SMITH, TALK_KINDS };
+       TALK_TEACH_SMITH, TALK_THINK, TALK_TAKEN_MIST, TALK_TAKEN_MONSTERS, TALK_FIRE_LIT, TALK_FIRE_OUT,
+       TALK_KINDS };
 #define TALK_NEED TALK_NEED_FOOD
 #define TALK_NEED_LAST TALK_NEED_SAFETY
 /* TALK_NEED_WORK: a builder, what a house going up waits for (society.c,
  * NEED_WORK; works.c); talk_of_need gives any need's line. TALK_CRAFT_HEAT:
  * one who knows a craft says their fire is not hot enough for it; from
  * TALK_TEACH_COOK to TALK_TEACH_SMITH, one teaches a player how their craft
- * is done (society.c, Crafts). */
+ * is done (society.c, Crafts); TALK_TAKEN_MIST and TALK_TAKEN_MONSTERS, how
+ * a village explains those taken at night, by what it saw (society.c);
+ * TALK_FIRE_LIT and TALK_FIRE_OUT, what its people say of its great fire
+ * (works.c). */
 static int talk_of_need(int need); /* society.c */
 static int talk_is_need(int kind) { return (kind >= TALK_NEED && kind <= TALK_NEED_LAST) || kind == TALK_NEED_WORK; }
 /* Who speaks, as the screens are told it (Heard.who): past the drawn, one
@@ -745,6 +749,7 @@ static Deal request_of(const Survivor* s) {
 
 static int society_craft_deal(int i, Deal* d); /* society.c, Crafts */
 static int society_craft_dealt(int i, uint64_t by);
+static int society_taken_talk(int i); /* society.c, The night */
 static Deal trade_of(const Survivor* s) {
     Deal craft;
     if (s->person && society_craft_deal(s->person - 1, &craft)) return craft; /* what their craft makes, for what it takes */
@@ -984,6 +989,8 @@ static int talk_to(int i, float px, float pz, int is_night) {
     else if (trade_open(s) && s->talks % 3 == 2) kind = TALK_TRADE;
     else if ((was_helped(s) || (s->who == CAST_JOANA && (goal_flags & GOAL_CAIO_HOME))) && s->talks % 4 == 3)
         kind = TALK_REMEMBER;
+    else if (is_night && s->person && s->talks % 3 == 0 && society_taken_talk(s->person - 1) >= 0)
+        kind = society_taken_talk(s->person - 1); /* the night: how their village explains those taken */
     else if (is_night) kind = s->talks % 2 ? TALK_NIGHT : TALK_RUMOR;
     else {
         static const int day_talk[4] = {TALK_HELLO, TALK_DAY, TALK_RUMOR, TALK_DAY};

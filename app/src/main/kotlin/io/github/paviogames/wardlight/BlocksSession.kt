@@ -917,6 +917,9 @@ data class BlocksStats(
 
     /** The crosshair is on a survivor: the break action talks. */
     val aimingSurvivor: Boolean get() = storyFlags and AIMING_SURVIVOR != 0
+
+    /** Someone in this world saw a Coletor stumble: the hidden achievement (game/creatures.c). */
+    val stumbled: Boolean get() = storyFlags and STUMBLED != 0
     val cold: Boolean get() = survivalFlags and COLD != 0
     val warming: Boolean get() = survivalFlags and WARMING != 0
 
@@ -930,6 +933,7 @@ data class BlocksStats(
         const val AWAY = 8
         const val AIMING_PICKUP = 16
         const val AIMING_SURVIVOR = 32
+        const val STUMBLED = 64
 
         // Must match LAB_* in shared_io.h.
         const val IN_LAB = 1

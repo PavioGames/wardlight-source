@@ -99,8 +99,10 @@ def recipes(names):
 
 def notes():
     src = (KOTLIN / "StoryNotes.kt").read_text()
-    rows = re.findall(r"Note\((\d+), Kind\.(\w+), R\.string\.(\w+), (text|chat) = R\.(?:string|array)\.(\w+)\)", src)
-    return [(int(i), kind, title, field, body) for i, kind, title, field, body in rows]
+    rows = re.findall(r"Note\((\d+), Kind\.(\w+), R\.string\.(\w+), R\.string\.(\w+)\)", src)
+    if len(rows) != src.count("Note(") - 1:  # the data class itself
+        sys.exit("gen_tables: a note in StoryNotes.kt was not understood")
+    return [(int(i), kind, title, body) for i, kind, title, body in rows]
 
 
 def update_number():
@@ -216,16 +218,16 @@ def generate():
     lines += ["};", ""]
     lines += [
         "typedef struct {",
-        "    int id, phone;           /* a phone shows a chat, else a paper's text */",
-        "    int title, text;         /* STR_*; text is STRA_* for a phone */",
+        "    int id, recorder;        /* an Altamar recorder (its voice and what it says), else a paper */",
+        "    int title, text;         /* STR_* */",
         "} UiNote;",
         "",
     ]
     ns = notes()
     lines.append(f"#define UI_NOTES {len(ns)}")
     lines.append("static const UiNote ui_notes[UI_NOTES] = {")
-    for i, kind, title, field, body in ns:
-        lines.append(f"    {{{i}, {1 if kind == 'PHONE' else 0}, STR_{title}, {'STRA_' if field == 'chat' else 'STR_'}{body}}},")
+    for i, kind, title, body in ns:
+        lines.append(f"    {{{i}, {1 if kind == 'RECORDER' else 0}, STR_{title}, STR_{body}}},")
     lines += ["};", "", "#endif", ""]
     return "\n".join(lines)
 

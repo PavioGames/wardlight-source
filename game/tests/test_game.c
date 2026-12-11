@@ -25,7 +25,6 @@ static int has_player_sound(int which) { (void)which; return 0; }
 static void say_hint(int which, double again) { (void)which; (void)again; hints_said++; }
 static double hint_silence(void) { return 1000; }
 static void read_note_aloud(int note) { (void)note; notes_read++; }
-static int is_phone_note(int note) { (void)note; return 0; }
 static int hum_plays(void) { return 0; }
 
 static int checks, failures;
@@ -4667,6 +4666,203 @@ static void steps(Game* gm, SharedIo* io, int n) {
     for (int i = 0; i < n; i++) game_step(gm, io, 1 / 60.0f);
 }
 
+/* The Coletores' walking (creatures.c): a box for a body, tested at its
+ * feet and its head; out of the water to the nearest dry ground; a short
+ * path round a wall and round a hill (never through its cave) to whoever
+ * they hunt; a block that comes into one does not lift it on top; dragging,
+ * the nearest free way; and an ambush never on a roof. */
+static void walk_line(int x0, int x1, int z, int y0, int y1, int b) {
+    for (int x = x0; x <= x1; x++)
+        for (int y = y0; y <= y1; y++) world_put(x, y, z, b);
+}
+
+static void test_coletores_walk(void) {
+    current = "the Coletores' walking";
+    flat_world(2);
+    creature_count = 0;
+    memset(night, 0, sizeof(Creature) * MAX_NIGHT);
+    memset(night_way, 0, sizeof(NightWay) * MAX_NIGHT);
+    int limit = night_limit;
+    night_limit = 0; /* none new comes out: only the one put here */
+    int others[MAX_PLAYERS];
+    for (int i = 0; i < MAX_PLAYERS; i++) others[i] = seats[i].used, seats[i].used = &seats[i] == me ? seats[i].used : 0;
+    static SharedIo io;
+    memset(&io, 0, sizeof io);
+    SharedIo* io_before = me->io;
+    me->io = &io;
+    me->grab_by = -1, me->grab_grace = 0, me->build = 0;
+    Creature* c = &night[0];
+#define COLETOR_AT(px, pz) \
+    (memset(c, 0, sizeof *c), memset(&night_way[0], 0, sizeof night_way[0]), c->kind = KIND_NIGHT, c->alive = 1, c->x = (px), c->y = 3, c->z = (pz), c->on_ground = 1)
+    /* The body: between two pillars a block apart a point goes through, the Coletor does not. */
+    walk_line(20, 20, 30, 3, 5, STONE);
+    walk_line(22, 22, 30, 3, 5, STONE);
+    COLETOR_AT(21.5f, 34.5f);
+    c->speed = 2;
+    Creature point = *c;
+    point.kind = KIND_PEACEFUL;
+    for (int k = 0; k < 150; k++) {
+        c->target_yaw = point.target_yaw = 0; /* north, -z */
+        step_creature(c, 1 / 30.0f);
+        step_creature(&point, 1 / 30.0f);
+    }
+    EXPECT(c->z > 31.5f && point.z < 29.5f);
+    /* Its head: a bar at the height of its back stops it, with room at its feet. */
+    walk_line(20, 22, 30, 3, 5, AIR);
+    walk_line(36, 46, 30, 4, 4, STONE);
+    COLETOR_AT(41.5f, 34.5f);
+    c->speed = 2;
+    for (int k = 0; k < 150; k++) c->target_yaw = 0, step_creature(c, 1 / 30.0f);
+    EXPECT(c->z > 31.0f && c->y < 3.5f);
+    walk_line(36, 46, 30, 4, 4, AIR);
+    /* Water: one in a pond swims to the nearest dry ground, and is out. */
+    for (int x = 10; x <= 20; x++)
+        for (int z = 10; z <= 20; z++) world_put(x, 1, z, WATER), world_put(x, 2, z, WATER);
+    COLETOR_AT(13.5f, 15.5f);
+    c->y = 1, c->speed = 2, c->target_yaw = 1.5f; /* facing the far shore */
+    int out = 0;
+    for (int k = 0; k < 30 * 20 && !out; k++) {
+        step_creature(c, 1 / 30.0f);
+        int feet = (int)floorf(c->y + 0.1f);
+        out = block_at((int)floorf(c->x), feet, (int)floorf(c->z)) != WATER && block_at((int)floorf(c->x), feet - 1, (int)floorf(c->z)) != WATER;
+    }
+    EXPECT(out && c->y >= 2.99f);
+    for (int x = 10; x <= 20; x++)
+        for (int z = 10; z <= 20; z++) world_put(x, 1, z, STONE), world_put(x, 2, z, STONE);
+    /* A block put where it stands: out to the side, never up onto it. */
+    COLETOR_AT(30.5f, 40.5f);
+    world_put(30, 3, 40, STONE);
+    for (int k = 0; k < 30; k++) step_creature(c, 1 / 30.0f);
+    EXPECT(c->y < 3.5f && ((int)floorf(c->x) != 30 || (int)floorf(c->z) != 40));
+    world_put(30, 3, 40, AIR);
+    /* Dragging into a long wall: the nearest free way along it. */
+    walk_line(1, 62, 27, 3, 5, STONE);
+    COLETOR_AT(30.5f, 29.6f);
+    float h = free_heading(c, 0);
+    EXPECT(fabsf(wrap_angle(h)) > 0.3f && fabsf(wrap_angle(h)) < 2.0f);
+    walk_line(1, 62, 27, 3, 5, AIR);
+    /* An ambush is never on a roof: with one over its head, the ground under it. */
+    for (int x = 20; x <= 30; x++)
+        for (int z = 44; z <= 54; z++) world_put(x, 8, z, STONE);
+    me->body.x = 10.5f, me->body.y = 3, me->body.z = 49.5f;
+    float wx, wy, wz;
+    EXPECT(!ambush_spot(me, 3, 25.5f, 49.5f, &wx, &wy, &wz) || wy < 4.5f);
+    for (int x = 20; x <= 30; x++)
+        for (int z = 44; z <= 54; z++) world_put(x, 8, z, AIR);
+    /* Hunting: round a wall through its gap, to the player behind it. */
+    walk_line(5, 58, 30, 3, 5, STONE);
+    walk_line(40, 42, 30, 3, 5, AIR);
+    COLETOR_AT(30.5f, 36.5f);
+    c->hunting = HUNT_YES;
+    int reached = 0;
+    for (int k = 0; k < 30 * 30 && !reached; k++) {
+        reached = night_near(1 / 30.0f, (uint32_t)(300 + k), 1, 30.5f, 3, 24.5f, 0) || me->grab_by == 0;
+        if (!c->alive) break;
+    }
+    EXPECT(reached);
+    me->grab_by = -1;
+    walk_line(5, 58, 30, 3, 5, AIR);
+    /* Round a hill, not into its cave: the straight way goes through it. */
+    for (int x = 40; x <= 50; x++)
+        for (int z = 38; z <= 52; z++)
+            for (int y = 3; y <= 7; y++) world_put(x, y, z, STONE);
+    walk_line(40, 50, 45, 3, 4, AIR); /* a tunnel right through */
+    COLETOR_AT(34.5f, 45.5f);
+    c->hunting = HUNT_YES;
+    me->grab_grace = 0;
+    reached = 0;
+    int turned = 0, was = c->hunting;
+    for (int k = 0; k < 30 * 40 && !reached; k++) {
+        reached = night_near(1 / 30.0f, (uint32_t)(900 + k), 1, 55.5f, 3, 45.5f, 0) || me->grab_by == 0;
+        turned += was && !c->hunting;
+        was = c->hunting;
+        EXPECT(!under_earth(c->x, c->y + 0.5f, c->z) || reached);
+        if (!c->alive) break;
+    }
+    EXPECT(reached && !turned);
+    me->grab_by = -1;
+    /* The stumble: hunting someone up on a pillar behind a low wall with a
+     * gap of 0 to 3 blocks, whoever looks down at it. The classic Coletor
+     * (a mod's) walks into the wall again and again and wins the hidden
+     * achievement; the walking of today never does, and does not keep
+     * pushing at the wall or the gap either. */
+    {
+        for (int y = 3; y <= 11; y++) world_put(30, y, 24, STONE); /* the pillar */
+        for (int gap = 0; gap <= 3; gap++)
+            for (int classic = 0; classic <= 1; classic++) {
+                walk_line(14, 46, 30, 3, 4, STONE);
+                if (gap) walk_line(30 - gap / 2, 30 - gap / 2 + gap - 1, 30, 3, 4, AIR);
+                script_coletor_classic = classic;
+                goal_flags &= ~GOAL_STUMBLE;
+                COLETOR_AT(30.5f, 34.5f);
+                c->hunting = HUNT_YES;
+                float dx = 0, dy = 4 - (12 + EYE_HEIGHT), dz = 34.5f - 24.5f; /* looking down at where it comes from */
+                me->body.yaw = atan2f(dx, -dz), me->body.pitch = atan2f(dy, sqrtf(dx * dx + dz * dz));
+                int bumps = 0, turning = 0;
+                for (int k = 0; k < 30 * 12; k++) {
+                    night_near(1 / 30.0f, (uint32_t)(1500 + 40 * gap + k), 1, 30.5f, 12, 24.5f, 0);
+                    int now = night_way[0].turn_for > 0;
+                    bumps += now && !turning; /* each bump of the walk of today starts a held turn */
+                    turning = now;
+                    c->hunting = HUNT_YES, c->warn = 0;
+                    if (!c->alive) break;
+                }
+                if (!classic) EXPECT(!(goal_flags & GOAL_STUMBLE) && bumps <= 12);
+                if (classic && gap == 0) EXPECT(goal_flags & GOAL_STUMBLE);
+            }
+        script_coletor_classic = 0;
+        goal_flags &= ~GOAL_STUMBLE;
+        walk_line(14, 46, 30, 3, 4, AIR);
+        for (int y = 3; y <= 11; y++) world_put(30, y, 24, AIR);
+        me->body.yaw = me->body.pitch = 0;
+        /* A mod's script asks for it by name. */
+        api_setting("coletor_classic", 1);
+        EXPECT(script_coletor_classic == 1);
+        api_setting("coletor_classic", 0);
+        EXPECT(script_coletor_classic == 0);
+    }
+    /* Out of the mist and into it: one comes into sight slowly; the last
+     * of a pack, in the mist, goes back into it slowly, no smoke; out of
+     * it, it is gone in a puff at once. Prowling in it, a shadow. */
+    {
+        int by[BEACONS], bx = beacon_x[0], bz = beacon_z[0];
+        for (int k = 0; k < BEACONS; k++) by[k] = beacon_y[k], beacon_y[k] = -1; /* no mist anywhere */
+        EXPECT(mist_at(10.5f, 10.5f) == 0);
+        COLETOR_AT(10.5f, 10.5f);
+        c->hidden = c->hide_to = 1;
+        for (int k = 0; k < 30 * 3; k++) night_near(1 / 30.0f, (uint32_t)(2000 + k), 1, 60.5f, 3, 60.5f, 1);
+        EXPECT(c->alive && c->hidden == 0);
+        c->pack = 1; /* the last of its pack, out of the mist */
+        for (int k = 0; k < 30; k++) night_near(1 / 30.0f, (uint32_t)(2100 + k), 1, 60.5f, 3, 60.5f, 1);
+        EXPECT(!c->alive);
+        beacon_x[0] = 12, beacon_y[0] = 3, beacon_z[0] = 12; /* an unlit beacon: the mist round it */
+        EXPECT(mist_at(10.5f, 10.5f) >= 0.5f);
+        COLETOR_AT(10.5f, 10.5f);
+        c->pack = 1;
+        for (int k = 0; k < 30; k++) night_near(1 / 30.0f, (uint32_t)(2200 + k), 1, 60.5f, 3, 60.5f, 1);
+        EXPECT(c->alive && c->leaving && c->hidden > 0.1f && c->hidden < 1);
+        for (int k = 0; k < 30 * 3; k++) night_near(1 / 30.0f, (uint32_t)(2300 + k), 1, 60.5f, 3, 60.5f, 1);
+        EXPECT(!c->alive && c->hidden == 1); /* whole, never past it: a client mends a value outside 0 to 1 */
+        /* Two of a pack prowling in the mist: the one waiting is a shadow, the bait a shape. */
+        COLETOR_AT(10.5f, 10.5f);
+        night[1] = *c;
+        night[1].x = 12.5f;
+        c->pack = night[1].pack = 1, night[1].slot = 1;
+        c->hunting = HUNT_BAIT, night[1].hunting = HUNT_HIDE;
+        c->timer = night[1].timer = 60;
+        for (int k = 0; k < 30 * 3; k++) night_near(1 / 30.0f, (uint32_t)(2400 + k), 1, 10.5f, 3, 22.5f, 0);
+        EXPECT(night[1].alive && (night[1].hunting != HUNT_HIDE || night[1].hidden > 0.5f));
+        EXPECT(c->alive && (c->hunting != HUNT_BAIT || (c->hidden > 0.2f && c->hidden < 0.6f)));
+        for (int k = 0; k < BEACONS; k++) beacon_y[k] = by[k];
+        beacon_x[0] = bx, beacon_z[0] = bz;
+    }
+#undef COLETOR_AT
+    memset(night, 0, sizeof(Creature) * MAX_NIGHT);
+    night_limit = limit;
+    me->io = io_before;
+    for (int i = 0; i < MAX_PLAYERS; i++) seats[i].used = others[i];
+}
+
 /* What a server does: opens a world, puts a player in it and steps the game
  * with what that player asks for, with nothing drawn or played. */
 /* The Coletores (creatures.c): packs of three or four, never alone; they prowl first, one
@@ -4833,10 +5029,11 @@ static void test_coletores(void) {
     for (int k = 0; k < MAX_NIGHT; k++) hunting += night[k].alive && night[k].hunting;
     EXPECT(hunting == 0);
 
-    /* Never alone: when only one of the pack is left, it goes back into the mist. */
+    /* Never alone: when only one of the pack is left, it goes back into the
+     * mist (fading out there, COLETOR_EMERGE seconds). */
     for (int k = 0, kept = 0; k < MAX_NIGHT; k++)
         if (night[k].alive && night[k].pack == id && kept++) night[k].alive = 0;
-    for (int i = 0; i < 20; i++) night_near(0.05f, (uint32_t)(800 + i), 1, px, py, pz, 1);
+    for (int i = 0; i < 20 + (int)(COLETOR_EMERGE / 0.05f); i++) night_near(0.05f, (uint32_t)(800 + i), 1, px, py, pz, 1);
     int left = 0;
     for (int k = 0; k < MAX_NIGHT; k++) left += night[k].alive;
     EXPECT(left == 0);
@@ -6074,7 +6271,24 @@ static void test_survivor_stories(void) {
     day_count = 9;
     me->inventory[STONE] = 4;
     say(jorge, TALK_TRADE);
+    /* Not sure what was said: "hm?", twice even, and the "yes" understood after it still makes the trade. */
+    int talks_before = survivors[jorge].talks;
+    EXPECT(voice_heard(jorge, VOICE_THINK, sx, sz, 0) == TALK_THINK && me->heard.kind == TALK_THINK);
+    EXPECT(voice_heard(jorge, VOICE_THINK, sx, sz, 0) == TALK_THINK && survivors[jorge].talks == talks_before);
+    EXPECT(voice_heard(jorge, VOICE_THINK, sx + 30, sz, 0) == -1);
     EXPECT(voice_heard(jorge, VOICE_YES, sx, sz, 0) == TALK_THANKS && me->inventory[STONE] == 0 && me->inventory[PLASTER] == 6);
+    EXPECT(me->thought_kind == 0);
+    /* A host's numbers for what was said before a "hm?" are kept within
+     * what they can be; an honest host's pass untouched. */
+    Seat odd = *me;
+    odd.thought_kind = TALK_KINDS + 5;
+    odd.thought_index = -9;
+    mend_seat(&odd);
+    EXPECT(odd.thought_kind == 0 && odd.thought_index == -1);
+    odd.thought_kind = TALK_TRADE + 1;
+    odd.thought_index = 3;
+    mend_seat(&odd);
+    EXPECT(odd.thought_kind == TALK_TRADE + 1 && odd.thought_index == 3);
     EXPECT(voice_heard(jorge, VOICE_YES, sx, sz, 0) == TALK_OK); /* nothing on offer now */
     EXPECT(voice_heard(jorge, VOICE_NO, sx, sz, 0) == TALK_OK);
     /* Through SharedIo, as the app (or a client's host) says it: once for each voice_says. */
@@ -14625,7 +14839,7 @@ static void test_society_works(void) {
                      soc_works[k].kind == kept[j].kind && soc_works[k].turn == kept[j].turn && soc_works[k].placed == kept[j].placed &&
                      !memcmp(soc_works[k].waits, kept[j].waits, sizeof kept[j].waits) && soc_works[k].place == pl - soc_places + 1;
     EXPECT(found == 2);
-    society_decode(buf, size - (sizeof(SocWorksHead) + 2 * sizeof(SocWork) + soc_taught_encode(NULL))); /* a section of before: no works, nothing taught */
+    society_decode(buf, size - (sizeof(SocWorksHead) + 2 * sizeof(SocWork) + soc_taught_encode(NULL, (int16_t[SOC_PLACES]){0}))); /* a section of before: no works, nothing taught */
     EXPECT(soc_place_works(s) == 0);
 }
 
@@ -14840,9 +15054,12 @@ static void test_society_crafts(void) {
         land_insts[0] = kept;
         soc_places[c->home - 1].village = (uint16_t)village;
     }
+    char village[LAND_NAME];
+    EXPECT(society_teacher(one, JOB_COOK, village) == 1 + c->name % DRAWN_NAMES);
     EXPECT(society_craft_dealt(2, other) < 0 && c->dealt == 1);
-    notebook_taught_note(0); /* the cook traded since with another: still taught, by someone now forgotten */
-    EXPECT(me->taught == 1 && me->taught_by[0] == 0 && !me->taught_at[0]);
+    EXPECT(society_teacher(one, JOB_COOK, village) == 1 + c->name % DRAWN_NAMES); /* kept, though they trade with another now */
+    notebook_taught_note(0); /* the cook traded since with another: still taught, and by whom is kept */
+    EXPECT(me->taught == 1 && me->taught_by[0] == 1 + c->name % DRAWN_NAMES);
     EXPECT(society_craft_dealt(1, one) < 0 || people[1].job == JOB_COOK); /* one with no craft teaches nothing */
     pl->glass = 1234;
     static uint8_t buf[1 << 20];
@@ -14854,8 +15071,232 @@ static void test_society_crafts(void) {
     memset(soc_taught, 0, sizeof soc_taught);
     EXPECT(society_decode(buf, size) && soc_places[s].glass == 1234);
     EXPECT(society_taught(one) & (1u << JOB_COOK)); /* kept by the save */
+    EXPECT(society_teacher(one, JOB_COOK, village) == 1 + c->name % DRAWN_NAMES);
+    /* How the village explains those taken: by what it saw. */
+    soc_places[s].taken_seen = 0, soc_places[s].taken_unseen = 0;
+    EXPECT(soc_taken_talk(s) < 0);
+    soc_places[s].taken_unseen = 2; /* only vanished */
+    EXPECT(soc_taken_talk(s) == TALK_TAKEN_MIST && society_taken_talk(2) == TALK_TAKEN_MIST);
+    soc_places[s].taken_seen = 1; /* someone saw a struggle */
+    EXPECT(soc_taken_talk(s) == TALK_TAKEN_MONSTERS);
+    soc_places[s].taken_seen = soc_places[s].taken_unseen = 0;
+    /* A first save's records of 8 bytes: what was taught, the teacher not kept. */
+    uint32_t first[3 + 2] = {12, 8, 1, soc_teach_tag(one), 1u << JOB_COOK};
+    soc_taught_decode((const uint8_t*)first, sizeof first, (int16_t[SOC_PLACES]){0}, 0);
+    EXPECT((society_taught(one) & (1u << JOB_COOK)) && soc_taught[0].teacher[0] == 0);
     memset(&soc_works[0], 0, sizeof soc_works[0]);
     laws_reset();
+}
+
+/* A village's great fire (works.c): built beside its middle, it burns the
+ * stock's wood each day, goes out without it (the campfire leaves the
+ * world) and burns again with it; out, the village feels it and asks for
+ * wood; the houses face it; the save keeps it. */
+static void test_society_fire(void) {
+    current = "society fire";
+    flat_world(0);
+    world_chunks = 24;
+    world_seed = 19;
+    static Game g;
+    game_init(&g);
+    game_open_world(&g, NULL, 1);
+    game_place_player(&g, 0);
+    game_for(&g, me);
+    creative = 0;
+    reset_lampposts();
+    reset_society();
+    reset_land();
+    int lx = 60, lz = 60, ly = ground_top(lx, lz) + 1;
+    set_block(lx, ly, lz, LAMPPOST);
+    int li = lamppost_at(lx, ly, lz);
+    EXPECT(li >= 0);
+    if (li < 0) return;
+    int s = BEACONS + li;
+    for (int k = 0; k < 14; k++) soc_arrive(s, 0);
+    soc_recount_all();
+    SocPlace* pl = &soc_places[s];
+    me->body.x = lx + 0.5f, me->body.z = lz + 8.5f, me->body.y = (float)ground_top(lx, lz + 8) + 1;
+    EXPECT(soc_fire_tend(s) == 0 && pl->fire == SOC_FIRE_NONE); /* no village, no fire */
+    pl->village = 1; /* a village now (its land is not what this tests) */
+    pl->stock[GOOD_WOOD] = 1000;
+    EXPECT(soc_fire_tend(s) == 1 && pl->fire == SOC_FIRE_LIT);
+    float d = sqrtf((pl->fire_x - lx) * (float)(pl->fire_x - lx) + (pl->fire_z - lz) * (float)(pl->fire_z - lz));
+    EXPECT(d >= SOC_FIRE_FROM - 1 && d <= SOC_FIRE_TO + 1);
+    EXPECT(block_peek(pl->fire_x, pl->fire_y, pl->fire_z) == CAMPFIRE && block_peek(pl->fire_x + 1, pl->fire_y, pl->fire_z) == STONE);
+    /* A day burns its wood; with none, it goes out, and they ask for wood. */
+    soc_fire_account(s, 24);
+    EXPECT(pl->stock[GOOD_WOOD] == 1000 - SOC_FIRE_WOOD && pl->fire == SOC_FIRE_LIT);
+    pl->stock[GOOD_WOOD] = 0;
+    soc_fire_account(s, 24);
+    EXPECT(pl->fire == SOC_FIRE_OUT && block_peek(pl->fire_x, pl->fire_y, pl->fire_z) == AIR);
+    EXPECT(soc_fire_talk(s, 0) == TALK_FIRE_OUT);
+    int i = -1;
+    for (int k = 0; k < SOC_PEOPLE_MOST && i < 0; k++)
+        if (people[k].home == s + 1) i = k;
+    people[i].helped_day = 0, people[i].hungry = 0, people[i].sick = 0;
+    pl->stock[GOOD_FOOD] = 100000, pl->homes = 10, pl->latrines = 5, pl->comfort = 50, pl->lights = 10;
+    int thing, n;
+    EXPECT(society_need(i) == NEED_WARMTH);
+    society_need_wants(i, NEED_WARMTH, &thing, &n);
+    EXPECT(thing == WOOD && n > 0);
+    /* Wood again: it burns, the campfire back. */
+    pl->stock[GOOD_WOOD] = 1000;
+    soc_fire_account(s, 24);
+    EXPECT(pl->fire == SOC_FIRE_LIT && block_peek(pl->fire_x, pl->fire_y, pl->fire_z) == CAMPFIRE);
+    /* A player breaks the campfire: it gives them nothing (step.c asks
+     * society_fire_at), and the fire is out, not put back for free, until
+     * the village's wood lights it again. */
+    EXPECT(society_fire_at(pl->fire_x, pl->fire_y, pl->fire_z, NULL) == 2 && society_fire_at(pl->fire_x + 1, pl->fire_y, pl->fire_z - 1, NULL) == 1 &&
+           !society_fire_at(pl->fire_x + 2, pl->fire_y, pl->fire_z, NULL) && !society_fire_at(pl->fire_x, pl->fire_y + 1, pl->fire_z, NULL));
+    set_block(pl->fire_x, pl->fire_y, pl->fire_z, AIR);
+    society_fire_broken(pl->fire_x, pl->fire_y, pl->fire_z);
+    EXPECT(pl->fire == SOC_FIRE_OUT);
+    soc_fire_tend(s);
+    EXPECT(block_peek(pl->fire_x, pl->fire_y, pl->fire_z) == AIR);
+    pl->stock[GOOD_WOOD] = 1000;
+    soc_fire_account(s, 24);
+    EXPECT(pl->fire == SOC_FIRE_LIT && pl->stock[GOOD_WOOD] == 1000 - SOC_FIRE_WOOD - SOC_FIRE_KINDLE &&
+           block_peek(pl->fire_x, pl->fire_y, pl->fire_z) == CAMPFIRE);
+    /* A ring's stone broken comes back with nothing given: the village's. */
+    set_block(pl->fire_x - 1, pl->fire_y, pl->fire_z, AIR);
+    soc_fire_tend(s);
+    EXPECT(block_peek(pl->fire_x - 1, pl->fire_y, pl->fire_z) == STONE && pl->fire == SOC_FIRE_LIT);
+    /* Far from everyone, in a world whose works wait for a player, only the
+     * fire's state changes; its blocks follow when someone comes. */
+    int far_was = soc_works_far;
+    soc_works_far = SOC_WORKS_FAR_WAIT;
+    float near_x = me->body.x, near_z = me->body.z;
+    me->body.x = near_x + 300, me->body.z = near_z + 300;
+    pl->stock[GOOD_WOOD] = 0;
+    soc_fire_account(s, 24);
+    EXPECT(pl->fire == SOC_FIRE_OUT && block_peek(pl->fire_x, pl->fire_y, pl->fire_z) == CAMPFIRE);
+    soc_fire_tend(s);
+    EXPECT(block_peek(pl->fire_x, pl->fire_y, pl->fire_z) == CAMPFIRE); /* nobody near: it waits */
+    me->body.x = near_x, me->body.z = near_z;
+    soc_fire_tend(s);
+    EXPECT(block_peek(pl->fire_x, pl->fire_y, pl->fire_z) == AIR);
+    soc_works_far = far_was;
+    /* Out, the fire keeps the houses off: none may stand over its ring
+     * or the block round it. */
+    int over = 0;
+    for (int x0 = pl->fire_x - 2 - WORK_SX + 1; x0 <= pl->fire_x + 2; x0++)
+        for (int z0 = pl->fire_z - 2 - WORK_SZ + 1; z0 <= pl->fire_z + 2; z0++) {
+            int y;
+            over += soc_work_site_fits(s, x0, z0, 0, &y);
+        }
+    EXPECT(over == 0);
+    pl->stock[GOOD_WOOD] = 1000;
+    soc_fire_account(s, 24);
+    EXPECT(pl->fire == SOC_FIRE_LIT && block_peek(pl->fire_x, pl->fire_y, pl->fire_z) == CAMPFIRE);
+    /* The houses going up leave the fire its wood. */
+    int living = 0;
+    for (int k = 0; k < SOC_PEOPLE_MOST; k++)
+        if (people[k].home == s + 1) living++, people[k].sick = 0, people[k].hungry = 0;
+    pl->people = (uint16_t)living;
+    pl->homes = 0, pl->building = 0, pl->stock[GOOD_WOOD] = SOC_FIRE_WOOD + 20, pl->stock[GOOD_FOOD] = 100000;
+    day_count = 3;
+    pl->hour = soc_hour_now() - 24;
+    soc_account(s, soc_hour_now());
+    EXPECT(pl->fire == SOC_FIRE_LIT && pl->building > 0); /* the builders wanted more than there was */
+    /* Someone's land is not for it. */
+    {
+        int y, x = 0, z = 0, why = 0, free_fits = 0;
+        for (int t = 0; t < 400 && !free_fits; t++) /* a site that fits, free */
+            x = lx - 10 + t % 20, z = lz - 10 + t / 20, free_fits = soc_fire_fits(s, x, z, &y);
+        EXPECT(free_fits);
+        int16_t rect[4] = {(int16_t)(x - 3), (int16_t)(z - 3), (int16_t)(x + 3), (int16_t)(z + 3)};
+        int claim = land_claim_new(land_person(me->id), land_claim_at(x, z), rect, &why); /* inside whatever holds it */
+        EXPECT(claim >= 0);
+        EXPECT(!soc_fire_fits(s, x, z, &y));
+        reset_land();
+    }
+    /* The houses face it. */
+    int x0 = pl->fire_x + 8, z0 = pl->fire_z - 2;
+    EXPECT(soc_work_facing(s, x0, z0) == 3); /* the fire to their -x */
+    /* Kept by the save. */
+    static uint8_t buf[1 << 20];
+    size_t size = society_encode(NULL);
+    EXPECT(size <= sizeof buf);
+    if (size > sizeof buf) return;
+    society_encode(buf);
+    int fx = pl->fire_x, fy = pl->fire_y, fz = pl->fire_z;
+    pl->fire = SOC_FIRE_NONE;
+    EXPECT(society_decode(buf, size) && soc_places[s].fire == SOC_FIRE_LIT && soc_places[s].fire_x == fx && soc_places[s].fire_y == fy &&
+           soc_places[s].fire_z == fz);
+    /* A save of 80-byte place records (before the fire and the taken told
+     * apart) reads them as none: no fire, nobody seen taken or not. */
+    pl = &soc_places[s];
+    pl->taken_seen = 3, pl->taken_unseen = 2;
+    pl->glass = 77;
+    size = society_encode(NULL);
+    society_encode(buf);
+    static uint8_t old[1 << 20];
+    SocietyHead head;
+    memcpy(&head, buf, sizeof head);
+    uint32_t was = head.place_size;
+    EXPECT(was > 80);
+    head.place_size = 80;
+    memcpy(old, &head, sizeof head);
+    size_t o = sizeof head, rest = sizeof head + (size_t)head.places * was;
+    for (uint32_t k = 0; k < head.places; k++, o += 80) memcpy(old + o, buf + sizeof head + k * was, 80);
+    memcpy(old + o, buf + rest, size - rest);
+    o += size - rest;
+    pl->fire = SOC_FIRE_LIT, pl->taken_seen = pl->taken_unseen = 9;
+    EXPECT(society_decode(old, o));
+    pl = &soc_places[s];
+    EXPECT(pl->fire == SOC_FIRE_NONE && !pl->taken_seen && !pl->taken_unseen && pl->glass == 77); /* the rest as it was */
+    EXPECT(society_decode(buf, size) && soc_places[s].taken_seen == 3 && soc_places[s].taken_unseen == 2); /* the whole record keeps them */
+    /* What they saw fades: some days on, they tell it less. */
+    pl = &soc_places[s];
+    pl->stock[GOOD_FOOD] = 1000000, pl->stock[GOOD_WOOD] = 100000;
+    day_count = 40;
+    pl->hour = soc_hour_now() - 24 * 12;
+    soc_account(s, soc_hour_now());
+    EXPECT(pl->taken_seen < 3 && pl->taken_unseen < 2);
+}
+
+/* On the game's own terrain (hills, slopes) most sanctuaries made villages
+ * find a site for their fire: a step of a block is filled up to level. */
+static void test_society_fire_ground(void) {
+    current = "society fire, the game's ground";
+    int was = world_new_default, places = 0, fires = 0;
+    world_new_default = TERRAIN_GEOGRAPHY;
+    for (int seed = 1; seed <= 10; seed++) {
+        flat_world(0);
+        world_new_default = TERRAIN_GEOGRAPHY;
+        world_chunks = 24;
+        world_seed = (uint32_t)seed * 7919u;
+        static Game g;
+        game_init(&g);
+        game_open_world(&g, NULL, 1);
+        game_place_player(&g, 0);
+        game_for(&g, me);
+        reset_society();
+        reset_land();
+        for (int k = 0; k < BEACONS; k++) {
+            if (beacon_x[k] <= 0 || beacon_z[k] <= 0) continue;
+            int dry = 0, round = 0; /* a sanctuary in the sea or a lake has no ground for a fire, nor for houses */
+            for (int dx = -SOC_FIRE_TO; dx <= SOC_FIRE_TO; dx++)
+                for (int dz = -SOC_FIRE_TO; dz <= SOC_FIRE_TO; dz++) {
+                    int top = soc_work_top(beacon_x[k] + dx, beacon_z[k] + dz, 3);
+                    round++;
+                    dry += top >= 1 && soc_work_ground(block_peek(beacon_x[k] + dx, top, beacon_z[k] + dz));
+                }
+            if (dry * 2 < round) continue;
+            SocPlace* pl = &soc_places[k];
+            pl->village = 1, pl->stock[GOOD_WOOD] = 1000;
+            me->body.x = beacon_x[k] + 0.5f, me->body.z = beacon_z[k] + 8.5f;
+            me->body.y = (float)ground_top(beacon_x[k], beacon_z[k] + 8) + 1;
+            places++;
+            soc_fire_tend(k);
+            fires += pl->fire != SOC_FIRE_NONE;
+            if (pl->fire == SOC_FIRE_NONE) EXPECT(soc_fire_wait[k] == SOC_FIRE_WAIT); /* no site: it waits before looking again */
+        }
+    }
+    printf("  %d of %d sanctuaries on dry ground (the game's terrain) found a site for their fire\n", fires, places);
+    EXPECT(places >= 20 && fires * 10 >= places * 9);
+    world_new_default = was;
+    flat_world(0);
 }
 
 static void test_society_needs(void) {
@@ -17605,6 +18046,8 @@ int main(int argc, char** argv) {
     test_society_works();
     test_society_notebooks();
     test_society_crafts();
+    test_society_fire();
+    test_society_fire_ground();
     test_society_talk();
     test_society_night();
     test_society_options();
@@ -17618,6 +18061,7 @@ int main(int argc, char** argv) {
     test_animals();
     test_furnace_feed();
     test_coletores();
+    test_coletores_walk();
     test_land();
     test_friends_antessala();
     test_send_known();

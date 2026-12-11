@@ -81,17 +81,30 @@ static int soc_craft_works(int s, int job);
 typedef struct {
     uint32_t player;
     uint32_t crafts;
+    /* Not in the first saves of what was taught (8-byte records): for each
+     * craft from JOB_COOK, who taught it, 1 + their drawn name (0: not
+     * kept), and 1 + their sanctuary as they taught it, so that their name
+     * and their village are told even after they traded with another. */
+    uint16_t teacher[3], teacher_place[3];
 } SocTaught;
 #define SOC_TAUGHT_MOST 128
 #define SOC_TEACH_DEALS 3 /* trades with the same player before one teaches them their craft */
 static SocTaught soc_taught[SOC_TAUGHT_MOST];
-static size_t soc_taught_encode(uint8_t* out);
-static void soc_taught_decode(const uint8_t* data, size_t size);
+static size_t soc_taught_encode(uint8_t* out, const int16_t* index);
+static void soc_taught_decode(const uint8_t* data, size_t size, const int16_t* where, uint32_t places);
 static size_t soc_works_size(const uint8_t* data, size_t size); /* works.c */
 static int soc_knows_craft(const void* person, int job);
 static uint32_t soc_player_tag(uint64_t id); /* Talk, below */
 static int soc_craft_cold(int i);
 static void soc_crafts_learn(int s, int hours);
+static int soc_taken_talk(int s); /* The night, below */
+/* A village's great fire (works.c): none yet, lit, or out for want of fuel. */
+enum { SOC_FIRE_NONE, SOC_FIRE_LIT, SOC_FIRE_OUT };
+#define SOC_FIRE_COVERS 12  /* people out past the beds its light keeps safe, as lights do */
+#define SOC_FIRE_WOOD 300   /* hundredths of the stock's wood it burns a day */
+static void soc_fire_account(int s, int hours);
+static int soc_fire_talk(int s, int now_and_then);
+static int soc_fire_burns(int s, int hours);
 static void soc_plans_learn(int s, int hours);
 /* The world's choice for works far from every player: the game's (through
  * the columns' journal, works.c), waiting for a player (they appear when
@@ -180,6 +193,15 @@ typedef struct {
     /* Not in saves of 76-byte place records (Crafts, below): hundredths of
      * glass its glassmakers made, for its windows and its Lamp-posts. */
     int32_t glass;
+    /* Not in saves of 80-byte place records: its people taken where someone
+     * saw it (a creature, a scream, a struggle) and those who only vanished
+     * at night (The night, below). How its people explain it comes of this. */
+    uint16_t taken_seen, taken_unseen;
+    /* Not in saves of 80-byte place records: its village's great fire
+     * (works.c, The village's fire): where it stands and how it is
+     * (SOC_FIRE_*). */
+    int16_t fire_x, fire_y, fire_z;
+    uint8_t fire, spare_fire;
 } SocPlace;
 
 static Person people[SOC_PEOPLE_MOST];
@@ -668,6 +690,24 @@ static void soc_choose_jobs(int s, int count) {
 #define SOC_TAKEN_WATCH 12  /* the watch itself, the least brave */
 #define SOC_BROUGHT_BACK 8  /* one in this many of the taken comes back each morning */
 
+/* How place s's people explain those taken from them, by what they saw:
+ * where someone was taken in sight, with a scream and a struggle, there
+ * are monsters hidden in the mist (TALK_TAKEN_MONSTERS); where they only
+ * vanished, the mist consumes them (TALK_TAKEN_MIST); -1 with nobody taken.
+ * The same rules everywhere; only what each village believes differs. */
+static int soc_taken_talk(int s) {
+    const SocPlace* pl = &soc_places[s];
+    if (pl->taken_seen) return TALK_TAKEN_MONSTERS;
+    if (pl->taken_unseen) return TALK_TAKEN_MIST;
+    return -1;
+}
+
+/* How person i's village explains those taken from it (soc_taken_talk), or -1. */
+static int society_taken_talk(int i) {
+    if (i < 0 || i >= SOC_PEOPLE_MOST || !people[i].home || people[i].home > SOC_PLACES) return -1;
+    return soc_taken_talk(people[i].home - 1);
+}
+
 /* Person i is taken: their record is free again, their sanctuary counts
  * one taken, and those close to them remember it. */
 static void soc_take(int i) {
@@ -699,6 +739,7 @@ static void soc_night(int s, int nights) {
     if (nights <= 0 || night_limit == 0) return;
     SocPlace* pl = &soc_places[s];
     int beds = pl->homes * SOC_BEDS_HOUSE + SOC_BEDS_FIRE, watchers = 0, order = 0, covered = pl->lights * SOC_LIGHT_EACH;
+    if (pl->fire == SOC_FIRE_LIT) covered += SOC_FIRE_COVERS; /* the village's great fire keeps the night back */
     for (int i = 0; i < SOC_PEOPLE_MOST; i++) watchers += people[i].home == s + 1 && people[i].job == JOB_WATCH;
     for (int i = 0; i < SOC_PEOPLE_MOST; i++) {
         Person* p = &people[i];
@@ -709,7 +750,10 @@ static void soc_night(int s, int nights) {
             else odds = SOC_TAKEN_OUT / (1 + watchers);
         }
         if (p->job == JOB_WATCH) odds += SOC_TAKEN_WATCH - p->trait[TRAIT_BRAVE] / 2;
-        if (odds > 0 && soc_chance(i, nights * 24, odds, 330)) soc_take(i);
+        if (odds > 0 && soc_chance(i, nights * 24, odds, 330)) {
+            soc_take(i);
+            if (pl->taken_unseen < 60000) pl->taken_unseen++; /* gone in the night, nobody saw how */
+        }
     }
 }
 
@@ -1016,23 +1060,27 @@ static void soc_account(int s, int now) {
         made[GOOD_FOOD] += made[GOOD_FOOD] && cooks ? (cooks < made[GOOD_FOOD] ? cooks : made[GOOD_FOOD]) : 0; /* the cooks make it go further */
         pl->stock[GOOD_FOOD] += made[GOOD_FOOD];
         pl->stock[GOOD_WOOD] += made[GOOD_WOOD];
+        /* The village's fire comes first: what it burns these hours is kept
+         * from the glass and the house going up. */
+        int fire_wood = soc_fire_burns(s, hours), spare_wood = pl->stock[GOOD_WOOD] > fire_wood ? pl->stock[GOOD_WOOD] - fire_wood : 0;
         /* Glass: the stock's stone ground to sand and melted, its wood the
          * fire, as much as both allow (a hundredth of glass a hundredth of
          * stone, two of wood); kept while it is wanted. */
         if (glassmaking && soc_craft_works(s, JOB_GLASS) && pl->glass < SOC_GLASS_KEPT) {
             int g = glassmaking;
             if (g > pl->stock[GOOD_STONE]) g = pl->stock[GOOD_STONE];
-            if (g > pl->stock[GOOD_WOOD] / 2) g = pl->stock[GOOD_WOOD] / 2;
+            if (g > spare_wood / 2) g = spare_wood / 2;
             if (g > SOC_GLASS_KEPT - pl->glass) g = SOC_GLASS_KEPT - pl->glass;
-            if (g > 0) pl->stock[GOOD_STONE] -= g, pl->stock[GOOD_WOOD] -= 2 * g, pl->glass += g;
+            if (g > 0) pl->stock[GOOD_STONE] -= g, pl->stock[GOOD_WOOD] -= 2 * g, spare_wood -= 2 * g, pl->glass += g;
         }
         /* The house going up takes the wood it can have. */
-        int wood_in = builders < pl->stock[GOOD_WOOD] ? builders : pl->stock[GOOD_WOOD];
+        int wood_in = builders < spare_wood ? builders : spare_wood;
         if (beds >= count) { /* no house wanted: they quarry stone instead */
             pl->stock[GOOD_STONE] += builders;
             wood_in = 0;
         }
         pl->stock[GOOD_WOOD] -= wood_in;
+        spare_wood -= wood_in;
         pl->building += wood_in;
         for (; pl->building >= SOC_HOUSE_WOOD && pl->homes < 60000; pl->building -= SOC_HOUSE_WOOD) {
             pl->homes++;
@@ -1055,8 +1103,8 @@ static void soc_account(int s, int now) {
             }
             if (++sleeping > beds) {
                 int wood = (hours * 5 + 2) / 3;
-                if (pl->stock[GOOD_WOOD] >= wood) {
-                    pl->stock[GOOD_WOOD] -= wood;
+                if (spare_wood >= wood) { /* past what the great fire burns */
+                    pl->stock[GOOD_WOOD] -= wood, spare_wood -= wood;
                     p->cold = 0;
                 } else {
                     int c = p->cold + hours / 3;
@@ -1079,12 +1127,19 @@ static void soc_account(int s, int now) {
             if (p->hungry >= SOC_WEAK_HOURS || p->cold >= 2 * SOC_WEAK_HOURS || p->sick) p->flags |= PERSON_WEAK;
             else p->flags &= (uint8_t)~PERSON_WEAK;
             int nicer = pl->comfort * 30 / count, safe = pl->lights * SOC_LIGHT_EACH >= count ? 10 : 0;
+            int hearth = pl->fire == SOC_FIRE_LIT ? 10 : pl->fire == SOC_FIRE_OUT ? -15 : 0; /* their great fire, or its want */
             int mood = 150 - p->hungry - p->cold / 2 + (pl->homes * SOC_BEDS_HOUSE >= count ? 30 : 0) - (dirty ? 15 : 0) -
-                       (p->sick ? 30 : 0) + (nicer < 30 ? nicer : 30) + safe;
+                       (p->sick ? 30 : 0) + (nicer < 30 ? nicer : 30) + safe + hearth;
             p->mood = (uint8_t)(mood < 0 ? 0 : mood > 255 ? 255 : mood);
         }
         soc_night(s, mornings);
+        for (int m = 0; m < mornings; m++) /* the taken fade from what they tell: one fewer about every third day */
+            if (hash3(world_seed, s * 131 + 391, (int)day_count - m) % 3 == 0) {
+                if (pl->taken_seen) pl->taken_seen--;
+                if (pl->taken_unseen) pl->taken_unseen--;
+            }
         soc_village(s);
+        soc_fire_account(s, hours);
         /* Days hungry: they go where there is food, or back to hiding. */
         for (int i = 0; i < SOC_PEOPLE_MOST; i++)
             if (people[i].home == s + 1 && people[i].hungry >= SOC_LEAVE_HUNGRY) soc_leave(i);
@@ -1158,7 +1213,7 @@ typedef struct {
  * ones); before, the index they had in the game that saved, which the
  * records do not keep when someone had left. */
 #define SOC_TIES_BY_RECORD 1u
-_Static_assert(sizeof(SocPlaceRecord) == 80 && offsetof(SocPlaceRecord, place.latrines) == SOC_PLACE_FIRST, "a place's record grows only at its end");
+_Static_assert(sizeof(SocPlaceRecord) == 92 && offsetof(SocPlaceRecord, place.latrines) == SOC_PLACE_FIRST, "a place's record grows only at its end");
 
 /* A tie (1 + a person, or for SocHeard.of a SOC_HEARD_CAST code, kept as
  * it is) as the save writes it: 1 + the person's record, 0 if not written. */
@@ -1194,7 +1249,7 @@ static size_t society_encode(uint8_t* out) {
         record[i] = people[i].home && index[people[i].home - 1] >= 0 ? (int32_t)head.people_kept++ : -1;
     size_t size = sizeof head + head.places * sizeof(SocPlaceRecord) + head.people_kept * sizeof(Person) + sizeof(SocTail) +
                   soc_works_encode(NULL, index) /* the works by plan, after the tail (works.c) */ +
-                  soc_taught_encode(NULL); /* and what the players were taught (Crafts) */
+                  soc_taught_encode(NULL, index); /* and what the players were taught (Crafts) */
     if (!out) return size;
     uint8_t* o = out;
     memcpy(o, &head, sizeof head);
@@ -1225,7 +1280,7 @@ static size_t society_encode(uint8_t* out) {
     }
     memcpy(o, &tail, sizeof tail);
     size_t works = soc_works_encode(o + sizeof tail, index);
-    soc_taught_encode(o + sizeof tail + works);
+    soc_taught_encode(o + sizeof tail + works, index);
     return size;
 }
 
@@ -1250,6 +1305,7 @@ static int society_decode(const uint8_t* data, size_t size) {
         if (s < 0) continue;
         soc_places[s] = r.place;
         soc_places[s].people = 0;
+        if (soc_places[s].fire > SOC_FIRE_OUT) soc_places[s].fire = SOC_FIRE_NONE; /* a fire this game does not know */
         if (soc_places[s].hour < -1) soc_places[s].hour = -1;
     }
     int n = 0;
@@ -1289,7 +1345,7 @@ static int society_decode(const uint8_t* data, size_t size) {
     }
     soc_works_decode(works, works_size, where, head.places);
     size_t works_used = soc_works_size(works, works_size);
-    soc_taught_decode(works ? works + works_used : NULL, works_size - works_used);
+    soc_taught_decode(works ? works + works_used : NULL, works_size - works_used, where, head.places);
     soc_settings = tail.settings;
     const int32_t* o = &soc_settings.village_people;
     for (int k = 0; k < (int)(sizeof soc_settings / sizeof *o); k++)
@@ -1502,6 +1558,7 @@ static void folk_step(Survivor* s, float dt, int is_night, uint32_t tick) {
             float dx = hunters[k].x - c->x, dz = hunters[k].z - c->z;
             if (!hunters[k].alive || dx * dx + dz * dz > 1.5f * 1.5f || fabsf(hunters[k].y - c->y) > 2) continue;
             spawn_puff(c->x, c->y + 0.9f, c->z, night_color, 12, tick + (uint32_t)i);
+            if (soc_places[place].taken_seen < 60000) soc_places[place].taken_seen++; /* in sight: a scream, a struggle */
             soc_take(i);
             c->alive = 0;
             return;
@@ -1736,6 +1793,8 @@ static int society_answer(int i, int kind, uint64_t by) {
     int need = society_need(p_i);
     if (need) return talk_of_need(need); /* what they lack, as one asks for it */
     if (soc_craft_cold(p_i)) return TALK_CRAFT_HEAT; /* their craft, and a fire too cold for it */
+    if (p->memory[0] == MEM_LOST && soc_taken_talk(p->home - 1) >= 0) return soc_taken_talk(p->home - 1); /* someone of theirs taken */
+    if (soc_fire_talk(p->home - 1, 0) >= 0) return TALK_FIRE_OUT; /* their village's fire, out */
     if (likes && every_third) return TALK_REMEMBER;
     if (p->mood < 90) return TALK_HOW_BAD;
     if (p->mood > 185) return TALK_HOW_GOOD;
@@ -1799,13 +1858,15 @@ static int soc_chat_topic(const Survivor* a, const Survivor* b, int* about) {
     if (!a->person || a->person > SOC_PEOPLE_MOST) return TALK_CHAT; /* the beacons' groups: the game's lines of the day */
     const Person* p = &people[a->person - 1];
     if (p->sick) return TALK_CHAT_SICK;
-    if (soc_places[p->home - 1].taken) return TALK_CHAT_TAKEN;
+    if (soc_places[p->home - 1].taken) return soc_taken_talk(p->home - 1) >= 0 ? soc_taken_talk(p->home - 1) : TALK_CHAT_TAKEN;
     if (p->hungry >= 12) return TALK_CHAT_HUNGRY;
     if (p->cold >= 6) return TALK_CHAT_COLD;
     for (int k = 0; k < 4; k++)
         if (p->memory[k] == MEM_HELPED) return TALK_CHAT_PLAYER;
+    if (soc_fire_talk(p->home - 1, 0) >= 0) return soc_fire_talk(p->home - 1, 0); /* their fire is out */
     if (p->mood < 90) return TALK_CHAT_SAD;
     if (p->mood > 185) return TALK_CHAT_GLAD;
+    if (soc_fire_talk(p->home - 1, hash3(world_seed, a->talks, 382) % 3 == 0) >= 0) return TALK_FIRE_LIT; /* what it is for */
     return TALK_CHAT;
 }
 
@@ -1834,7 +1895,8 @@ static void society_chatter(float dt, uint32_t tick) {
         if (b >= 0 && a >= 0) {
             int was = soc_answer_due.kind;
             int kind = was == TALK_CHAT_GOSSIP ? TALK_CHAT_WOW
-                     : was == TALK_CHAT || was == TALK_CHAT_PLAYER || was == TALK_CHAT_GLAD ? TALK_REPLY
+                     : was == TALK_CHAT || was == TALK_CHAT_PLAYER || was == TALK_CHAT_GLAD || was == TALK_FIRE_LIT ? TALK_REPLY
+                     : was == TALK_TAKEN_MIST || was == TALK_TAKEN_MONSTERS ? TALK_CHAT_TAKEN
                                                                                             : TALK_CHAT_COMFORT;
             soc_chat_say(b, kind, soc_about_of(&survivors[a]));
         }
@@ -1977,15 +2039,23 @@ static uint32_t society_taught(uint64_t by) {
     return 0;
 }
 
-/* Who, living now, taught the player [by] the craft [job]: 1 + their name
- * (DRAWN_NAMES), with their village's name in [village] (LAND_NAME bytes;
- * empty when their sanctuary has none). 0 when no one does: they left, or
- * traded since with another player and so forgot whom they taught. */
+/* Who taught the player [by] the craft [job]: 1 + their name (DRAWN_NAMES),
+ * with their village's name in [village] (LAND_NAME bytes; empty when their
+ * sanctuary has none). As it was kept when they taught; for what was taught
+ * before that was kept, whoever living now has that player in dealt_by and
+ * the craft in taught. 0 when no one is known. */
 static int society_teacher(uint64_t by, int job, char* village) {
     village[0] = 0;
     if (job < JOB_COOK || job > JOB_SMITH) return 0;
     uint32_t tag = soc_teach_tag(by);
     int bit = 1 << (job - JOB_COOK);
+    for (int k = 0; k < SOC_TAUGHT_MOST; k++) { /* as it was kept when they taught */
+        const SocTaught* t = &soc_taught[k];
+        if (t->player != tag || !t->teacher[job - JOB_COOK]) continue;
+        int s = t->teacher_place[job - JOB_COOK] - 1, v = s >= 0 && s < SOC_PLACES ? soc_places[s].village : 0;
+        if (v > 0 && v <= LAND_INSTS && land_insts[v - 1].used) snprintf(village, LAND_NAME, "%s", land_insts[v - 1].name);
+        return t->teacher[job - JOB_COOK];
+    }
     for (int i = 0; i < SOC_PEOPLE_MOST; i++) {
         const Person* p = &people[i];
         if (!p->home || p->dealt_by != tag || !(p->taught & bit)) continue;
@@ -1999,43 +2069,63 @@ static int society_teacher(uint64_t by, int job, char* village) {
 /* What the players were taught, as the society's section keeps it after
  * the works: the size of its head and of a record, how many, then each of
  * those taught something (out NULL: only the size). */
-static size_t soc_taught_encode(uint8_t* out) {
+static size_t soc_taught_encode(uint8_t* out, const int16_t* index) {
     uint32_t head[3] = {sizeof head, sizeof(SocTaught), 0};
     for (int k = 0; k < SOC_TAUGHT_MOST; k++) head[2] += soc_taught[k].player != 0;
     size_t size = sizeof head + head[2] * sizeof(SocTaught);
     if (!out) return size;
     memcpy(out, head, sizeof head);
     uint8_t* o = out + sizeof head;
-    for (int k = 0; k < SOC_TAUGHT_MOST; k++)
-        if (soc_taught[k].player) memcpy(o, &soc_taught[k], sizeof soc_taught[k]), o += sizeof soc_taught[k];
+    for (int k = 0; k < SOC_TAUGHT_MOST; k++) {
+        if (!soc_taught[k].player) continue;
+        SocTaught t = soc_taught[k];
+        for (int c = 0; c < 3; c++) { /* the sanctuary as the record of the place written */
+            int at = t.teacher_place[c] - 1;
+            t.teacher_place[c] = at >= 0 && at < SOC_PLACES && index[at] >= 0 ? (uint16_t)(index[at] + 1) : 0;
+        }
+        memcpy(o, &t, sizeof t);
+        o += sizeof t;
+    }
     return size;
 }
 
-static void soc_taught_decode(const uint8_t* data, size_t size) {
+/* And back: [where] gives each place record's place (-1: gone), out of
+ * [places]. A record shorter than this game's (the first, of 8 bytes)
+ * reads the rest as 0: the teacher not kept. */
+static void soc_taught_decode(const uint8_t* data, size_t size, const int16_t* where, uint32_t places) {
     memset(soc_taught, 0, sizeof soc_taught); /* before: none */
     uint32_t head[3];
     if (!data || size < sizeof head) return;
     memcpy(head, data, sizeof head);
-    if (head[0] < sizeof head || head[0] > size || head[1] < sizeof(SocTaught) || head[1] > 64 || head[2] > (size - head[0]) / head[1])
-        return;
+    if (head[0] < sizeof head || head[0] > size || head[1] < 8 || head[1] > 64 || head[2] > (size - head[0]) / head[1]) return;
     for (uint32_t k = 0, n = 0; k < head[2] && n < SOC_TAUGHT_MOST; k++) {
         SocTaught t;
-        memcpy(&t, data + head[0] + k * head[1], sizeof t);
-        if (t.player) soc_taught[n++] = (SocTaught){t.player, t.crafts & 0xffu};
+        memset(&t, 0, sizeof t);
+        memcpy(&t, data + head[0] + k * head[1], head[1] < sizeof t ? head[1] : sizeof t);
+        if (!t.player) continue;
+        t.crafts &= 0xffu;
+        for (int c = 0; c < 3; c++) {
+            if (t.teacher[c] > DRAWN_NAMES) t.teacher[c] = 0;
+            int at = t.teacher_place[c] - 1;
+            t.teacher_place[c] = at >= 0 && (uint32_t)at < places && where[at] >= 0 ? (uint16_t)(where[at] + 1) : 0;
+        }
+        soc_taught[n++] = t;
     }
 }
 
-static void soc_taught_add(uint64_t by, int job) {
+/* The player [by] was taught [job] by person i: kept with who it was. */
+static void soc_taught_add(uint64_t by, int job, int i) {
     uint32_t tag = soc_teach_tag(by);
-    int free_one = -1;
-    for (int k = 0; k < SOC_TAUGHT_MOST; k++) {
-        if (soc_taught[k].player == tag) {
-            soc_taught[k].crafts |= 1u << job;
-            return;
-        }
-        if (!soc_taught[k].player && free_one < 0) free_one = k;
-    }
-    if (free_one >= 0) soc_taught[free_one] = (SocTaught){tag, 1u << job};
+    int at = -1;
+    for (int k = 0; k < SOC_TAUGHT_MOST && at < 0; k++)
+        if (soc_taught[k].player == tag) at = k;
+    for (int k = 0; k < SOC_TAUGHT_MOST && at < 0; k++)
+        if (!soc_taught[k].player) at = k, soc_taught[k] = (SocTaught){.player = tag};
+    if (at < 0) return; /* no room: the oldest stay */
+    SocTaught* t = &soc_taught[at];
+    t->crafts |= 1u << job;
+    t->teacher[job - JOB_COOK] = (uint16_t)(1 + people[i].name % DRAWN_NAMES);
+    t->teacher_place[job - JOB_COOK] = people[i].home;
 }
 
 /* Person i just traded what their craft makes with the player [by]: after
@@ -2052,7 +2142,7 @@ static int society_craft_dealt(int i, uint64_t by) {
     int bit = 1 << (job - JOB_COOK);
     if (p->dealt < SOC_TEACH_DEALS || (p->taught & bit)) return -1;
     p->taught |= (uint8_t)bit;
-    soc_taught_add(by, job);
+    soc_taught_add(by, job, i);
     printf("blocks: a resident taught a player their craft (%d)\n", job);
     return job == JOB_COOK ? TALK_TEACH_COOK : job == JOB_GLASS ? TALK_TEACH_GLASS : TALK_TEACH_SMITH;
 }
@@ -2320,6 +2410,7 @@ static int society_need(int i) {
     if (order >= pl->homes * SOC_BEDS_HOUSE + SOC_BEDS_FIRE) lack[NEED_SHELTER] = 90;
     else if (order >= pl->homes * SOC_BEDS_HOUSE) lack[NEED_SHELTER] = 45;
     if (p->cold) lack[NEED_WARMTH] = 80 + p->cold;
+    if (pl->fire == SOC_FIRE_OUT && lack[NEED_WARMTH] < 95) lack[NEED_WARMTH] = 95; /* the village's fire, out: wood for it */
     if (pl->latrines * SOC_LATRINE_EACH < count) lack[NEED_HYGIENE] = 50 + 3 * p->trait[TRAIT_CAREFUL] + (p->sick ? 40 : 0);
     if (pl->comfort < count) lack[NEED_COMFORT] = 30 + (255 - p->mood) / 8;
     if (pl->lights * SOC_LIGHT_EACH < count) lack[NEED_SAFETY] = 30 + 3 * (15 - p->trait[TRAIT_BRAVE]);
@@ -2338,7 +2429,8 @@ static void society_need_wants(int i, int need, int* thing, int* n) {
     if (need == NEED_FOOD) *thing = soc_foods[p->likes % 4], *n = 3;
     else if (need == NEED_SHELTER) *thing = PLANKS, *n = 8; /* for the house going up */
     else if (need == NEED_WARMTH) {
-        if (p->trait[TRAIT_CAREFUL] >= 8) *thing = COAT, *n = 1;
+        if (soc_places[p->home - 1].fire == SOC_FIRE_OUT) *thing = WOOD, *n = 6; /* for the village's fire */
+        else if (p->trait[TRAIT_CAREFUL] >= 8) *thing = COAT, *n = 1;
         else *thing = WOOD, *n = 6; /* for the fire */
     } else if (need == NEED_COMFORT) {
         if (p->name % 2) *thing = WOOL, *n = 2; /* a blanket */

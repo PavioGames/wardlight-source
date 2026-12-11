@@ -33,7 +33,7 @@ class BlocksBackupTest {
         File(a.saveFile.path + ".mods/stones").mkdirs()
         File(a.saveFile.path + ".mods/stones/pack.txt").writeText("name = stones\n")
         val out = ByteArrayOutputStream()
-        val profile = BlocksBackup.Profile("Ana", "m", 4242L, byteArrayOf(7, 7))
+        val profile = BlocksBackup.Profile("Ana", "m", 4242L, byteArrayOf(7, 7), "uai,trem,a")
         assertEquals(2, BlocksBackup.write(out, fromDir, profile))
 
         val (toDir, to) = phone("new")
@@ -43,6 +43,7 @@ class BlocksBackupTest {
         assertEquals("m", read.profile?.voice)
         assertEquals(4242L, read.profile?.id)
         assertArrayEquals(byteArrayOf(7, 7), read.profile?.notebook)
+        assertEquals("uai,trem", read.profile?.words) // the player's words, the recognizer's (VoicePlayerWords)
         val came = to.list().associateBy { it.name }
         assertEquals(setOf("Vila", "Ação"), came.keys)
         assertArrayEquals(byteArrayOf(1, 2, 3), came.getValue("Vila").saveFile.readBytes())

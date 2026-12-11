@@ -174,4 +174,43 @@ class VoiceGrammarTest {
         // A click is not timed.
         assertEquals(VoiceSpeed.State(), VoiceSpeed.State().heard(0.2f, 5f, null))
     }
+
+    @Test
+    fun theListLivesByWhatIsSaidNow() {
+        val common = (1..900).map { "comum$it" }
+        val pt = VoiceGrammar.phrases(true, listOf("Marta"), listOf("tábua"), common, player = listOf("trem", "uai"), recent = listOf("farol", "aceso"))
+        val single = pt.filter { !it.contains(' ') && it != "[unk]" }
+        // Up to the most words; the intentions, the names and what is in hand always.
+        assertEquals(VoiceGrammar.LIVING_MOST, single.size)
+        assertTrue(pt.containsAll(listOf("obrigado", "marta", "tábua", "[unk]")))
+        // What was just said around, then the player's own, then the everyday ones, until it is full.
+        assertTrue(pt.indexOf("farol") < pt.indexOf("trem") && pt.indexOf("uai") < pt.indexOf("comum1"))
+        assertTrue("comum1" in pt && "comum900" !in pt)
+        // A small list keeps all of them.
+        val small = VoiceGrammar.phrases(true, emptyList(), emptyList(), listOf("água"), listOf("trem"), listOf("farol"))
+        assertTrue(small.containsAll(listOf("água", "trem", "farol")))
+        assertEquals(VoiceGrammar.json(small), VoiceGrammar.build(true, emptyList(), emptyList(), listOf("água"), listOf("trem"), listOf("farol")))
+    }
+
+    @Test
+    fun voskSaysHowSureItWas() {
+        val json = """{"result" : [{"conf" : 0.42, "end" : 0.6, "start" : 0.2, "word" : "oi"}, {"end" : 1.0, "start" : 0.7, "word" : "sim"}], "text" : "oi sim"}"""
+        val words = VoiceGrammar.timed(json)
+        assertEquals(listOf(0.42f, 1f), words.map { it.conf }) // none said: sure
+        assertTrue(!VoiceGrammar.unknown(json) && VoiceGrammar.unknown("""{"text" : "oi [unk]"}"""))
+    }
+
+    @Test
+    fun theFreeOneHearsAgainOnAFastDevice() {
+        var fast = VoiceSpeed.State().heard(2f, 0.1f, null).heard(2f, 0.1f, null)
+        assertTrue(fast.keepsUp && fast.free < 0f)
+        // Heard again with no list: only the free one's time counts, the list's stays.
+        fast = fast.heardFree(2f, 0.6f)
+        assertEquals(0.3f, fast.free, 1e-6f)
+        assertEquals(2, fast.says)
+        assertTrue(fast.keepsUp)
+        repeat(9) { fast = fast.heardFree(2f, 1.6f) }
+        assertTrue(!fast.keepsUp)
+        assertEquals(fast, fast.heardFree(0.2f, 9f))
+    }
 }

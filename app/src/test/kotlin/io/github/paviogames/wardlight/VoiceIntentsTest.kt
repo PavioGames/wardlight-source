@@ -40,11 +40,11 @@ class VoiceIntentsTest {
         val game = File("../game/voice_words.c").readText()
         val names = Regex("""enum \{(.*?)\};""", RegexOption.DOT_MATCHES_ALL).find(game)!!.groupValues[1]
             .lines().map { it.substringBefore("/*").trim().trimEnd(',') }.filter { it.startsWith("VOICE_") }
-        val kotlin = listOf("NONE", "GREET", "NAME", "HOW", "NEED", "WORK", "YES", "NO", "THANKS", "HUH")
+        val kotlin = listOf("NONE", "GREET", "NAME", "HOW", "NEED", "WORK", "YES", "NO", "THANKS", "HUH", "THINK")
         assertEquals(kotlin.map { "VOICE_$it" } + "VOICE_INTENTS", names)
         val values = listOf(
             VoiceIntents.NONE, VoiceIntents.GREET, VoiceIntents.NAME, VoiceIntents.HOW, VoiceIntents.NEED,
-            VoiceIntents.WORK, VoiceIntents.YES, VoiceIntents.NO, VoiceIntents.THANKS, VoiceIntents.HUH,
+            VoiceIntents.WORK, VoiceIntents.YES, VoiceIntents.NO, VoiceIntents.THANKS, VoiceIntents.HUH, VoiceIntents.THINK,
         )
         assertEquals(kotlin.indices.toList(), values)
         // The shared block's bytes (game/shared_io.h).
@@ -64,10 +64,11 @@ class VoiceIntentsTest {
                 .groupValues[1].let { Regex("<item>(.*?)</item>").findAll(it).map { m -> m.groupValues[1].substringBefore('|') }.toSet() }
             val kinds = SurvivorLines.KINDS
             // The society's needs follow huh (their lines are theirs); then the words learned and known by ear.
-            val spoken = listOf("learn", "known", "far") // by ear, and in the world
+            val spoken = listOf("learn", "known", "far", "think") // by ear, in the world, and "hm?" while heard again
             val answers = kinds.subList(kinds.indexOf("name"), kinds.indexOf("huh") + 1) + spoken
             assertEquals(dir, answers.toSet(), items)
-            assertEquals(spoken, kinds.subList(kinds.indexOf("learn"), kinds.indexOf("far") + 1)) // the society's come after
+            assertEquals(spoken.dropLast(1), kinds.subList(kinds.indexOf("learn"), kinds.indexOf("far") + 1)) // the society's come after
+            assertEquals(kinds.indexOf("teach_smith") + 1, kinds.indexOf("think")) // "hm?", added after the teachers; the society's fire and taken follow it
         }
     }
 

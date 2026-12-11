@@ -20,7 +20,14 @@ import java.util.zip.ZipOutputStream
  * (nothing reaches outside the worlds' folder) and at most [MOST_BYTES].
  */
 object BlocksBackup {
-    data class Profile(val name: String, val voice: String, val id: Long, val notebook: ByteArray?)
+    data class Profile(
+        val name: String,
+        val voice: String,
+        val id: Long,
+        val notebook: ByteArray?,
+        /** The words the recognizer learned of the player ([VoicePlayerWords.text]), commas between: "" none, or a file from before them. */
+        val words: String = "",
+    )
 
     /** What a file brought: how many worlds, and its profile (applied by the caller, if wanted). */
     data class Read(val worlds: Int, val profile: Profile?)
@@ -51,6 +58,8 @@ object BlocksBackup {
                     append("name=").append(BlocksProfile.clean(profile.name).replace("\\", "")).append('\n')
                     append("voice=").append(if (profile.voice == "m") "m" else "f").append('\n')
                     append("id=").append(profile.id).append('\n')
+                    val words = VoicePlayerWords.parse(profile.words)
+                    if (words.isNotEmpty()) append("words=").append(words.joinToString(",")).append('\n')
                 }
                 zip.putNextEntry(ZipEntry(PROFILE))
                 zip.write(text.toByteArray(Charsets.UTF_8))
@@ -135,7 +144,8 @@ object BlocksBackup {
             val profile = profileText?.let { text ->
                 val p = text.lines().mapNotNull { line -> line.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] } }.toMap()
                 val id = p["id"]?.toLongOrNull()?.takeIf { it > 0 } ?: return@let null
-                Profile(BlocksProfile.clean(p["name"].orEmpty()), if (p["voice"] == "m") "m" else "f", id, notebook)
+                Profile(BlocksProfile.clean(p["name"].orEmpty()), if (p["voice"] == "m") "m" else "f", id, notebook,
+                    VoicePlayerWords.parse(p["words"].orEmpty()).joinToString(","))
             }
             return Read(worlds, profile)
         } finally {

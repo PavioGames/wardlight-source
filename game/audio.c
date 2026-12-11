@@ -9,9 +9,13 @@
 /* The sounds' files, under sfx/ (see Sound files), are named in sounds.c
  * (sound_names): <name>.ogg, or takes <name>_1.ogg to _4.ogg that take turns. */
 /* What plays when a file-only sound is missing: a made-up one, or -1 for silence. */
-static const signed char sound_stand_in[SOUNDS - MADE_SOUNDS] = {
+static const signed char sound_stand_in[] = {
     SND_BREAK, SND_PLACE, -1, SND_PLACE, SND_BREAK, SND_BREAK, SND_BREAK, SND_STEP, -1, -1, SND_BREAK, -1, -1, -1, -1,
-    -1, -1, SND_BREAK, -1, -1, -1, -1, SND_CHIRP, -1, -1, -1, SND_PLACE, -1, -1};
+    -1, -1, SND_BREAK, -1, -1, -1, -1, SND_CHIRP, -1,
+    SND_PLACE, /* recorder: its button's click */
+    SND_PLACE, /* paper */
+    -1, -1};
+_Static_assert(sizeof sound_stand_in == SOUNDS - MADE_SOUNDS, "a stand-in (or -1) for each sound that is only a file");
 #define TAKES 4
 
 /* A sound's samples, mono at the ring's rate, in 16 bits: SAMPLE_ONE is
@@ -95,7 +99,7 @@ static struct {
     Loop loops[LOOPS];
     Sound speech; /* a voice reading a note, from a file */
     int speech_pos;
-    int speech_token; /* a phone's voice message: the press of play it answers (0: not one) */
+    int speech_token; /* a recorder's voice: the press of play it answers (0: not one) */
     pthread_mutex_t lock;
     pthread_t thread;
     volatile int running;
@@ -496,7 +500,7 @@ static void* audio_thread(void* unused) {
  *   sfx/campfire.ogg, ambient/<name>.ogg  the loops of loop_files
  *   player/f/, player/m/  the protagonist, in the profile's voice
  *   voice/note<N>_voz.ogg  read aloud when note N is picked up in the world
- *   voice/<name>.ogg   a phone's voice message, when its play is pressed
+ *   voice/<name>.ogg   a note read aloud, or a recorder's voice when its play is pressed
  * The list and what each is for: assets/README.md. Without the folder or a
  * file, the first sounds and the wind are made up, and the rest are silent. */
 static const char* media_dir;
@@ -566,17 +570,13 @@ static int load_sound(const char* name, Sound* out) {
     return 1;
 }
 
-/* Reads a note aloud, if it has a recording; decoded on its own thread so
- * the game does not stop for it. */
-/* Voices reading a note: a paper's reading (voice/note<N>_voz.ogg); a
- * phone's messages wait for their play (play_voice).
+/* Voices reading a note: a paper read by whoever wrote it
+ * (voice/note<N>_voz.ogg; the words are Portuguese, so only when the game
+ * is); an Altamar recorder waits for its play to be pressed (play_voice,
+ * voice/note<N>_recorder.ogg); and the reunion's lines.
  * Decoded on a thread of their own, so the game does not stop for them;
  * a new note or closing it (stop_speech) ends the queue. */
-static const char* const phone_voices[][5] = {
-    [2] = {"note2_caio_1", "note2_caio_2", "note2_mae_1", "note2_mae_2", NULL},
-    [4] = {"note4_jorge_1", "note4_marta_1", "note4_bia_1", NULL},
-    [6] = {"note6_lucas_1", "note6_lucas_2", "note6_lucas_3", "note6_lucas_4", NULL},
-};
+static int lang_pt; /* screens.c's (the same object in the one unit): the game in Portuguese */
 static volatile int speech_generation; /* a new reading or a stop cancels the old one */
 
 static void* speech_thread(void* arg) {
@@ -587,9 +587,10 @@ static void* speech_thread(void* arg) {
         names[0] = "reunion_caio_mae_1";
         names[1] = "reunion_caio_mae_2";
         names[2] = "reunion_caio_mae_3";
-    } else if (note < (int)(sizeof phone_voices / sizeof phone_voices[0]) && phone_voices[note][0]) {
-        return NULL; /* a phone's voice messages wait for their play to be pressed (play_voice) */
+    } else if (is_recorder_note(note)) {
+        return NULL; /* a recorder plays when its play is pressed (play_voice) */
     } else {
+        if (!lang_pt) return NULL;
         snprintf(paper, sizeof paper, "note%d_voz", note);
         names[0] = paper;
     }
@@ -640,10 +641,10 @@ static void stop_speech(void) {
 }
 
 /* ---- Voice messages ------------------------------------------------------
- * On a phone, a voice message plays when its bubble's play is pressed: the
- * app or the game's own screen names it (voice/<name>.ogg) and counts the
- * press; the voice takes the speech channel, and the frame reports how far
- * it has gone (voice_state) so the bubble's dot can move. */
+ * An Altamar recorder plays when its play is pressed: the app or the game's
+ * own screen names it (voice/<name>.ogg) and counts the press; the voice
+ * takes the speech channel, and the frame reports how far it has gone
+ * (voice_state) so the recorder's line can move. */
 static int voice_name_ok(const char* name) {
     if (!name[0]) return 0;
     for (const char* c = name; *c; c++)
@@ -993,11 +994,6 @@ static void stop_audio(void) {
            audio.started, audio.faint, audio.stolen, audio.mixed ? audio.mix_ms / ((double)audio.mixed / audio.rate) : 0, audio.mixed ? decode_ms / ((double)audio.mixed / audio.rate) : 0);
 }
 
-/* Notes that are phones: their chat has audio messages (phone_voices). */
-static int is_phone_note(int note) {
-    return note >= 0 && note < (int)(sizeof phone_voices / sizeof phone_voices[0]) && phone_voices[note][0];
-}
-
 static int hum_plays(void) { return audio.loops[LOOP_HUM].file[0] != 0; } /* even while its samples are let go of */
 
 /* How loud each loop should be now (the mixer eases to it), from where the
@@ -1018,11 +1014,22 @@ static void set_loops(const Player* p, int is_night, int sheltered, int stations
     float inside = sheltered ? 0.35f : 1.0f, world = !in_world ? 0 : inside * (1 - mist);
     /* Birds at dawn: from just before sunrise until the sun is up a while. */
     float dawn = day_time > 0.2f && day_time < 0.45f ? smooth01(-0.15f, 0.0f, sun) * (1 - smooth01(0.3f, 0.55f, sun)) : 0;
+    /* The silence before: the night's small sounds stop when a pack is near
+     * (all of them while it prowls or stalks), before anything is seen. */
+    float hush = 0;
+    for (int i = 0; i < MAX_NIGHT && !away; i++) {
+        const Creature* c = &night[i];
+        if (!c->alive || c->kind != KIND_NIGHT) continue;
+        float cx = c->x - p->x, cz = c->z - p->z, d2 = cx * cx + cz * cz;
+        int prowls = c->hunting == HUNT_BAIT || c->hunting == HUNT_HIDE || (c->hunting == HUNT_YES && c->warn > 0);
+        if (d2 < 40 * 40 && prowls) hush = 1;
+        else if (d2 < 30 * 30 && hush < 0.6f) hush = 0.6f;
+    }
     audio.loops[LOOP_WIND].target = away ? 0.15f : in_lab ? 0.06f : in_ante ? 0.0f : 0.5f * inside;
-    audio.loops[LOOP_INSECTS].target = is_night ? 0.35f * world : 0;
-    audio.loops[LOOP_DAWN].target = 0.4f * dawn * world;
+    audio.loops[LOOP_INSECTS].target = is_night ? 0.35f * world * (1 - hush) : 0;
+    audio.loops[LOOP_DAWN].target = 0.4f * dawn * world * (1 - hush);
     audio.loops[LOOP_WATER].target = fminf(1, water / 6.0f) * 0.45f * world;
-    audio.loops[LOOP_LEAVES].target = fminf(1, leaves / 10.0f) * (is_night ? 0.15f : 0.3f) * world;
+    audio.loops[LOOP_LEAVES].target = fminf(1, leaves / 10.0f) * (is_night ? 0.15f : 0.3f) * world * (1 - hush);
     audio.loops[LOOP_MIST].target = away ? 0.25f : 0.55f * mist;
     audio.loops[LOOP_OTHER_SIDE].target = away ? 0.5f * inside : 0;
     /* The way back hums: louder the nearer it is. In the world the Light's

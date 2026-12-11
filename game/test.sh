@@ -97,6 +97,18 @@ run() {
 run "new world, OpenGL 3.3" WARDLIGHT_SAVE="$work/gl.hpbw"
 [ -s "$work/gl.hpbw" ] || { echo "test.sh: the world was not saved" >&2; exit 1; }
 run "saved world again" WARDLIGHT_SAVE="$work/gl.hpbw"
+# A phone with the app's own screens (no HEADLESS_SCREENS): the game still
+# knows its language from what the app says, or a note is never read aloud.
+run "the app's screens in Portuguese" HEADLESS_FRAMES=5 WARDLIGHT_SYSTEM_LANG=pt WARDLIGHT_LANG_CHOICE=system WARDLIGHT_SAVE="$work/lang-app.hpbw"
+grep -qx 'blocks: language pt' "$work/the app's screens in Portuguese.log" || {
+    echo "test.sh: with the app's screens, the game does not know it is in Portuguese" >&2
+    exit 1
+}
+run "the app's screens, English chosen" HEADLESS_FRAMES=5 WARDLIGHT_SYSTEM_LANG=pt WARDLIGHT_LANG_CHOICE=en WARDLIGHT_SAVE="$work/lang-app.hpbw"
+grep -qx 'blocks: language en' "$work/the app's screens, English chosen.log" || {
+    echo "test.sh: with the app's screens, English chosen over a Portuguese phone is not kept" >&2
+    exit 1
+}
 if grep -q 'not a valid saved world' "$work/saved world again.log"; then
     echo "test.sh: the game did not open its own save" >&2
     exit 1

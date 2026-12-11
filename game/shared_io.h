@@ -124,7 +124,7 @@ typedef struct {
     /* Written by the game. */
     int16_t base_counts[48];  /* in palette order: the bag and the chests of the base, what recipes and building use */
     int16_t chest_counts[48]; /* in palette order: what the open chest holds */
-    /* Written by the app (or the game's own note screen): a phone's voice message. */
+    /* Written by the app (or the game's own note screen): a recorder's voice. */
     int32_t voice_plays;   /* incremented to play voice/<voice_name>.ogg; 0 stops nothing */
     char voice_name[32];   /* letters, digits and _ only */
     int32_t voice_stops;   /* incremented to stop it */
@@ -336,6 +336,7 @@ _Static_assert(offsetof(SharedIo, move_seq) == 804 && offsetof(SharedIo, host_wo
 #define STORY_AWAY 8      /* on the other side */
 #define STORY_AIM_PICKUP 16 /* the crosshair is on something lying on the ground */
 #define STORY_AIM_SURVIVOR 32 /* the crosshair is on a survivor: the break action talks */
+#define STORY_STUMBLED 64 /* someone in this world saw a Coletor stumble (the hidden achievement): from then on */
 
 #define SURVIVAL_NEAR_KILN 1     /* a kiln within reach: its recipes can be made */
 #define SURVIVAL_NEAR_STOVE 2

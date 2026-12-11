@@ -29,7 +29,9 @@
  *     replace(system)                  turn a base system off, to make it in the script
  *
  *   Settings: "hunger" and "cold" (how fast food and warmth drop, 1 is
- *   normal), "walk" (speed, 1 is normal), "jump" (1 is normal).
+ *   normal), "walk" (speed, 1 is normal), "jump" (1 is normal),
+ *   "coletor_classic" (1: the Coletores walk as they first did, a point
+ *   that bumps into what is in its way and finds no way round it).
  *   Systems: "hunger", "cold" (the script keeps food or warmth itself).
  *
  * In Lua things are names ("stone", "glow_stone"); in Wasm their numbers
@@ -50,7 +52,7 @@
 
 /* What scripts change in the base game. */
 static float script_hunger = 1, script_cold = 1, script_walk = 1, script_jump = 1;
-static int script_no_hunger, script_no_cold;
+static int script_no_hunger, script_no_cold, script_coletor_classic;
 /* What a script says goes to the screen through this (the player it acts
  * for is me, seats.c). */
 static void (*script_say)(const char* text);
@@ -98,6 +100,7 @@ static void api_setting(const char* name, float v) {
     else if (!strcmp(name, "cold")) script_cold = v;
     else if (!strcmp(name, "walk")) script_walk = v;
     else if (!strcmp(name, "jump")) script_jump = v;
+    else if (!strcmp(name, "coletor_classic")) script_coletor_classic = v >= 0.5f;
 }
 
 static void api_replace(const char* system) {

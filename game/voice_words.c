@@ -18,6 +18,7 @@ enum {
     VOICE_NO,     /* turning it down */
     VOICE_THANKS, /* thank you */
     VOICE_HUH,    /* something said that matched none of these */
+    VOICE_THINK,  /* not sure what was said: "hm?" while it is heard again */
     VOICE_INTENTS
 };
 

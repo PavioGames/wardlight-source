@@ -58,11 +58,11 @@ static const NetField fields_seat[] = {
     NF(Seat, heard.trade), NF(Seat, heard.temper), NF(Seat, heard.belief), NF(Seat, heard.request), NF(Seat, heard.offer), NF(Seat, heard.word),
     NF(Seat, heard_count), NF(Seat, calm), NF(Seat, wake_in), NF(Seat, base_yaw), NF(Seat, base_pitch), NF(Seat, rate_yaw),
     NF(Seat, rate_pitch), NF(Seat, seen_breaks), NF(Seat, seen_places), NF(Seat, seen_crafts), NF(Seat, seen_deals),
-    NF(Seat, seen_cuts), NF(Seat, seen_heard), NF(Seat, seen_voice), NF(Seat, chest_open), NF(Seat, seen_chest_moves), NF(Seat, seen_chest_closes),
+    NF(Seat, seen_cuts), NF(Seat, seen_heard), NF(Seat, seen_voice), NF(Seat, thought_kind), NF(Seat, thought_index), NF(Seat, chest_open), NF(Seat, seen_chest_moves), NF(Seat, seen_chest_closes),
     NF(Seat, jump_was), NF(Seat, in_water), NF(Seat, was_in_water), NF(Seat, step_timer), NF(Seat, step_variant),
     NF(Seat, dig_x), NF(Seat, dig_y), NF(Seat, dig_z), NF(Seat, dig_blows), NF(Seat, dig_need), NF(Seat, aiming_note),
     NF(Seat, aiming_pickup), NF(Seat, aiming_survivor), NF(Seat, sheltered), NF(Seat, stations), NF(Seat, shelter_timer),
-    NF(Seat, pick_x), NF(Seat, pick_z), NF(Seat, cold_rate), NF(Seat, buzzed), NF(Seat, breath_wait), NF(Seat, call_wait),
+    NF(Seat, pick_x), NF(Seat, pick_z), NF(Seat, cold_rate), NF(Seat, breath_wait), NF(Seat, call_wait),
     NF(Seat, drag_wait), NF(Seat, hum), NF(Seat, shiver_wait), NF(Seat, belly_wait), NF(Seat, prev_warmth),
     NF(Seat, prev_food), NF(Seat, prev_sun), NF(Seat, prev_mist), NF(Seat, away_time), NF(Seat, prev_hunting),
     NF(Seat, prev_sheltered), NF(Seat, prev_stations), NF(Seat, prev_needs), NF(Seat, prev_notes), NF(Seat, prev_lit),
@@ -93,7 +93,8 @@ static const NetField fields_creature[] = {
     NF(Creature, speed), NF(Creature, timer), NF(Creature, phase), NF(Creature, on_ground), NF(Creature, color),
     NF(Creature, kind), NF(Creature, alive), NF(Creature, hp), NF(Creature, flee), NF(Creature, cooldown),
     NF(Creature, check), NF(Creature, stun), NF(Creature, hunting), NF(Creature, prey), NF(Creature, pack), NF(Creature, slot),
-    NF(Creature, warn), NF(Creature, startled), NF(Creature, animal), NF(Creature, grows),
+    NF(Creature, warn), NF(Creature, startled), NF(Creature, animal), NF(Creature, grows), NF(Creature, hidden), NF(Creature, hide_to),
+    NF(Creature, leaving),
 };
 
 static const NetField fields_survivor[] = {
@@ -102,7 +103,8 @@ static const NetField fields_survivor[] = {
     NF(Survivor, body.on_ground), NF(Survivor, body.color), NF(Survivor, body.kind), NF(Survivor, body.alive),
     NF(Survivor, body.hp), NF(Survivor, body.flee), NF(Survivor, body.cooldown), NF(Survivor, body.check),
     NF(Survivor, body.stun), NF(Survivor, body.hunting), NF(Survivor, body.prey), NF(Survivor, body.pack), NF(Survivor, body.slot),
-    NF(Survivor, body.warn), NF(Survivor, body.startled), NF(Survivor, body.animal), NF(Survivor, body.grows), NF(Survivor, who), NF(Survivor, beacon),
+    NF(Survivor, body.warn), NF(Survivor, body.startled), NF(Survivor, body.animal), NF(Survivor, body.grows), NF(Survivor, body.hidden),
+    NF(Survivor, body.hide_to), NF(Survivor, body.leaving), NF(Survivor, who), NF(Survivor, beacon),
     NF(Survivor, slot), NF(Survivor, name), NF(Survivor, trade), NF(Survivor, temper), NF(Survivor, belief),
     NF(Survivor, child), NF(Survivor, arriving), NF(Survivor, greeted), NF(Survivor, seen_lit), NF(Survivor, talks),
     NF(Survivor, pause), NF(Survivor, tx), NF(Survivor, tz), NF(Survivor, face), NF(Survivor, talk_hold),

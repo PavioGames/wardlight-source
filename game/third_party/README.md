@@ -59,3 +59,13 @@ them and without a few swear and foreign words.
 | Data | Source | License |
 |---|---|---|
 | `common-pt.txt` (600 words, SHA-256 `058b3663...`) | FrequencyWords by Hermit Dave, `content/2018/pt_br/pt_br_50k.txt` (from OpenSubtitles), https://github.com/hermitdave/FrequencyWords, commit `525f9b56`, SHA-256 `a61d6f2e...` | CC BY-SA 4.0 (the list made from it too, as its header says); CC BY-SA 4.0 may be taken into GPL-3.0 work. The repository's code is MIT; none of it is used. |
+
+The voices that read the notes and say the protagonist's hints (in
+`assets/`, outside the open repository) are made on a PC by
+`game/tools/voice_notes.py`, with the same Piper voice; nothing of these
+tools goes in the game.
+
+| Tool | What | Source | License |
+|---|---|---|---|
+| `sherpa-onnx` 1.12.26 (Python) | Runs the Piper voice | https://github.com/k2-fsa/sherpa-onnx | Apache-2.0 |
+| `pyworld` 0.3.5 | The WORLD vocoder (Masanori Morise), to make each person's voice from the one voice: its pitch, its resonances, its breath | https://github.com/JeremyCCHsu/Python-Wrapper-for-World-Vocoder | MIT (the wrapper); WORLD itself modified BSD |

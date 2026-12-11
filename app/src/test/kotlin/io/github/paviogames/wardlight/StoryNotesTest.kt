@@ -13,10 +13,10 @@ class StoryNotesTest {
 
     @Test
     fun kindsMatchTheGame() {
-        // The game places the notes and draws papers and phones differently.
+        // The game places the notes and draws papers and recorders differently.
         val source = File("../game/ruins.c").readText() + File("../game/save.c").readText()
         val table = Regex("""note_kind\[NOTES\] = \{([^}]*)\}""").find(source)!!.groupValues[1]
-        val kinds = Regex("NOTE_(PAPER|PHONE)").findAll(table).map { it.groupValues[1] }.toList()
+        val kinds = Regex("NOTE_(PAPER|RECORDER)").findAll(table).map { it.groupValues[1] }.toList()
         assertEquals(StoryNotes.ALL.map { it.kind.name }, kinds)
         val count = Regex("""#define NOTES (\d+)""").find(source)!!.groupValues[1].toInt()
         assertEquals(StoryNotes.ALL.size, count)
@@ -31,8 +31,7 @@ class StoryNotesTest {
             val strings = File("src/main/res/$dir/strings.xml").readText()
             for (note in StoryNotes.ALL) {
                 assertTrue("$dir: title of ${note.id}", strings.contains("name=\"story_note_${note.id}_title\""))
-                val body = if (note.kind == StoryNotes.Kind.PAPER) "string name=\"story_note_${note.id}_text\"" else "string-array name=\"story_note_${note.id}_chat\""
-                assertTrue("$dir: words of ${note.id}", strings.contains(body))
+                assertTrue("$dir: words of ${note.id}", strings.contains("string name=\"story_note_${note.id}_text\""))
             }
         }
     }
@@ -44,27 +43,26 @@ class StoryNotesTest {
     }
 
     @Test
-    fun phoneMessagesSplitSenderAndText() {
-        assertEquals("" to "mom where are u", StoryNotes.message("|mom where are u"))
-        assertEquals("Mom" to "Caio?", StoryNotes.message("Mom|Caio?"))
-        assertEquals("" to "no bar", StoryNotes.message("no bar"))
+    fun theAltamarLeftRecordersAndThePeopleHereLeftPaper() {
+        // The Altamar's team (the station, the towers, the Return Post) speak on recorders.
+        assertEquals(listOf(3, 9, 10, 11), StoryNotes.ALL.filter { it.kind == StoryNotes.Kind.RECORDER }.map { it.id })
+        assertEquals("note3_recorder", StoryNotes.recording(StoryNotes.of(3)!!))
+        assertEquals(null, StoryNotes.recording(StoryNotes.of(0)!!))
     }
 
     @Test
-    fun voiceMessagesNameTheirFileAndKeepTheirWords() {
-        assertEquals("note2_mae_1" to "Filho, escuta.", StoryNotes.voice("~note2_mae_1~Filho, escuta."))
-        assertEquals(null, StoryNotes.voice("mãe cadê vc"))
-        assertEquals(null, StoryNotes.voice("~../x~no paths")) // only letters, digits and _
-        assertEquals(null, StoryNotes.voice("~no end"))
-    }
-
-    @Test
-    fun everyVoiceMessageHasItsFile() {
-        // The open repository has no sound files: nothing to check there.
-        org.junit.Assume.assumeTrue(File("../assets/audio").isDirectory)
+    fun noPhonesInThisWorld() {
+        // A world before industry: the people here have no phones, nor Wi-Fi.
         for (dir in listOf("values", "values-pt-rBR")) {
-            val names = Regex("~([a-z0-9_]+)~").findAll(File("src/main/res/$dir/strings.xml").readText()).map { it.groupValues[1] }
-            for (name in names) assertTrue("$dir: $name", File("../assets/audio/voice/$name.ogg").isFile)
+            val strings = File("src/main/res/$dir/strings.xml").readText()
+            for (name in Regex("""name="(story_note_\d+_\w+|surv_line_\w+)"""").findAll(strings).map { it.groupValues[1] }) {
+                val start = strings.indexOf("name=\"$name\"")
+                val end = strings.indexOf("</string", start)
+                val words = strings.substring(start, end).lowercase()
+                for (modern in listOf("phone", "celular", "wi-fi", "message", "mensagem")) {
+                    assertTrue("$dir: $name says $modern", !words.contains(modern))
+                }
+            }
         }
     }
 }

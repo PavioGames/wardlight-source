@@ -38,6 +38,9 @@ object VoiceIntents {
     const val THANKS = 8
     const val HUH = 9
 
+    /** Not sure what was said: the one spoken to says "hm?" while it is heard again (VoiceTalk, plan B). */
+    const val THINK = 10
+
     /** Or'd with an intention the player wrote for what was not understood aloud (game/voice.c, VOICE_WRITTEN). */
     const val WRITTEN = 0x80
 
@@ -195,7 +198,15 @@ class VoiceTalk(private val context: Context) {
      * else with the phone's voice at their pitch.
      */
     fun say(text: String, who: Int, name: Int) {
+        heardAround(text)
         if (!piper.say(text, who, name)) speak(text, pitchOf(who, name))
+    }
+
+    /** The words just said around the player, latest first: an answer is often in the words of what was said to them. */
+    @Volatile private var recent: List<String> = emptyList()
+
+    private fun heardAround(text: String) {
+        recent = (VoiceGrammar.clean(text).split(' ').filter { it.length > 1 } + recent).distinct().take(RECENT_MOST)
     }
 
     /**
@@ -205,6 +216,7 @@ class VoiceTalk(private val context: Context) {
      * the residents' voice is not there.
      */
     fun sayPlayer(say: PlayerTune.Say) {
+        heardAround(say.text)
         val (pitch, pace) = PlayerTune.voiceOf(say.voice)
         if (!piper.say(PlayerTune.parts(say.text, say.tones, say.level), pitch, pace, say.gain * PiperVolume.players)) speak(say.text, pitch)
     }
@@ -227,8 +239,8 @@ class VoiceTalk(private val context: Context) {
      * and the recognizer hears that same recording, so both hear it at once;
      * and, from the game's own recognizer, when each word was said ([Heard]).
      */
-    fun listen(onPartial: (String) -> Unit, onHeard: Heard, words: List<String> = emptyList()) {
-        if (!phoneHears && voskHears()) return listenVosk(onPartial, onHeard, words)
+    fun listen(onPartial: (String) -> Unit, onHeard: Heard, words: List<String> = emptyList(), onThink: (String) -> Unit = {}) {
+        if (!phoneHears && voskHears()) return listenVosk(onPartial, onHeard, words, onThink)
         if (!phoneHears || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return onHeard(VoiceIntents.NONE, null, null, null)
         // The phone's own recognizer hears everyday speech: what it heard goes to the other players as it is, without times.
         val r = recognizer ?: SpeechRecognizer.createOnDeviceSpeechRecognizer(context).also { recognizer = it }
@@ -285,14 +297,24 @@ class VoiceTalk(private val context: Context) {
     /**
      * Listening with the game's own recognizer ([VoskListener]), for
      * [words] besides the intentions (the survivors' names, the words the
-     * one spoken to knows): the recording goes to it as it comes, on any
-     * Android, and to the ear when the button is let go.
+     * one spoken to knows), with the list made for this say
+     * ([VoiceGrammar.build]): the recording goes to it as it comes, on any
+     * Android, and to the ear when the button is let go. When the list may
+     * have heard wrong ([VoiceDoubt]): a device fast enough hears the say
+     * again with no list (the one spoken to says "hm?" meanwhile,
+     * [onThink] with what the list heard), and what that heard and the
+     * list did not have becomes the player's ([VoicePlayerWords]); a slow
+     * one asks for it again, unless the words that meant something were
+     * heard surely.
      */
-    private fun listenVosk(onPartial: (String) -> Unit, onHeard: Heard, words: List<String>) {
+    private fun listenVosk(onPartial: (String) -> Unit, onHeard: Heard, words: List<String>, onThink: (String) -> Unit) {
         val v = vosk ?: VoskListener(context).also { vosk = it }
         recording?.stop()
         voskEnd?.invoke()
-        v.begin(VoiceGrammar.build(portuguese, emptyList(), words, VoiceGrammar.common(context, portuguese)), free = together && VoiceSpeed.keepsUp(context))
+        val listen = ++listens
+        val phrases = VoiceGrammar.phrases(portuguese, emptyList(), words, VoiceGrammar.common(context, portuguese), VoicePlayerWords.all(context), recent)
+        val listed = phrases.toHashSet()
+        v.begin(VoiceGrammar.json(phrases), free = together && VoiceSpeed.keepsUp(context))
         val rec = Recording.start(context, pipe = false, onChunk = { chunk, n -> v.accept(chunk, n, onPartial) })
             ?: return onHeard(VoiceIntents.NONE, null, null, null)
         recording = rec
@@ -302,14 +324,39 @@ class VoiceTalk(private val context: Context) {
             val pcm = rec.samples().takeIf { it.isNotEmpty() }
             if (recording === rec) recording = null
             v.end { said, free ->
+                if (listen != listens) return@end // spoken again meanwhile
                 // The residents hear by the list; the other players get the free hearing when there was one, everyday speech and all.
                 val text = said.text
                 val players = free?.takeIf { it.text.isNotEmpty() } ?: said.takeIf { it.text.isNotEmpty() }
+                val intent = if (text.isEmpty()) VoiceIntents.NONE else VoiceIntents.match(text)
                 // Nothing the recognizer knew: the ear may still know the sound (game/voice.c).
-                if (text.isEmpty()) onHeard(VoiceIntents.NONE, null, pcm, players) else onHeard(VoiceIntents.match(text), text, pcm, players)
+                fun heard(i: Int, t: String, s: VoiceTalk.Said?) = if (t.isEmpty()) onHeard(VoiceIntents.NONE, null, pcm, s) else onHeard(i, t, pcm, s)
+                // Heard with no list: understood by that, what it heard joins the player's words.
+                fun understood(again: VoiceTalk.Said) {
+                    VoicePlayerWords.learn(context, again.words.filter { it.conf >= VoiceDoubt.CONF_LEAST }.map { it.word }, listed)
+                    val i = VoiceIntents.match(again.text)
+                    heard(if (i != VoiceIntents.HUH || intent == VoiceIntents.NONE) i else intent, again.text, again)
+                }
+                when {
+                    pcm == null || !VoiceDoubt.unsure(said, pcm) -> heard(intent, text, players)
+                    free != null && free.text.isNotEmpty() -> understood(free) // played together on a fast device: already heard so
+                    VoiceSpeed.keepsUp(context) -> {
+                        onThink(text)
+                        v.hearAgain(pcm) { again ->
+                            if (listen != listens) return@hearAgain
+                            if (again != null && again.text.isNotEmpty()) understood(again) else heard(intent, text, players)
+                        }
+                    }
+                    // A slow device: "say that again?", unless the words that meant something were heard surely.
+                    intent != VoiceIntents.HUH && intent != VoiceIntents.NONE && said.words.all { it.conf >= VoiceDoubt.CONF_LEAST } -> heard(intent, text, players)
+                    else -> onHeard(VoiceIntents.NONE, text.ifEmpty { null }, pcm, players)
+                }
             }
         }
     }
+
+    /** Each say listened for: what is heard of an older one, once another has started, is dropped. */
+    private var listens = 0
 
     /** The player let go of the button: what was said so far is the whole of it. */
     fun stopListening() {
@@ -372,11 +419,26 @@ class VoiceTalk(private val context: Context) {
     @Volatile var together = false
 
     /** What goes to the other players of a say: its words, and when each was said (start and end in ms, two a word; null: unknown). */
-    class Said(val text: String, val times: IntArray?)
+    /**
+     * What a recognizer heard: its words, when each was said (start and end
+     * of each in turn, ms; null when not for each), each with how sure it
+     * was ([words]; empty without times), and whether it heard something it
+     * could not place ([unknown], "[unk]"): [VoiceDoubt] tells from them
+     * whether it may be wrong.
+     */
+    class Said(
+        val text: String,
+        val times: IntArray?,
+        val words: List<VoiceGrammar.TimedWord> = emptyList(),
+        val unknown: Boolean = false,
+    )
 
     companion object {
         /** From this cut of the game's memory on, the residents' voice is let go of when no conversation shows (game/memory.c, MEMORY_CUT_VOICE). */
         const val MEMORY_CUT_VOICE = 2
+
+        /** The words said around the player that the list takes ([listenVosk]), at most. */
+        const val RECENT_MOST = 40
 
         /** What the recognizer says when it cannot take a recording it is fed. */
         private val FEED_ERRORS = setOf(
@@ -525,6 +587,7 @@ fun VoiceButton(
     onHeard: Heard,
     modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
     words: () -> List<String> = { emptyList() },
+    onThink: (String) -> Unit = {},
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val noMic = androidx.compose.ui.res.stringResource(R.string.voice_no_mic)
@@ -536,6 +599,7 @@ fun VoiceButton(
     val currentListening by androidx.compose.runtime.rememberUpdatedState(onListening)
     val currentPartial by androidx.compose.runtime.rememberUpdatedState(onPartial)
     val currentWords by androidx.compose.runtime.rememberUpdatedState(words)
+    val currentThink by androidx.compose.runtime.rememberUpdatedState(onThink)
     androidx.compose.material3.Text(
         androidx.compose.ui.res.stringResource(if (held) R.string.voice_listening else R.string.voice_talk),
         color = androidx.compose.ui.graphics.Color.White,
@@ -559,7 +623,7 @@ fun VoiceButton(
                         held = false
                         currentListening(false)
                         currentHeard(intent, text, pcm, said)
-                    }, currentWords())
+                    }, currentWords(), onThink = { currentThink(it) })
                     tryAwaitRelease()
                     voice.stopListening() // the recognizer then gives what it heard
                 })
@@ -677,6 +741,12 @@ fun WorldVoice(
                 }
             },
             words = words,
+            onThink = { text -> // not sure what was said: the one spoken to says "hm?" while it is heard again
+                val (cast, drawn) = names()
+                chat.said = text.ifEmpty { null }
+                chat.byVoice = true
+                onSay(VoiceNames.target(text, cast, drawn), VoiceIntents.THINK, null, null)
+            },
         )
         val shown = if (chat.listening) chat.partial else if (now != 0L) chat.lastSaid else ""
         if (shown.isNotEmpty()) {

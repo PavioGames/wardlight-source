@@ -775,6 +775,22 @@ static struct {
 
 static int voice_missed_for(int i) { return voice_missed.to == i && play_seconds - voice_missed.at <= VOICE_MISSED_SECONDS; }
 
+/* Survivor i is not sure what the player said, and says "hm?" while the
+ * app hears it again (VOICE_THINK, less than a second): they turn to the
+ * player, learn nothing and keep what they had said before for what comes
+ * next (Seat.thought_kind). */
+static int voice_think(int i, float px, float pz) {
+    Survivor* s = &survivors[i];
+    if (me->heard.kind != TALK_THINK) {
+        me->thought_kind = me->heard.kind + 1;
+        me->thought_index = me->heard.index;
+    }
+    s->face = atan2f(px - s->body.x, -(pz - s->body.z));
+    s->talk_hold = 3;
+    say(i, TALK_THINK);
+    return TALK_THINK;
+}
+
 /* Survivor i hears the player say [intent] from (px, pz) and answers.
  * Returns the TALK_* kind of the answer, or -1 if nobody heard it (no such
  * survivor, too far, another place, or not an intention). What they answer
@@ -788,6 +804,12 @@ static int voice_heard(int i, int intent, float px, float pz, int is_night) {
     Survivor* s = &survivors[i];
     float dx = s->body.x - px, dz = s->body.z - pz;
     if (dx * dx + dz * dz > VOICE_FAR * VOICE_FAR) return -1;
+    if (intent == VOICE_THINK) return voice_think(i, px, pz);
+    if (me->thought_kind && me->heard.kind == TALK_THINK && me->heard.index == i) {
+        me->heard.kind = me->thought_kind - 1; /* the "hm?" over: what they had said before is answered */
+        me->heard.index = me->thought_index;
+    }
+    me->thought_kind = 0;
     if (intent == VOICE_GREET && !s->greeted) return talk_to(i, px, pz, is_night); /* the first word: their arrival */
     int need_said = talk_is_need(me->heard.kind); /* one of the society's needs (society.c) */
     if (intent == VOICE_YES && me->heard.index == i && (me->heard.kind == TALK_ASK || me->heard.kind == TALK_TRADE || need_said) &&
@@ -870,6 +892,7 @@ static int voice_listen(int i, int intent, const VoiceFrame* frames, const Voice
     Survivor* s = &survivors[i];
     float dx = s->body.x - px, dz = s->body.z - pz;
     if (dx * dx + dz * dz > VOICE_FAR * VOICE_FAR) return -1;
+    if (intent == VOICE_THINK) return voice_heard(i, intent, px, pz, is_night); /* only "hm?": nothing is learned */
     if (written) { /* the player wrote what they meant: what was missed means that */
         voice_missed_means(i, intent);
         return voice_heard(i, intent, px, pz, is_night);
@@ -958,6 +981,7 @@ static void step_voice(SharedIo* io, int is_night) {
     float dx = survivors[i].body.x - me->body.x, dz = survivors[i].body.z - me->body.z, d = sqrtf(dx * dx + dz * dz);
     int intent = io->voice_intent;
     if (d > (called ? VOICE_CALLED : VOICE_NEAR) && io->voice_to >= VOICE_TO_NAME) {
+        if (intent == VOICE_THINK) return; /* "come closer" waits for what was said */
         voice_too_far(i, me->body.x, me->body.z);
         return;
     }
@@ -967,7 +991,7 @@ static void step_voice(SharedIo* io, int is_night) {
                             me->body.z, is_night);
     else if (intent != VOICE_NONE)
         said = voice_heard(i, intent, me->body.x, me->body.z, is_night);
-    if (said >= 0) society_overheard(i, 0); /* whoever else stood near heard it: the society's to keep (society.c, Talk) */
+    if (said >= 0 && said != TALK_THINK) society_overheard(i, 0); /* whoever else stood near heard it: the society's to keep (society.c, Talk) */
 }
 
 /* ---- Between the survivors ------------------------------------------------ */

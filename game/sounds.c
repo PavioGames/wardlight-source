@@ -12,7 +12,7 @@ enum { SND_STEP, SND_STEP2, SND_BREAK, SND_PLACE, SND_JUMP, SND_SPLASH, SND_CHIR
        SND_BREAK_STONE = MADE_SOUNDS, SND_CRAFT, SND_CRAFT_FAIL, SND_PICKUP, SND_PICK_STONE, SND_AXE_WOOD, SND_HAND_HIT,
        SND_NO_TOOL, SND_KNIFE_WOOD, SND_SAW, SND_HIT, SND_EAT_BERRIES, SND_COOK, SND_FRY, SND_COAT, SND_CREATURE,
        SND_CREATURE_HURT, SND_GLASS_BREAK, SND_NOC_BREATH, SND_NOC_NOTICE, SND_NOC_DRAG, SND_NOC_FADE, SND_BEACON_ON,
-       SND_RIFT_CLOSE, SND_PHONE_BUZZ, SND_PHONE_AUDIO, SND_PAPER, SND_ACHIEVEMENT, SND_SURVIVOR_ARRIVES, SOUNDS };
+       SND_RIFT_CLOSE, SND_RECORDER, SND_PAPER, SND_ACHIEVEMENT, SND_SURVIVOR_ARRIVES, SOUNDS };
 
 /* The protagonist's own sounds and the short hint lines they say. */
 enum { PS_GRAB, PS_STRUGGLE, PS_FREE, PS_TAKEN, PS_WAKE_OTHER, PS_BACK, PS_HURT, PS_FAINT, PS_EAT, PS_SHELTER, PS_WAKE,
@@ -26,7 +26,7 @@ static const char* const sound_names[SOUNDS] = {
     "step", "step2", "break", "place", "jump", "splash", "chirp", "break_stone", "craft", "craft_fail", "pickup",
     "pick_stone", "axe_wood", "hand_hit", "no_tool", "knife_wood", "saw", "hit", "eat_berries", "cook", "fry", "coat",
     "creature", "creature_hurt", "glass_break", "noc_breath", "noc_notice", "noc_drag", "noc_fade", "beacon_on",
-    "rift_close", "phone_buzz", "phone_audio", "paper", "achievement", "survivor_arrives"};
+    "rift_close", "recorder", "paper", "achievement", "survivor_arrives"};
 static const char* const player_sound_names[PLAYER_SOUNDS] = {"grab", "struggle", "free", "taken", "wake_other",
                                                               "back", "hurt", "faint", "eat", "shelter", "wake", "cold",
                                                               "warm", "hungry"};
@@ -40,9 +40,8 @@ static void play_player(int which, float gain); /* PS_* */
 static int has_player_sound(int which);    /* the protagonist's voice has that sound */
 static void say_hint(int which, double again); /* HINT_*, unless said in the last [again] seconds */
 static double hint_silence(void);          /* seconds since the protagonist last said a hint */
-static void read_note_aloud(int note);     /* the note or the phone's messages, in a voice (or SPEECH_REUNION) */
+static void read_note_aloud(int note);     /* a paper read in its writer's voice (or SPEECH_REUNION) */
 #define SPEECH_REUNION 240                 /* read_note_aloud: Caio and his mother meeting again */
-static int is_phone_note(int note);        /* a phone, with voice messages */
 static int hum_plays(void);                /* the hum of the way back has its own sound going */
 
 /* Whoever has other players in the game (net.c) hears of each sound that

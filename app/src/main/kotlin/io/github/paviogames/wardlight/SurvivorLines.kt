@@ -34,12 +34,21 @@ object SurvivorLines {
         "craft_heat",
         // A resident teaching a player how their craft is done, after the third trade (game/society.c, Crafts).
         "teach_cook", "teach_glass", "teach_smith",
+        // Not sure what the player said aloud: "hm?" while it is heard again (game/voice.c, VoiceTalk.kt).
+        "think",
+        // How a village explains those taken at night, by what it saw (game/society.c): the mist, or monsters in it.
+        "taken_mist", "taken_monsters",
+        // What a village's people say of its great fire (game/works.c): lit, or out for want of wood.
+        "fire_lit", "fire_out",
     )
 
     val HUH = KINDS.indexOf("huh")
 
     /** Lines that are no deal, even from someone with one open: "come closer", and what they heard a player do. */
-    val NO_DEAL = setOf("far", "gossip", "gossip_help", "gossip_told", "gossip_told_help").map { KINDS.indexOf(it) }.toSet()
+    val NO_DEAL = setOf("far", "gossip", "gossip_help", "gossip_told", "gossip_told_help", "think").map { KINDS.indexOf(it) }.toSet()
+
+    /** "Hm?": not sure what the player said, while it is heard again; the answer follows it. */
+    val THINK = KINDS.indexOf("think")
 
     /**
      * A line said aside, to another resident (the society's TALK_ASIDE in

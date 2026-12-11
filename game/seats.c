@@ -77,6 +77,10 @@ typedef struct {
     int seen_cuts;
     int seen_heard; /* survivors' lines already passed on (heard_count) */
     int seen_voice; /* io's voice_says already answered (voice.c) */
+    /* What the one they spoke to had said before a "hm?" (TALK_THINK): its
+     * kind + 1 and who (0: none), so that what is understood after it
+     * answers that, a "yes" to the trade they had offered too (voice.c). */
+    int thought_kind, thought_index;
     int chest_open; /* the chest whose screen is up (storage.c), or -1 */
     int seen_chest_moves, seen_chest_closes;
     int jump_was;
@@ -92,7 +96,6 @@ typedef struct {
     float cold_rate; /* warmth gained (or lost) per second */
 
     /* Waits between sounds, and what the last step saw, for the hints. */
-    uint32_t buzzed; /* bit n: phone n already buzzed */
     float breath_wait, call_wait, drag_wait, hum, shiver_wait, belly_wait;
     float prev_warmth, prev_food, prev_sun, prev_mist, away_time;
     int prev_hunting, prev_sheltered, prev_stations, prev_needs, prev_notes, prev_lit, prev_away;

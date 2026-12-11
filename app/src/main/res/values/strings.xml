@@ -344,33 +344,33 @@
     <string name="story_note_0_text">They come with the mist and the dark. Whether they are one with the mist, or use it at night to hide from the light, we don’t know. The only thing those still alive know is that they don’t stop once they find you. They are clever, and they will do anything to drag you away. Where to? We have no idea either.\n\nAll we know is that they don’t seem to eat human flesh. So why take survivors and drag them to wherever their lair is? Again, we don’t know. The why is a frightening mystery. They take any living thing they find and drag it through the mist.\n\nThey are hard to kill. If you see one, don’t try to fight: just run. That is the last desperate thing you can do to save your life. It is how I lived long enough to write this for those who will come here.\n\nAnd know this: if you are reading it, I am probably already dead.</string>
     <string name="story_note_1_title">Mrs. Lurdes’s notebook</string>
     <string name="story_note_1_text">Day 3. The ones from the mist came back. My mother used to say the end would come with fire, but it came with mist. I left the candle burning in the window. Someone will see it.\n\nDay 5. The neighbours left down the road. I am staying. This house has been mine for forty years.\n\nDay 6. The mist touched the window today. The candle flickered but did not go out. They stood outside, watching. They don’t come in where there is light and a closed door. Not yet.\n\nDay 9. The candles are gone.</string>
-    <string name="blocks_voice_play">Play voice message</string>
-    <string name="blocks_voice_stop">Stop voice message</string>
+    <string name="blocks_voice_play">Play the recording</string>
+    <string name="blocks_voice_stop">Stop the recording</string>
     <string name="story_note_2_title">Caio\'s note</string>
     <string name="story_note_2_text">Mom, where are you.\n\nThe mist reached the market and they sent everyone home. I locked the door and lit every candle, like you say.\n\nThere\'s something in the street. Tall, still, with shining eyes. It\'s looking at the window.\n\nIt doesn\'t knock. It\'s waiting.\n\nThe kitchen candle went out.\n\nMom</string>
-    <string name="story_note_3_title">Notes of R. Teixeira, tower technician</string>
-    <string name="story_note_3_text">We raised these towers when we arrived, one over each region. The people here never knew what they were for. Now I know what they were holding back.\n\nThe mist is not smoke and not gas. It comes out of cracks in the air, one next to each dark tower. The air is torn there, and the other side is dark. I think the ones from over there come through them.\n\nWith the tower’s crystal lit, the crack closes. Relighting a crystal takes two lamps and three panes of glass. I relit one tower and the mist drew back at once.\n\nI’ll try the next one. If anyone finds this: light the towers.</string>
+    <string name="story_note_3_title">R. Teixeira, tower technician</string>
+    <string name="story_note_3_text">[A click. Hiss.]\n\nThis is Teixeira, from the towers. We raised these towers when we arrived, one over each region. The people here never knew what they were for. Now I know what they were holding back.\n\nThe mist is not smoke and not gas. It comes out of cracks in the air, one next to each dark tower. The air is torn there, and the other side is dark. I think the ones from over there come through them.\n\nWith the tower’s crystal lit, the crack closes. Relighting a crystal takes two lamps and three panes of glass. I relit one tower and the mist drew back at once.\n\nI’ll try the next one. If anyone hears this: light the towers.\n\n[End of recording.]</string>
     <string name="story_note_4_title">Notes on Mr. Jorge\'s door</string>
     <string name="story_note_4_text">Mr. Jorge: Whoever has spare bricks, leave them here at the door.\n\nBia, below: What for?\n\nMr. Jorge: The back room, no window, no gap. Stuff a cloth under the door. Shut it well and the mist can\'t get in. I saw it.\n\nMarta: And leave a candle inside. They don\'t like light.\n\nBia: At home we call them shadows. My grandma says they\'re souls.\n\nMr. Jorge: Souls don\'t drag people, Bia.\n\nMarta: They took Toninho\'s horse. I saw it from the window. They pulled it into the mist and it was gone. No sound, no blood.\n\nBia: Has anyone seen Toninho?\n\nMr. Jorge: Stay in the closed rooms. We\'ll talk early tomorrow.\n\nBia, in a shaky hand: Mr. Jorge? Marta? Why doesn\'t anyone write anymore?</string>
     <string name="story_note_5_title">Ana’s note</string>
     <string name="story_note_5_text">Dad, Biscuit went out to bark at the mist and the shadows took him. I saw it. They didn’t bite him, they just pulled.\n\nHe’s coming back, right? I left his food by the door.\n\nI’m sorry I opened the door.\n\nAna</string>
     <string name="story_note_6_title">Lucas\'s letter</string>
     <string name="story_note_6_text">Pedro, it\'s me, Lucas. I know it\'s been two weeks. I came back, I don\'t know how.\n\nThey dragged me through the mist and I blacked out. There\'s no day there. It\'s all purple, dark, and they walk around in crowds. Over there they run faster than us: running is no use. I hid in a hole and closed it with stones. I stayed there I don\'t know how long. Light is no use there either: they walked past and didn\'t see me.\n\nThen I heard a hum. I followed it very slowly and found a light. I stepped into it and woke up in the woods.\n\nDon\'t come for me at night.\n\nPedro... there were people there. Alive. Standing still, in a line. I don\'t think they want to kill us. I think they want something else.\n\nLucas</string>
-    <string name="story_note_7_title">Torn leaflet</string>
+    <string name="story_note_7_title">Torn sheet</string>
     <string name="story_note_7_text">THEY ARE NOT DEMONS. They are messengers.\n\nThose who are taken are chosen. The mist is a passage, not a plague.\n\nDO NOT LIGHT THE TOWERS. The light drives them away, and drives us away from the passage.\n\nI will wait for the mist with open arms. Come with me.</string>
     <string name="story_note_8_title">Scratched on a stone</string>
     <string name="story_note_8_text">I don’t know how many days. there is no day here.\n\nthey bring people and animals and leave them down deep, where the mist is thickest. nobody eats, nobody sleeps, nobody dies. they just stand there.\n\nI got out of the line. if you are reading this, you got out too.\n\ndon’t run. hide. light is no use here, only walls. and listen.</string>
-    <string name="story_note_9_title">Station log: the pieces</string>
-    <string name="story_note_9_text">Passage Station, night shift.\n\nThe three generators went down again and he is back to walking through the doors. Without power no door holds the Gatekeeper. With the three wings running none lets him through, and the light does the rest.\n\nThe portal pieces are in the locker by the stairs. Whoever reads this: take them. With them and a workbench more can be made. The drawing is on the back: frame, core, anchor.\n\nDon’t put one together near the mist.</string>
-    <string name="story_note_10_title">Altamar notice: the Return Post</string>
-    <string name="story_note_10_text">ALTAMAR INSTITUTE, Return Post.\n\nThis rift is held and lit. It lets nothing through to this side: it only brings back whoever crosses it over there, where a post like this one stands.\n\nDo not switch off the lamps. The light is what holds the rift still and keeps the mist, and them, outside the wall.\n\nThe beds are for those who arrive. Whoever comes back arrives cold and not knowing where they are: light a fire, give them food, let them sleep.\n\nNobody crosses from here to there. This side only receives.\n\nField coordination</string>
-    <string name="story_note_11_title">Altamar memo: the towers’ lamp</string>
-    <string name="story_note_11_text">ALTAMAR INSTITUTE, tower maintenance.\n\nFor whoever is left to keep them lit: a tower does not frighten the mist. The lamp at its top burns at one steady warmth, and the mist cannot hold together in it. That is all a tower is: a steady lamp, set high.\n\nThe same can be built small. One lamp and four panes of glass cut to hold the flame still, put together at a station machine. At first it clears a ring no wider than a room. Feed it as you would a tower (glass, then the dark stone, then what the light leaves of them) and the ring grows.\n\nNever let it flicker. A lamp that flickers is only a lamp.\n\nR. Teixeira, towers</string>
+    <string name="story_note_9_title">Passage Station: the pieces</string>
+    <string name="story_note_9_text">[A click.]\n\nPassage Station, night shift. Recording.\n\nThe three generators went down again and he is back to walking through the doors. Without power no door holds the Gatekeeper. With the three wings running none lets him through, and the light does the rest.\n\nThe portal pieces are in the locker by the stairs. Whoever hears this: take them. With them and a workbench more can be made. The drawing is stuck to the locker door: frame, core, anchor.\n\nDon’t put one together near the mist.\n\n[End of recording.]</string>
+    <string name="story_note_10_title">Altamar: the Return Post</string>
+    <string name="story_note_10_text">[The same recording, over and over, in a calm voice.]\n\nALTAMAR INSTITUTE, Return Post.\n\nThis rift is held and lit. It lets nothing through to this side: it only brings back whoever crosses it over there, where a post like this one stands.\n\nDo not switch off the lamps. The light is what holds the rift still and keeps the mist, and them, outside the wall.\n\nThe beds are for those who arrive. Whoever comes back arrives cold and not knowing where they are: light a fire, give them food, let them sleep.\n\nNobody crosses from here to there. This side only receives.\n\nField coordination.\n\n[It starts again.]</string>
+    <string name="story_note_11_title">Altamar: the towers’ lamp</string>
+    <string name="story_note_11_text">[A click.]\n\nALTAMAR INSTITUTE, tower maintenance.\n\nFor whoever is left to keep them lit: a tower does not frighten the mist. The lamp at its top burns at one steady warmth, and the mist cannot hold together in it. That is all a tower is: a steady lamp, set high.\n\nThe same can be built small. One lamp and four panes of glass cut to hold the flame still, put together at a station machine. At first it clears a ring no wider than a room. Feed it as you would a tower (glass, then the dark stone, then what the light leaves of them) and the ring grows.\n\nNever let it flicker. A lamp that flickers is only a lamp.\n\nTeixeira, from the towers. End.</string>
     <string name="blocks_note_aim">Read: use place</string>
     <string name="blocks_notes">Notes found (%1$d of %2$d)</string>
     <string name="blocks_notes_title">Notes found</string>
     <string name="blocks_note_paper">Paper: %1$s</string>
-    <string name="blocks_note_phone">Phone: %1$s</string>
+    <string name="blocks_note_recorder">Recorder: %1$s</string>
     <string name="block_shade">Shade stone</string>
     <string name="blocks_away">The other side</string>
     <string name="blocks_away_arrived">You woke up somewhere with no day. Don’t run: hide behind walls, and listen.</string>
@@ -474,6 +474,7 @@
     <string name="blocks_pickup_aim">Pick up: use place</string>
     <!-- Survivors in the sanctuaries (game/survivors.c). Lines are "kind|text"; kinds: arrive, hello, day, night, rumor, lit, ask, thanks, trade, dim, bye. Drafts from docs/dublagem/. -->
     <string name="blocks_talk_aim">Talk: use place</string>
+    <string name="blocks_achievement_stumble">Hidden achievement: The comedy Coletor</string>
     <string name="blocks_talk_home">Achievement: Home again</string>
     <string name="blocks_deal_ask">Asks for: %1$s</string>
     <string name="blocks_deal_give">Give</string>
@@ -564,6 +565,14 @@
         <item>teach_cook|You keep coming back, so watch: the meat goes over the fire, never in it, until the water in it has boiled off. Turn it once. That\'s all.</item>
         <item>teach_glass|Third time: I\'ll show you. Fine sand, a little ash, and a fire that melts stone: a closed furnace, fed with coal, far hotter than a campfire. Then you wait.</item>
         <item>teach_smith|Since you keep at it, here\'s how: get the metal glowing in a coal fire, then strike it while it\'s hot. Cold, it cracks. Hot, it bends.</item>
+        <item>taken_mist|Nobody saw a thing. One morning they just weren\'t there. The mist takes whoever stays out in it.</item>
+        <item>taken_mist|Here we know: whoever sleeps past the light, the mist consumes. Nothing is left, not even footprints.</item>
+        <item>taken_monsters|We heard the screaming. Something in the mist dragged them off. There are monsters hiding in it.</item>
+        <item>taken_monsters|Don\'t tell me it\'s only mist. I saw the struggle. Something lives in there, and it hunts.</item>
+        <item>fire_lit|While the great fire burns, nobody here sleeps afraid. It is no god: it is light, and the mist does not come near it.</item>
+        <item>fire_lit|Wood for the fire comes first, always. The fire keeps us; we keep the fire.</item>
+        <item>fire_out|The great fire went out. We need wood before night falls.</item>
+        <item>fire_out|Without the fire the mist creeps right up to the houses. Have you any wood to spare?</item>
     </string-array>
     <string-array name="soc_player_calls">
         <item>new_m|the new guy</item>
@@ -770,7 +779,7 @@
         <item>trade|Plaster I have. Stone is what I lack. Want to deal?</item>
         <item>dim|The light is failing. That\'s no fault. Someone tampered with it.</item>
         <item>bye|Go with God. Or with whoever.</item>
-        <item>note|You found the group\'s phone? Then you read what I said about the back room. It worked, you know.</item>
+        <item>note|You read the notes on my door? Then you read what I said about the back room. It worked, you know.</item>
         <item>remember|That corner held up with your bricks. Thanks again.</item>
     </string-array>
     <string-array name="surv_line_marta">
@@ -787,7 +796,7 @@
         <item>trade|I\'ll give you cooked food. Roasted, still warm. Deal?</item>
         <item>dim|It\'s flickering. Why is it flickering? Someone tell me that\'s normal.</item>
         <item>bye|Be back before dark, okay?</item>
-        <item>note|You heard my message about Toninho\'s horse? I don\'t even remember sending it.</item>
+        <item>note|You read what I wrote on the door, about Toninho\'s horse? I don\'t even remember writing it.</item>
         <item>remember|We ate well that night, thanks to you.</item>
     </string-array>
     <string-array name="surv_line_joana">
@@ -804,7 +813,7 @@
         <item>trade|Bring me hide and wool and I\'ll make you a coat. The way I used to make them for him.</item>
         <item>dim|No. Don\'t let it go out. If it goes out he won\'t find the way.</item>
         <item>bye|Be careful out there. For him and for you.</item>
-        <item>note|You found his phone. I sent so many messages… he never answered.</item>
+        <item>note|You found his note. He waited for me, and I didn\'t get home in time.</item>
         <item>found|You found him? Where?! Is he okay? Tell me he\'s okay.</item>
         <item>found|Early tomorrow. He said early tomorrow? I won\'t sleep.</item>
         <item>reunion|Caio?… Caio! My son, my son…</item>
@@ -821,7 +830,7 @@
         <item>ask|Could you find me a small light? Just for the window. So they can see the way.</item>
         <item>dim|You see? The light isn\'t yours. It never was.</item>
         <item>bye|Go in peace.</item>
-        <item>note|You read my leaflet. So you know I warned you.</item>
+        <item>note|You read my sheet. So you know I warned you.</item>
         <item>thanks|Thank you. They\'ll see the way.</item>
         <item>remember|The light in my window… sometimes I think something looks back.</item>
     </string-array>
@@ -835,12 +844,12 @@
         <item>lit|Every one of these lights… you can feel it on the other side. I swear.</item>
         <item>trade|I found some things in a fallen house. Want to see?</item>
         <item>bye|Watch out for the mist.</item>
-        <item>note|You heard the messages I sent Pedro. Then you know as much as I do.</item>
+        <item>note|You read the letter I left for Pedro. Then you know as much as I do.</item>
         <item>thanks|Thanks. Really.</item>
         <item>remember|When you come back from there, and you will, come and tell me.</item>
     </string-array>
     <string-array name="surv_line_pedro">
-        <item>arrive|Nice place, huh? Got Wi-Fi? Kidding. Kidding.</item>
+        <item>arrive|Nice place, huh? Got a hot bath? Kidding. Kidding.</item>
         <item>hello|Look who\'s here! The tower lighter!</item>
         <item>day|Lucas doesn\'t talk much. I talk for two. It balances out.</item>
         <item>night|Two weeks. I thought I\'d lost him. Man… it still hasn\'t sunk in.</item>
@@ -849,13 +858,13 @@
         <item>thanks|Yes! Tonight we eat sitting down!</item>
         <item>trade|I\'ve got a good knife and a crooked axe. But it cuts. Deal?</item>
         <item>bye|Come back without a scratch, okay!</item>
-        <item>note|You found my phone? I dropped it running after Lucas.</item>
+        <item>note|You found Lucas\'s letter? I dropped it running after him.</item>
         <item>remember|The table came out crooked, but it\'s ours. Sit down.</item>
     </string-array>
     <string-array name="surv_line_marcio">
         <item>arrive|Can we stay? She hasn\'t eaten in two days. I don\'t care about me.</item>
         <item>hello|Hi. Keep it down, she just fell asleep.</item>
-        <item>day|She still leaves dog food by the door. Every day. I don\'t have the heart to take it away.</item>
+        <item>day|She still leaves his food by the door. Every day. I don\'t have the heart to take it away.</item>
         <item>night|She said sorry to me for opening the door. Seven years old, saying sorry.</item>
         <item>rumor|I heard animals that were taken sometimes come back. Don\'t tell her yet.</item>
         <item>ask|Wool or hide, whatever you find. It\'s cold here at night.</item>
@@ -875,7 +884,7 @@
         <item>remember|You\'re nice. Almost as nice as Biscoito.</item>
     </string-array>
     <string-array name="surv_line_teixeira">
-        <item>arrive|You read my notes. You did, didn\'t you? Nobody else knew how to relight them.</item>
+        <item>arrive|You heard my recorder. You did, didn\'t you? Nobody else knew how to relight them.</item>
         <item>hello|Sit here. Let me show you something on the map.</item>
         <item>day|The tower\'s crystal isn\'t ordinary glass. Someone knew a lot about the mist before it came.</item>
         <item>night|I should have lit them all. I had the lamps. I lacked the courage.</item>
@@ -884,7 +893,7 @@
         <item>ask|Glass and lamps. The more, the better.</item>
         <item>dim|That thing stuck on the crystal isn\'t ours. Break it. Break it before it goes out for good.</item>
         <item>bye|Good luck.</item>
-        <item>note|My notes! I thought they were lost with the tower.</item>
+        <item>note|My recorder! I thought it was lost with the tower.</item>
         <item>thanks|That\'s it. With this we can relight another one if we need to.</item>
         <item>trade|Bring me sand and I\'ll give you back glass.</item>
         <item>remember|You did what I didn\'t have the courage to do. I won\'t forget it.</item>
@@ -898,7 +907,7 @@
         <item>day|Down there one of them stayed by my side. One of them. He\'s the one who got me away from the stitched things.</item>
         <item>night|I still don\'t sleep well. I keep waiting for the noise.</item>
         <item>rumor|The things that hunt down there aren\'t the tall ones. They\'re others. Stitched. They never stop.</item>
-        <item>note|You found my phone? The last thing I wrote was \"mom\".</item>
+        <item>note|You found my note? The last thing I wrote was \"mom\".</item>
         <item>reunion|Mom… I thought… I thought you weren\'t going to…</item>
     </string-array>
     <string-array name="surv_temper_0">
@@ -1063,6 +1072,8 @@
         <item>far|Huh? I can\'t hear you from there. Come closer.</item>
         <item>far|What? Speak up, or come over here!</item>
         <item>huh|Sorry, say that again?</item>
+        <item>think|Hm?</item>
+        <item>think|Hmm…</item>
     </string-array>
     <string name="voice_talk">Speak</string>
     <string name="voice_listening">Listening…</string>

@@ -18,7 +18,6 @@ static int has_player_sound(int which) { (void)which; return 1; }
 static void say_hint(int which, double again) { (void)which; (void)again; }
 static double hint_silence(void) { return 1000; }
 static void read_note_aloud(int note) { (void)note; }
-static int is_phone_note(int note) { (void)note; return 0; }
 static int hum_plays(void) { return 0; }
 
 int main(int argc, char** argv) {

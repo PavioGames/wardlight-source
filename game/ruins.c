@@ -5,7 +5,7 @@
 
 /* Villages wrecked by the night creatures stand between the start and the
  * beacons, where the seed puts them. Each house belonged to someone: some
- * left a note or a phone behind, some only broken furniture. Notes lie in the
+ * left a letter or a diary behind, some only broken furniture. Notes lie in the
  * open too. They are not blocks: they are drawn as small boxes where the
  * seed puts them (the lowest air in that column, so on the floor), and found
  * ones are kept in goal_flags. Their words are in the app (StoryNotes.kt):
@@ -19,10 +19,15 @@
 #define NOTE_LIGHT 10
 #define NOTE_WARDS 11 /* the Altamar's towers: what the laboratory as a base teaches (the Lamp-post) */
 #define HOUSES_PER_VILLAGE 4
-enum { NOTE_PAPER, NOTE_PHONE };
-static const int note_kind[NOTES] = {NOTE_PAPER, NOTE_PAPER, NOTE_PAPER, NOTE_PAPER, NOTE_PAPER,
-                                     NOTE_PAPER, NOTE_PAPER, NOTE_PAPER, NOTE_PAPER, NOTE_PAPER, NOTE_PAPER,
-                                     NOTE_PAPER};
+/* What the people of this world left is written on paper; what the
+ * Altamar's team left is on their recorders, the only recorded voices in
+ * the game (voice/note<N>_recorder.ogg, played when the player presses its
+ * play). */
+enum { NOTE_PAPER, NOTE_RECORDER };
+static const int note_kind[NOTES] = {NOTE_PAPER, NOTE_PAPER, NOTE_PAPER, NOTE_RECORDER, NOTE_PAPER,
+                                     NOTE_PAPER, NOTE_PAPER, NOTE_PAPER, NOTE_PAPER, NOTE_RECORDER, NOTE_RECORDER,
+                                     NOTE_RECORDER};
+static int is_recorder_note(int note) { return note >= 0 && note < NOTES && note_kind[note] == NOTE_RECORDER; }
 /* Where each lies, in each dimension. */
 static struct {
     float note_x[NOTES], note_y[NOTES], note_z[NOTES], note_yaw[NOTES];

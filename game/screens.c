@@ -610,7 +610,8 @@ static void hear_survivor(const SharedIo* io) {
                                                   "hello_cold", "how_good", "how_bad", "how_sick", "chat_sick",
                                                   "chat_taken", "chat_hungry", "chat_cold", "chat_player", "chat_gossip",
                                                   "chat_sad", "chat_glad", "chat_comfort", "chat_wow", "need_work",
-                                                  "craft_heat", "teach_cook", "teach_glass", "teach_smith"};
+                                                  "craft_heat", "teach_cook", "teach_glass", "teach_smith", "think",
+                                                  "taken_mist", "taken_monsters", "fire_lit", "fire_out"};
     static const int cast_lines[CAST_COUNT] = {STRA_surv_line_jorge, STRA_surv_line_marta, STRA_surv_line_joana,
                                                STRA_surv_line_helio, STRA_surv_line_lucas, STRA_surv_line_pedro,
                                                STRA_surv_line_marcio, STRA_surv_line_ana, STRA_surv_line_teixeira,
@@ -1258,6 +1259,11 @@ static void draw_hud(SharedIo* io, float dt) {
         hear_survivor(io);
         if (io->talk_kind == TALK_REUNION && io->talk_who == CAST_CAIO) notice(0xFFFFE3A8, T(STR_blocks_talk_home));
     }
+    /* The hidden achievement, when it is won (not when a world that has it opens). */
+    static int stumbled = -1;
+    int stumbled_now = (io->story_flags & STORY_STUMBLED) != 0;
+    if (stumbled == 0 && stumbled_now) notice(0xFFFFE3A8, T(STR_blocks_achievement_stumble));
+    if (io->frames > 0) stumbled = stumbled_now;
     if (io->tip > 0 && io->tip <= TIPS && talk_time <= 0 && screen == SCR_NONE) { /* a first-time tip, over the hotbar */
         const BlocksPlatform* platform = blocks_platform;
         const char* tip = TA(platform->input && platform->input->touch ? STRA_blocks_tips : STRA_blocks_tips_pc)[io->tip - 1];
@@ -2516,85 +2522,44 @@ static void draw_note(SharedIo* io) {
         ui_text(px + 10 * s, py + 8 * s, s, 0xFFFFE3A8, T(note->title));
         float width = pw - 20 * s, size = ui_small();
         ui_clip(top, bottom);
-        if (!note->phone) {
+        if (!note->recorder) {
             ui_rect(px + 6 * s, top, pw - 12 * s, bottom - top, 0xFFE9E1CC); /* paper */
             y += ui_wrapped(px + 10 * s, y + 2 * s, width - 8 * s, size, 0xFF2A2420, T(note->text), 1) + 6 * s;
         } else {
-            /* A chat: "sender|message", the phone's owner without a name, on the
-             * right. A voice message, "~name~what it says", is a play button, a
-             * line its dot walks along and its length; without its file, the words. */
-            static int pressed[24], pressed_note = -1;
-            if (pressed_note != screen_note) {
-                memset(pressed, 0, sizeof pressed);
-                pressed_note = screen_note;
-            }
-            const char* const* lines = TA(note->text);
-            for (int i = 0; lines[i]; i++) {
-                const char* bar = strchr(lines[i], '|');
-                const char* msg = bar ? bar + 1 : lines[i];
-                int own = bar == lines[i];
-                float bw = width * 0.75f;
-                char voice[32] = "";
-                if (msg[0] == '~') {
-                    const char* end = strchr(msg + 1, '~');
-                    if (end && end - msg - 1 < (int)sizeof voice) {
-                        snprintf(voice, sizeof voice, "%.*s", (int)(end - msg - 1), msg + 1);
-                        msg = end + 1;
-                    }
-                }
-                if (voice[0] && voice_exists(voice) && i < 24) {
-                    float h = ui_bh(16) * s + 2 * s + (own ? 0 : 11 * size);
-                    if (!ui_visible(y, h + 6 * s)) {
-                        y += h + 10 * s;
-                        continue;
-                    }
-                    float vw = fminf(bw, 170.0f * s), bx = own ? px + pw - 10 * s - vw : px + 10 * s;
-                    ui_rect(bx, y, vw, h + 6 * s, own ? 0xFF2F5D8A : 0xFF3A3F48);
+            /* An Altamar recorder: its play, a line its dot walks along and
+             * its length, then what it says written out. Without its sound
+             * file, the words alone. */
+            ui_rect(px + 6 * s, top, pw - 12 * s, bottom - top, 0xFF2A2522);
+            static int pressed, pressed_note = -1;
+            if (pressed_note != screen_note) pressed = 0, pressed_note = screen_note;
+            char voice[32];
+            snprintf(voice, sizeof voice, "note%d_recorder", note->id);
+            if (voice_exists(voice)) {
+                float pb = ui_bh(16) * s, vw = fminf(width, 190.0f * s), bx = px + 10 * s;
+                if (ui_visible(y, pb + 6 * s)) {
+                    ui_rect(bx, y, vw, pb + 6 * s, 0xFF3E373E);
                     float ty = y + 3 * s;
-                    if (!own) {
-                        char sender[64];
-                        snprintf(sender, sizeof sender, "%.*s", (int)(bar ? bar - lines[i] : 0), lines[i]);
-                        ui_text(bx + 4 * s, ty, size, 0xFFFFC98A, sender);
-                        ty += 11 * size;
-                    }
-                    int playing = io->voice_playing != 0 && io->voice_playing == pressed[i];
-                    float pb = ui_bh(16) * s;
+                    int playing = io->voice_playing != 0 && io->voice_playing == pressed;
                     if (ui_button(bx + 4 * s, ty, pb, pb, playing ? "II" : ">", 1)) {
                         if (playing) io->voice_stops++;
                         else {
                             snprintf(io->voice_name, sizeof io->voice_name, "%s", voice);
-                            pressed[i] = ++io->voice_plays;
+                            pressed = ++io->voice_plays;
                         }
                     }
                     float lx = bx + pb + 10 * s, lw = vw - pb - 42 * s, ly = ty + pb / 2;
                     float at = playing && io->voice_length_ms > 0 ? (float)io->voice_pos_ms / io->voice_length_ms : 0;
                     ui_rect(lx, ly - s / 2.0f, lw, (float)s, 0x80FFFFFF);
-                    ui_rect(lx, ly - s / 2.0f, lw * at, (float)s, 0xFFBFD9F2);
-                    ui_rect(lx + lw * at - 2 * s, ly - 2 * s, 4.0f * s, 4.0f * s, 0xFFBFD9F2);
+                    ui_rect(lx, ly - s / 2.0f, lw * at, (float)s, 0xFF6AB3E8);
+                    ui_rect(lx + lw * at - 2 * s, ly - 2 * s, 4.0f * s, 4.0f * s, 0xFF6AB3E8);
                     int secs = playing ? io->voice_pos_ms / 1000 : (int)voice_seconds(voice);
                     char clock[16];
                     snprintf(clock, sizeof clock, "%d:%02d", secs / 60, secs % 60);
                     ui_text(bx + vw - 4 * s - ui_text_width(clock, ui_small()), ly - 4 * s, ui_small(), 0xFFDDE6F5, clock);
-                    y += h + 10 * s;
-                    continue;
                 }
-                float h = ui_wrapped(0, 0, bw - 8 * s, size, 0, msg, 0) + (own ? 0 : 11 * size);
-                float bx = own ? px + pw - 10 * s - bw : px + 10 * s;
-                if (!ui_visible(y, h + 6 * s)) {
-                    y += h + 10 * s;
-                    continue;
-                }
-                ui_rect(bx, y, bw, h + 6 * s, own ? 0xFF2F5D8A : 0xFF3A3F48);
-                float ty = y + 3 * s;
-                if (!own) {
-                    char sender[64];
-                    snprintf(sender, sizeof sender, "%.*s", (int)(bar ? bar - lines[i] : 0), lines[i]);
-                    ui_text(bx + 4 * s, ty, size, 0xFFFFC98A, sender);
-                    ty += 11 * size;
-                }
-                ui_wrapped(bx + 4 * s, ty, bw - 8 * s, size, 0xFFFFFFFF, msg, 1);
-                y += h + 10 * s;
+                y += pb + 12 * s;
             }
+            y += ui_wrapped(px + 10 * s, y + 2 * s, width - 8 * s, size, 0xFFE6DED8, T(note->text), 1) + 6 * s;
         }
     }
     ui_unclip();

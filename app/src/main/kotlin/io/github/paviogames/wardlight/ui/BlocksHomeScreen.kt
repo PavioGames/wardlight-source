@@ -1027,7 +1027,7 @@ private fun BackupSection(store: BlocksWorlds, onWorlds: () -> Unit) {
                 runCatching {
                     val profile = BlocksProfile(context)
                     val p = io.github.paviogames.wardlight.BlocksBackup.Profile(profile.name, profile.voice.code, profile.id,
-                        notebook.takeIf { it.isFile }?.readBytes())
+                        notebook.takeIf { it.isFile }?.readBytes(), io.github.paviogames.wardlight.VoicePlayerWords.text(context))
                     context.contentResolver.openOutputStream(uri)?.use { io.github.paviogames.wardlight.BlocksBackup.write(it, worldsDir, p) }
                         ?: error("no file")
                 }.fold({ exported.format(it) }, { failed })
@@ -1074,6 +1074,7 @@ private fun BackupSection(store: BlocksWorlds, onWorlds: () -> Unit) {
                 TextButton(onClick = {
                     BlocksProfile(context).restore(p.name, p.voice, p.id)
                     p.notebook?.let { bytes -> runCatching { notebook.writeBytes(bytes) } }
+                    if (p.words.isNotEmpty()) io.github.paviogames.wardlight.VoicePlayerWords.restore(context, p.words)
                     broughtProfile = null
                 }) { Text(stringResource(R.string.blocks_backup_profile_yes)) }
             },
